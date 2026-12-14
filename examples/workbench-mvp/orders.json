@@ -1,0 +1,9 @@
+{
+  "vertices": {
+    "Order": {"table":"mvp_orders","id":"order_id","properties":{"id":"order_id"}},
+    "Customer": {"table":"mvp_customers","id":"id","properties":{"id":"id"}}
+  },
+  "edges": {
+    "placedBy": {"table":"mvp_placed_orders","id":"order_id","from":"Order","to":"Customer","src":"order_id","dst":"customer_id","properties":{}}
+  }
+}

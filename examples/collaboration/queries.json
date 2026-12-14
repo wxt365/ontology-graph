@@ -1,0 +1,48 @@
+[
+  {
+    "name": "模型数据规模",
+    "cypher": "MATCH (n) RETURN count(DISTINCT n) AS total",
+    "parameters": {},
+    "expectedScalar": 20
+  },
+  {
+    "name": "项目责任与软件交付链",
+    "cypher": "MATCH p=(t:team)-[:owns]->(j:project)-[:uses]->(s:software)-[:has_release]->(r:release) RETURN p LIMIT 100",
+    "parameters": {}
+  },
+  {
+    "name": "人员团队与参与项目",
+    "cypher": "MATCH (p:person)-[:member_of]->(t:team) MATCH (p)-[r:participates]->(j:project) RETURN p.name AS personName,t.name AS teamName,j.name AS projectName,r.role AS role,r.allocation AS allocation ORDER BY personName,projectName",
+    "parameters": {}
+  },
+  {
+    "name": "问题到处理人及团队",
+    "cypher": "MATCH p=(i:issue)-[:assigned_to]->(u:person)-[:member_of]->(t:team) RETURN p LIMIT 100",
+    "parameters": {}
+  },
+  {
+    "name": "高优先级问题影响的版本",
+    "cypher": "MATCH (i:issue)-[:affects]->(r:release)<-[:has_release]-(s:software) WHERE i.severity = '高' RETURN i.title AS issueTitle,i.status AS status,s.name AS softwareName,r.version AS releaseVersion",
+    "parameters": {}
+  },
+  {
+    "name": "未解决问题工时",
+    "cypher": "MATCH (i:issue) WHERE i.status <> '已解决' RETURN count(i) AS issueCount,sum(i.estimatedHours) AS estimatedHours",
+    "parameters": {}
+  },
+  {
+    "name": "软件依赖链",
+    "cypher": "MATCH p=(s:software)-[:depends_on*1..3]->(d:software) RETURN p LIMIT 50",
+    "parameters": {}
+  },
+  {
+    "name": "问题提出与处理协作",
+    "cypher": "MATCH (reporter:person)-[:reports]->(i:issue)-[:assigned_to]->(owner:person) RETURN reporter.name AS reporterName,i.title AS issueTitle,owner.name AS ownerName,i.status AS status",
+    "parameters": {}
+  },
+  {
+    "name": "底层软件关联项目",
+    "cypher": "MATCH (p:project)-[:uses]->(s:software) WHERE s.name = 'lop' RETURN p.name AS projectName,p.status AS status,s.name AS softwareName",
+    "parameters": {}
+  }
+]

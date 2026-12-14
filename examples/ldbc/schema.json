@@ -1,0 +1,27 @@
+{
+  "identityLabels": {"Comment": "Message"},
+  "vertices": {
+    "Person": {
+      "table": "snb_person", "id": "id",
+      "properties": {
+        "id": "id", "firstName": "first_name", "lastName": "last_name", "birthday": "birthday",
+        "locationIP": "ip", "browserUsed": "browser", "gender": "gender", "creationDate": "created"
+      }
+    },
+    "City": {"table": "snb_city", "id": "id", "properties": {"id": "id"}},
+    "Message": {"table": "snb_message", "id": "id", "properties": {"id": "id"}},
+    "Comment": {
+      "table": "snb_comment", "id": "id",
+      "properties": {"id": "id", "content": "content", "creationDate": "created"}
+    }
+  },
+  "edges": {
+    "IS_LOCATED_IN": {"table": "snb_person", "id": "id", "from": "Person", "to": "City", "src": "id", "dst": "city", "properties": {}},
+    "HAS_CREATOR": {"table": "snb_message", "id": "id", "from": "Message", "to": "Person", "src": "id", "dst": "creator", "properties": {}},
+    "KNOWS": {
+      "table": "snb_knows", "id": "id", "from": "Person", "to": "Person", "src": "src", "dst": "dst",
+      "properties": {"creationDate": "created"}
+    },
+    "REPLY_OF": {"table": "snb_comment", "id": "id", "from": "Comment", "to": "Message", "src": "id", "dst": "parent", "properties": {}}
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "vertices": {
+    "Sale": {"table":"mvp_sales","id":"id","properties":{"amount":"gross_amount"}}
+  },
+  "edges": {}
+}

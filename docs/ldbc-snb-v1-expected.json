@@ -1,0 +1,302 @@
+{
+  "upstreamCommit": "11db98cc2ba14c33492f6c0c34e68c8be7e22e5f",
+  "dataset": "postgres/test-data",
+  "cases": [
+    {
+      "operation": "IS5",
+      "parameters": {
+        "messageId": 343597383680
+      },
+      "columns": [
+        "personId",
+        "firstName",
+        "lastName"
+      ],
+      "rows": [
+        [
+          8796093022220,
+          "Jose",
+          "Alonso"
+        ]
+      ]
+    },
+    {
+      "operation": "IS5",
+      "parameters": {
+        "messageId": 206158430246
+      },
+      "columns": [
+        "personId",
+        "firstName",
+        "lastName"
+      ],
+      "rows": [
+        [
+          4398046511146,
+          "Ali",
+          "Achiou"
+        ]
+      ]
+    },
+    {
+      "operation": "IS1",
+      "parameters": {
+        "personId": 8796093022220
+      },
+      "columns": [
+        "firstName",
+        "lastName",
+        "birthday",
+        "locationIP",
+        "browserUsed",
+        "cityId",
+        "gender",
+        "creationDate"
+      ],
+      "rows": [
+        [
+          "Jose",
+          "Alonso",
+          "1987-09-18",
+          "196.1.135.241",
+          "Internet Explorer",
+          1073,
+          "female",
+          "2010-09-16T06:54:00.602+0000"
+        ]
+      ]
+    },
+    {
+      "operation": "IS3",
+      "parameters": {
+        "personId": 2199023255634
+      },
+      "columns": [
+        "personId",
+        "firstName",
+        "lastName",
+        "friendshipCreationDate"
+      ],
+      "rows": [
+        [
+          4398046511113,
+          "Alim",
+          "Guliyev",
+          "2010-07-07T20:59:46.093+0000"
+        ],
+        [
+          2199023255629,
+          "Karl",
+          "Fischer",
+          "2010-05-04T17:50:24.647+0000"
+        ]
+      ]
+    },
+    {
+      "operation": "IC8",
+      "parameters": {
+        "personId": 143
+      },
+      "columns": [
+        "personId",
+        "personFirstName",
+        "personLastName",
+        "commentCreationDate",
+        "commentId",
+        "commentContent"
+      ],
+      "rows": [
+        [
+          2199023255574,
+          "Ken",
+          "Yamada",
+          "2010-11-13T05:25:14.567+0000",
+          343597388718,
+          "no way!"
+        ],
+        [
+          143,
+          "Maria",
+          "Alkaios",
+          "2010-11-13T05:11:51.442+0000",
+          343597388717,
+          "thx"
+        ],
+        [
+          143,
+          "Maria",
+          "Alkaios",
+          "2010-11-13T02:11:25.777+0000",
+          343597388716,
+          "About Norodom Sihanouk, as leader of various governmenAbout Janet Jackson,  and prominenc"
+        ],
+        [
+          238,
+          "Burak",
+          "Koksal",
+          "2010-11-12T22:11:39.527+0000",
+          343597388720,
+          "roflol"
+        ],
+        [
+          238,
+          "Burak",
+          "Koksal",
+          "2010-11-12T09:57:10.208+0000",
+          343597388722,
+          "great"
+        ],
+        [
+          143,
+          "Maria",
+          "Alkaios",
+          "2010-11-12T07:49:19.917+0000",
+          343597388715,
+          "roflol"
+        ],
+        [
+          4398046511146,
+          "Ali",
+          "Achiou",
+          "2010-10-31T07:03:52.107+0000",
+          343597388808,
+          "About Muhammad, own as Yathrib) in the year 622. This event, the Hijra, marks the begin"
+        ],
+        [
+          8796093022238,
+          "Joakim",
+          "Larsson",
+          "2010-10-30T15:40:27.454+0000",
+          343597388811,
+          "About Mack the Knife, echt for their music drama Die Dreigroschenoper, or, as it is known in English, The Threepenny Opera. It pr"
+        ],
+        [
+          2199023255753,
+          "Anna",
+          "Kofler",
+          "2010-10-30T13:18:27.767+0000",
+          343597388807,
+          "roflol"
+        ],
+        [
+          4398046511146,
+          "Ali",
+          "Achiou",
+          "2010-10-30T09:02:31.769+0000",
+          343597388809,
+          "About Olivia Newton-John, a Newton-John, AO, OBE (born 26 September 1948) is an"
+        ],
+        [
+          2199023255629,
+          "Karl",
+          "Fischer",
+          "2010-10-20T04:13:00.410+0000",
+          274877912128,
+          "roflol"
+        ],
+        [
+          133,
+          "Alexandr",
+          "Akhmadiyeva",
+          "2010-10-20T01:04:53.651+0000",
+          274877912123,
+          "About Pope Leo XIII, oldest pope (reAbout Horace, nd cousin of thAbout William Ewart "
+        ],
+        [
+          41,
+          "John",
+          "Kumar",
+          "2010-10-19T22:10:40.684+0000",
+          274877912136,
+          "LOL"
+        ],
+        [
+          133,
+          "Alexandr",
+          "Akhmadiyeva",
+          "2010-10-19T20:42:28.957+0000",
+          274877912134,
+          "no"
+        ],
+        [
+          4398046511205,
+          "Hans",
+          "Becker",
+          "2010-10-19T20:41:58.151+0000",
+          274877912137,
+          "good"
+        ],
+        [
+          6597069766775,
+          "Jie",
+          "Yang",
+          "2010-10-19T18:46:31.672+0000",
+          274877912122,
+          "no way!"
+        ],
+        [
+          153,
+          "Abdala",
+          "Ndiaye",
+          "2010-10-19T18:20:09.156+0000",
+          274877912131,
+          "About Joan of Arc, ne guidance, she led tAbout Pope Leo XIII, – 20 July 1903), born About Jefferson Davis, "
+        ],
+        [
+          6597069766794,
+          "Juan",
+          "Aquino",
+          "2010-10-19T18:19:02.135+0000",
+          274877912132,
+          "right"
+        ],
+        [
+          6597069766660,
+          "Bryn",
+          "Davies",
+          "2010-10-02T05:07:21.484+0000",
+          274877911989,
+          "thx"
+        ],
+        [
+          133,
+          "Alexandr",
+          "Akhmadiyeva",
+          "2010-10-01T09:06:32.249+0000",
+          274877911994,
+          "duh"
+        ]
+      ]
+    },
+    {
+      "operation": "IC13",
+      "parameters": {
+        "person1Id": 8796093022357,
+        "person2Id": 8796093022390
+      },
+      "columns": [
+        "shortestPathLength"
+      ],
+      "rows": [
+        [
+          2
+        ]
+      ]
+    },
+    {
+      "operation": "IC13",
+      "parameters": {
+        "person1Id": 8796093022357,
+        "person2Id": 2199023255591
+      },
+      "columns": [
+        "shortestPathLength"
+      ],
+      "rows": [
+        [
+          -1
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "vertices": {
+    "Person": {
+      "table": "people",
+      "idColumns": ["site", "local_id"],
+      "properties": {"site": "site", "localId": "local_id", "name": "name"}
+    }
+  },
+  "edges": {
+    "KNOWS": {
+      "table": "relations",
+      "idColumns": ["site", "local_id"],
+      "from": "Person",
+      "to": "Person",
+      "srcColumns": ["source_site", "source_id"],
+      "dstColumns": ["target_site", "target_id"],
+      "properties": {"weight": "weight"}
+    }
+  }
+}

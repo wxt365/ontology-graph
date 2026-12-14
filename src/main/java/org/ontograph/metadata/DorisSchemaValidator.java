@@ -1,0 +1,150 @@
+package org.ontograph.metadata;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.*;
+
+import org.ontograph.executor.QueryCancellation;
+import org.ontograph.observability.QueryObservation;
+
+/**
+ * 发布和草稿共用的Doris列/键类型校验；本次调用的元数据缓存与取消预算不跨请求复用。
+ */
+final class DorisSchemaValidator {
+    private DorisSchemaValidator() {
+    }
+
+    static void validate(Schema schema, Connection db) throws SQLException {
+        // 发布只校验表、视图和列元数据。ID 唯一性及身份标签的 ID 子集约束由源数据保证。
+        validate(schema, db, new HashMap<>(), Long.MAX_VALUE, null);
+    }
+
+    /**
+     * 草稿检查复用发布校验与本次请求内的元数据缓存；不将缓存跨查询或跨修订复用。
+     */
+    static void validate(Schema schema, Connection db, Map<String, Map<String, String>> tables,
+                         long deadline, QueryCancellation cancellation) throws SQLException {
+        metadataBudget(deadline, cancellation);
+        for (var entry : schema.vertices().entrySet())
+            validateElement(db, tables, entry.getKey(), entry.getValue(), deadline, cancellation);
+        for (var entry : schema.identityLabels().entrySet()) {
+            var vertex = schema.vertices().get(entry.getKey());
+            var identity = schema.vertices().get(entry.getValue());
+            checkEndpoint(entry.getKey(), tables.get(vertex.table()), vertex.ids(), identity, tables);
+        }
+        for (var entry : schema.edges().entrySet()) {
+            String label = entry.getKey();
+            var edge = entry.getValue();
+            var cols = validateElement(db, tables, label, edge, deadline, cancellation);
+            checkEndpoint(label, cols, edge.sources(), schema.vertices().get(edge.from()), tables);
+            checkEndpoint(label, cols, edge.targets(), schema.vertices().get(edge.to()), tables);
+        }
+        metadataBudget(deadline, cancellation);
+    }
+
+    private static Map<String, String> validateElement(Connection db, Map<String, Map<String, String>> tables,
+                                                       String label, Schema.Mapping element, long deadline, QueryCancellation cancellation) throws SQLException {
+        metadataBudget(deadline, cancellation);
+        // 同一物理表可供多个标签使用，本次发布只读取一次其列定义。
+        var columns = tables.get(element.table());
+        if (columns == null) {
+            columns = new HashMap<>();
+            try (var call = cancellation == null ? QueryObservation.StatementCall.NONE : cancellation.statement()) {
+                var stmt = db.prepareStatement("""
+                        SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.columns
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+                        """);
+                try (var closedStatement = QueryCancellation.closing(cancellation, stmt)) {
+                    long remaining = deadline == Long.MAX_VALUE ? java.util.concurrent.TimeUnit.SECONDS.toNanos(5) : deadline - System.nanoTime();
+                    stmt.setQueryTimeout((int) Math.max(1, Math.min(5, java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(Math.max(0, remaining - 1)) + 1)));
+                    stmt.setString(1, element.table());
+                    try (var registered = cancellation == null ? null : cancellation.register(stmt)) {
+                        call.executing();
+                        var rows = stmt.executeQuery();
+                        try (var closedRows = QueryCancellation.closing(cancellation, rows)) {
+                            while (rows.next()) {
+                                call.row();
+                                metadataBudget(deadline, cancellation);
+                                columns.put(rows.getString(1), rows.getString(2));
+                            }
+                        }
+                    }
+                }
+                call.success();
+            }
+            resolveNativeBoolean(db, element.table(), columns, deadline, cancellation);
+            tables.put(element.table(), columns);
+        }
+        metadataBudget(deadline, cancellation);
+        if (columns.isEmpty()) throw new IllegalArgumentException(label + " 找不到 Doris 表或视图 " + element.table());
+        for (String key : element.ids()) {
+            String type = column(label, columns, key).toLowerCase(Locale.ROOT).replace(" ", "");
+            if (!type.matches("(tinyint|smallint|int|integer|bigint|largeint)(\\(\\d+\\))?"
+                    + "|decimal(v2|v3)?\\(\\d+,\\d+\\)|char\\(\\d+\\)|varchar\\(\\d+\\)|string|text"))
+                throw new IllegalArgumentException(label + "." + key + " 的身份键类型 " + type + " 不支持，仅允许整数、DECIMAL 和字符串");
+        }
+        for (String property : element.properties().values()) column(label, columns, property);
+        return columns;
+    }
+
+    private static void metadataBudget(long deadline, QueryCancellation cancellation) throws SQLException {
+        if (cancellation != null) cancellation.check();
+        if (deadline != Long.MAX_VALUE && deadline - System.nanoTime() <= 0)
+            throw new java.sql.SQLTimeoutException("草稿元数据检查预算已耗尽");
+    }
+
+    /**
+     * Doris 的兼容协议把 BOOLEAN 显示为 tinyint(1)；用原生 DESC 确认，不能当作整数键。
+     */
+    private static void resolveNativeBoolean(Connection db, String table, Map<String, String> columns,
+                                             long deadline, QueryCancellation cancellation) throws SQLException {
+        var ambiguous = new HashSet<String>();
+        columns.forEach((name, type) -> {
+            if (type != null && type.replace(" ", "").equalsIgnoreCase("tinyint(1)")) ambiguous.add(name);
+        });
+        if (ambiguous.isEmpty()) return;
+        metadataBudget(deadline, cancellation);
+        try (var call = cancellation == null ? QueryObservation.StatementCall.NONE : cancellation.statement()) {
+            var statement = db.prepareStatement("DESC " + Schema.ident(table));
+            try (var closedStatement = QueryCancellation.closing(cancellation, statement)) {
+                long remaining = deadline == Long.MAX_VALUE ? java.util.concurrent.TimeUnit.SECONDS.toNanos(5) : deadline - System.nanoTime();
+                statement.setQueryTimeout((int) Math.max(1, Math.min(5, java.util.concurrent.TimeUnit.NANOSECONDS.toSeconds(Math.max(0, remaining - 1)) + 1)));
+                try (var registered = cancellation == null ? null : cancellation.register(statement)) {
+                    call.executing();
+                    var rows = statement.executeQuery();
+                    try (var closedRows = QueryCancellation.closing(cancellation, rows)) {
+                        while (rows.next()) {
+                            call.row();
+                            metadataBudget(deadline, cancellation);
+                            String name = rows.getString(1), type = rows.getString(2);
+                            if (ambiguous.remove(name)) {
+                                if (type == null || type.isBlank()) throw new SQLException("Doris 原生列类型缺失");
+                                columns.put(name, type);
+                            }
+                        }
+                    }
+                }
+            }
+            call.success();
+        }
+        metadataBudget(deadline, cancellation);
+        if (!ambiguous.isEmpty()) throw new SQLException("无法确认 Doris 原生列类型");
+    }
+
+    private static void checkEndpoint(String label, Map<String, String> columns, List<String> endpoints,
+                                      Schema.Mapping vertex, Map<String, Map<String, String>> tables) {
+        for (int index = 0; index < endpoints.size(); index++) {
+            String endpoint = endpoints.get(index), key = vertex.ids().get(index);
+            String actual = column(label, columns, endpoint), expected = tables.get(vertex.table()).get(key);
+            if (!actual.equalsIgnoreCase(expected))
+                throw new IllegalArgumentException(label + "." + endpoint + " 的类型 " + actual
+                        + " 与 " + vertex.table() + "." + key + " 的类型 " + expected + " 不一致（键分量 " + index + "）");
+        }
+    }
+
+    private static String column(String label, Map<String, String> columns, String name) {
+        String type = columns.get(name);
+        if (type == null) throw new IllegalArgumentException(label + " 找不到映射列 " + name);
+        return type;
+    }
+}

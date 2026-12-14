@@ -1,0 +1,30 @@
+/target/
+/.ontograph/
+
+/frontend/node_modules/
+/frontend/dist/
+
+# 保留前端依赖锁，避免用户全局忽略规则导致构建版本漂移。
+!/frontend/package-lock.json
+
+# 本机IDE、代理技能与代码索引不属于交付代码。
+/.idea/
+/.vscode/
+/.agents/
+/.codegraph/
+.DS_Store
+__pycache__/
+*.py[cod]
+
+# 保留本地研发过程记录；仓库只维护设计、使用合同和验收方案。
+/docs/*verification*.json
+/docs/*-20??-??-??.*
+/docs/*-samples.tsv
+/docs/development-status.md
+/docs/refactor-completion.md
+/docs/ui-workflow-review.md
+/docs/bolt-stability-review.md
+/docs/doris-two-hop-layout.md
+/docs/puppygraph-doris-direct.md
+/docs/puppygraph-doris-audit.tsv
+/tools/format-readable.py

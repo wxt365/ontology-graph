@@ -1,0 +1,10 @@
+{
+  "vertices": {
+    "person": {"table":"people","id":"person_id","properties":{"name":"full_name","age":"age"}},
+    "software": {"table":"software","id":"software_id","properties":{"name":"title","lang":"lang"}}
+  },
+  "edges": {
+    "knows": {"table":"knows","id":"edge_id","from":"person","to":"person","src":"source_id","dst":"target_id","properties":{"weight":"weight"}},
+    "created": {"table":"created","id":"edge_id","from":"person","to":"software","src":"source_id","dst":"target_id","properties":{"weight":"weight"}}
+  }
+}

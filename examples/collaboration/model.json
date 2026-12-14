@@ -1,0 +1,481 @@
+{
+  "baseVersion": 0,
+  "schema": {
+    "vertices": {
+      "person": {
+        "table": "people",
+        "id": "person_id",
+        "properties": {
+          "name": "full_name",
+          "age": "age"
+        }
+      },
+      "software": {
+        "table": "software",
+        "id": "software_id",
+        "properties": {
+          "name": "title",
+          "lang": "lang"
+        }
+      },
+      "team": {
+        "table": "collab_teams",
+        "id": "team_id",
+        "properties": {
+          "name": "name",
+          "department": "department"
+        }
+      },
+      "project": {
+        "table": "collab_projects",
+        "id": "project_id",
+        "properties": {
+          "name": "name",
+          "status": "status",
+          "budget": "budget",
+          "startedOn": "started_on"
+        }
+      },
+      "release": {
+        "table": "collab_releases",
+        "id": "release_id",
+        "properties": {
+          "version": "version",
+          "status": "status",
+          "releasedOn": "released_on"
+        }
+      },
+      "issue": {
+        "table": "collab_issues",
+        "id": "issue_id",
+        "properties": {
+          "title": "title",
+          "severity": "severity",
+          "status": "status",
+          "estimatedHours": "estimated_hours"
+        }
+      }
+    },
+    "edges": {
+      "knows": {
+        "table": "knows",
+        "id": "edge_id",
+        "from": "person",
+        "to": "person",
+        "src": "source_id",
+        "dst": "target_id",
+        "properties": {
+          "weight": "weight"
+        }
+      },
+      "created": {
+        "table": "created",
+        "id": "edge_id",
+        "from": "person",
+        "to": "software",
+        "src": "source_id",
+        "dst": "target_id",
+        "properties": {
+          "weight": "weight"
+        }
+      },
+      "member_of": {
+        "table": "collab_members",
+        "id": "edge_id",
+        "properties": {
+          "role": "work_role",
+          "joinedOn": "joined_on"
+        },
+        "from": "person",
+        "to": "team",
+        "src": "person_id",
+        "dst": "team_id"
+      },
+      "owns": {
+        "table": "collab_ownership",
+        "id": "edge_id",
+        "properties": {
+          "responsibility": "responsibility"
+        },
+        "from": "team",
+        "to": "project",
+        "src": "team_id",
+        "dst": "project_id"
+      },
+      "participates": {
+        "table": "collab_participation",
+        "id": "edge_id",
+        "properties": {
+          "role": "work_role",
+          "allocation": "allocation"
+        },
+        "from": "person",
+        "to": "project",
+        "src": "person_id",
+        "dst": "project_id"
+      },
+      "uses": {
+        "table": "collab_usage",
+        "id": "edge_id",
+        "properties": {
+          "purpose": "purpose"
+        },
+        "from": "project",
+        "to": "software",
+        "src": "project_id",
+        "dst": "software_id"
+      },
+      "depends_on": {
+        "table": "collab_dependencies",
+        "id": "edge_id",
+        "properties": {
+          "requiredVersion": "constraint_version",
+          "reason": "reason"
+        },
+        "from": "software",
+        "to": "software",
+        "src": "source_id",
+        "dst": "target_id"
+      },
+      "has_release": {
+        "table": "collab_release_links",
+        "id": "edge_id",
+        "properties": {
+          "channel": "channel"
+        },
+        "from": "software",
+        "to": "release",
+        "src": "software_id",
+        "dst": "release_id"
+      },
+      "reports": {
+        "table": "collab_reporting",
+        "id": "edge_id",
+        "properties": {
+          "reportedOn": "reported_on"
+        },
+        "from": "person",
+        "to": "issue",
+        "src": "person_id",
+        "dst": "issue_id"
+      },
+      "assigned_to": {
+        "table": "collab_assignment",
+        "id": "edge_id",
+        "properties": {
+          "responsibility": "responsibility"
+        },
+        "from": "issue",
+        "to": "person",
+        "src": "issue_id",
+        "dst": "person_id"
+      },
+      "affects": {
+        "table": "collab_impact",
+        "id": "edge_id",
+        "properties": {
+          "impact": "impact"
+        },
+        "from": "issue",
+        "to": "release",
+        "src": "issue_id",
+        "dst": "release_id"
+      }
+    }
+  },
+  "editor": {
+    "vertices": {
+      "person": {
+        "displayName": "人员",
+        "description": "沿用原Modern人员，成员、项目参与者、问题提出人和处理人。",
+        "color": "#126e65",
+        "x": 100,
+        "y": 260,
+        "properties": {
+          "name": {
+            "displayName": "名称",
+            "type": "string",
+            "description": "名称"
+          },
+          "age": {
+            "displayName": "年龄",
+            "type": "integer",
+            "description": "年龄",
+            "unit": "岁"
+          }
+        }
+      },
+      "software": {
+        "displayName": "软件",
+        "description": "沿用原Modern软件lop/ripple，项目使用、人员创建，软件之间可存在依赖。",
+        "color": "#126e65",
+        "x": 510,
+        "y": 340,
+        "properties": {
+          "name": {
+            "displayName": "名称",
+            "type": "string",
+            "description": "名称"
+          },
+          "lang": {
+            "displayName": "编程语言",
+            "type": "string",
+            "description": "编程语言"
+          }
+        }
+      },
+      "team": {
+        "displayName": "团队",
+        "description": "承接项目交付的研发团队。",
+        "color": "#526a9b",
+        "x": 100,
+        "y": 70,
+        "properties": {
+          "name": {
+            "displayName": "名称",
+            "type": "string",
+            "description": "名称"
+          },
+          "department": {
+            "displayName": "所属部门",
+            "type": "string",
+            "description": "所属部门"
+          }
+        }
+      },
+      "project": {
+        "displayName": "项目",
+        "description": "具有预算、状态和开始日期的业务项目。",
+        "color": "#86633b",
+        "x": 390,
+        "y": 70,
+        "properties": {
+          "name": {
+            "displayName": "名称",
+            "type": "string",
+            "description": "名称"
+          },
+          "status": {
+            "displayName": "状态",
+            "type": "string",
+            "description": "状态"
+          },
+          "budget": {
+            "displayName": "预算",
+            "type": "decimal",
+            "description": "预算",
+            "unit": "元"
+          },
+          "startedOn": {
+            "displayName": "开始日期",
+            "type": "date",
+            "description": "开始日期"
+          }
+        }
+      },
+      "release": {
+        "displayName": "发布版本",
+        "description": "软件的具体交付版本；候选版本可以没有发布日期。",
+        "color": "#526a9b",
+        "x": 820,
+        "y": 420,
+        "properties": {
+          "version": {
+            "displayName": "版本号",
+            "type": "string",
+            "description": "版本号"
+          },
+          "status": {
+            "displayName": "状态",
+            "type": "string",
+            "description": "状态"
+          },
+          "releasedOn": {
+            "displayName": "发布日期",
+            "type": "date",
+            "description": "发布日期"
+          }
+        }
+      },
+      "issue": {
+        "displayName": "问题",
+        "description": "合成问题记录，包含严重程度、处理状态和预计工时。",
+        "color": "#9b5853",
+        "x": 820,
+        "y": 170,
+        "properties": {
+          "title": {
+            "displayName": "问题标题",
+            "type": "string",
+            "description": "问题标题"
+          },
+          "severity": {
+            "displayName": "严重程度",
+            "type": "string",
+            "description": "严重程度"
+          },
+          "status": {
+            "displayName": "状态",
+            "type": "string",
+            "description": "状态"
+          },
+          "estimatedHours": {
+            "displayName": "预计工时",
+            "type": "decimal",
+            "description": "预计工时",
+            "unit": "小时"
+          }
+        }
+      }
+    },
+    "edges": {
+      "knows": {
+        "displayName": "认识",
+        "description": "人员之间的认识关系，保留原方向和权重。",
+        "color": "#526a9b",
+        "properties": {
+          "weight": {
+            "displayName": "关系权重",
+            "type": "double",
+            "description": "关系权重"
+          }
+        }
+      },
+      "created": {
+        "displayName": "创建",
+        "description": "人员创建软件，保留原有四条记录和权重。",
+        "color": "#526a9b",
+        "properties": {
+          "weight": {
+            "displayName": "关系权重",
+            "type": "double",
+            "description": "关系权重"
+          }
+        }
+      },
+      "member_of": {
+        "displayName": "属于团队",
+        "description": "人员属于某个团队，并具有角色和加入日期。",
+        "color": "#526a9b",
+        "properties": {
+          "role": {
+            "displayName": "角色",
+            "type": "string",
+            "description": "角色"
+          },
+          "joinedOn": {
+            "displayName": "加入日期",
+            "type": "date",
+            "description": "加入日期"
+          }
+        }
+      },
+      "owns": {
+        "displayName": "负责项目",
+        "description": "团队负责项目交付。",
+        "color": "#526a9b",
+        "properties": {
+          "responsibility": {
+            "displayName": "职责",
+            "type": "string",
+            "description": "职责"
+          }
+        }
+      },
+      "participates": {
+        "displayName": "参与项目",
+        "description": "人员以不同角色参与项目，投入比例是演示数据，不是调度规则。",
+        "color": "#526a9b",
+        "properties": {
+          "role": {
+            "displayName": "角色",
+            "type": "string",
+            "description": "角色"
+          },
+          "allocation": {
+            "displayName": "投入比例",
+            "type": "decimal",
+            "description": "投入比例"
+          }
+        }
+      },
+      "uses": {
+        "displayName": "使用软件",
+        "description": "项目使用具体软件。",
+        "color": "#526a9b",
+        "properties": {
+          "purpose": {
+            "displayName": "使用目的",
+            "type": "string",
+            "description": "使用目的"
+          }
+        }
+      },
+      "depends_on": {
+        "displayName": "依赖软件",
+        "description": "软件依赖另一软件及版本范围，用于影响链分析。",
+        "color": "#526a9b",
+        "properties": {
+          "requiredVersion": {
+            "displayName": "依赖版本范围",
+            "type": "string",
+            "description": "依赖版本范围"
+          },
+          "reason": {
+            "displayName": "依赖原因",
+            "type": "string",
+            "description": "依赖原因"
+          }
+        }
+      },
+      "has_release": {
+        "displayName": "发布版本",
+        "description": "软件具有多个交付版本，区分正式与候选渠道。",
+        "color": "#526a9b",
+        "properties": {
+          "channel": {
+            "displayName": "发布渠道",
+            "type": "string",
+            "description": "发布渠道"
+          }
+        }
+      },
+      "reports": {
+        "displayName": "提出问题",
+        "description": "人员提出问题及报告日期。",
+        "color": "#526a9b",
+        "properties": {
+          "reportedOn": {
+            "displayName": "报告日期",
+            "type": "date",
+            "description": "报告日期"
+          }
+        }
+      },
+      "assigned_to": {
+        "displayName": "分派给",
+        "description": "问题分派到处理人员。",
+        "color": "#526a9b",
+        "properties": {
+          "responsibility": {
+            "displayName": "职责",
+            "type": "string",
+            "description": "职责"
+          }
+        }
+      },
+      "affects": {
+        "displayName": "影响版本",
+        "description": "问题影响某个发布版本，保留具体影响说明。",
+        "color": "#526a9b",
+        "properties": {
+          "impact": {
+            "displayName": "影响说明",
+            "type": "string",
+            "description": "影响说明"
+          }
+        }
+      }
+    }
+  }
+}

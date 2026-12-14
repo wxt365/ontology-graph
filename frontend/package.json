@@ -1,0 +1,62 @@
+{
+  "name": "ontograph-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node e2e/workbench.mjs",
+    "test:publications": "node e2e/publications.mjs",
+    "test:draft-review": "node e2e/draft-review.mjs",
+    "test:query-assets": "node e2e/query-assets.mjs",
+    "test:dashboards": "node e2e/dashboards.mjs",
+    "test:publication-review": "node e2e/publication-review.mjs",
+    "test:result-export": "node e2e/result-export.mjs",
+    "test:http-cancel": "node e2e/http-cancel.mjs",
+    "test:workflow-sessions": "node e2e/workflow-sessions.mjs",
+    "test:execution-recovery": "node e2e/execution-recovery.mjs",
+    "test:element-lookup": "node e2e/element-lookup.mjs",
+    "test:neighbors": "node e2e/neighbors.mjs",
+    "test:paths": "node e2e/paths.mjs",
+    "test:logical-model": "node e2e/logical-model.mjs",
+    "test:draft-reconciliation": "node e2e/draft-reconciliation.mjs",
+    "test:read-boundaries": "node e2e/read-boundaries.mjs",
+    "test:query-summary": "node e2e/query-summary.mjs",
+    "test:model-comparison": "node e2e/model-comparison.mjs",
+    "test:mvp-scenarios": "node e2e/mvp-scenarios.mjs",
+    "test:graph-picker": "node e2e/graph-picker.mjs",
+    "test:workspace-flow": "node e2e/workspace-flow.mjs",
+    "test:source-builder": "node e2e/source-builder.mjs",
+    "test:cypher-editor": "node e2e/cypher-editor.mjs",
+    "typecheck": "tsc --noEmit",
+    "format:check": "python3 ../tools/check.py --groups format --report target/check-frontend-format.json",
+    "check": "npm test && npm run typecheck && npm run format:check",
+    "format:write": "prettier --write \"src/**/*.{ts,tsx,mjs}\""
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
+    "@lezer/highlight": "1.2.5",
+    "cytoscape": "3.35.1",
+    "lossless-json": "4.3.4",
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.2.3",
+    "playwright": "1.62.1",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

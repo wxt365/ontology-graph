@@ -1,0 +1,8 @@
+{
+  "vertices": {
+    "Person": {"table":"mvp_people","id":"id","properties":{"id":"id"}},
+    "Employee": {"table":"mvp_employees","id":"id","properties":{"id":"id"}}
+  },
+  "edges": {},
+  "identityLabels": {"Employee":"Person"}
+}

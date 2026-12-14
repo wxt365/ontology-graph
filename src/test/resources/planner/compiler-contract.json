@@ -1,0 +1,2153 @@
+{
+  "literal-order" : {
+    "bindings" : {
+      "edges" : {
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "b.name", "b.age" ],
+    "execution" : "Plan",
+    "executionSha256" : "87766dc31daabd7dda29de5d3a19f144e4cd90caa746e02e17ebf4e5a2881e6e",
+    "parameterNames" : [ "ages", "name" ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ "java.lang.String:x' OR 1=1 --", "java.math.BigDecimal:0.75", "java.lang.Long:20", "java.lang.Long:30" ],
+        "shape" : {
+          "columns" : [ { }, { } ]
+        },
+        "sqlSha256" : "ddd98d3f85ca3a4d53e1e53ede94de21d01ebacf5eba6e3f94267e3ea25ea124"
+      }
+    }
+  },
+  "outgoing-elements" : {
+    "bindings" : {
+      "edges" : {
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a", "r", "p", "b.age" ],
+    "execution" : "Plan",
+    "executionSha256" : "ff77a935e5fff501b01a6de3e81d1e9fa8dd4e33bc52253407ab2316cec6b45a",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "person",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "person_id",
+                "properties" : {
+                  "age" : "age",
+                  "name" : "full_name"
+                },
+                "src" : null,
+                "table" : "people",
+                "to" : null
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "knows",
+              "mapping" : {
+                "dst" : "target_id",
+                "from" : "person",
+                "id" : "edge_id",
+                "properties" : {
+                  "weight" : "weight"
+                },
+                "src" : "source_id",
+                "table" : "knows",
+                "to" : "person"
+              }
+            } ]
+          }, {
+            "elements" : [ {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "created" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "created",
+                    "to" : "software"
+                  },
+                  "knows" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "knows",
+                    "to" : "person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "person_id",
+                    "properties" : {
+                      "age" : "age",
+                      "name" : "full_name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  },
+                  "software" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "software_id",
+                    "properties" : {
+                      "lang" : "lang",
+                      "name" : "title"
+                    },
+                    "src" : null,
+                    "table" : "software",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            }, {
+              "edge" : true,
+              "schema" : {
+                "edges" : {
+                  "created" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "created",
+                    "to" : "software"
+                  },
+                  "knows" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "knows",
+                    "to" : "person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "person_id",
+                    "properties" : {
+                      "age" : "age",
+                      "name" : "full_name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  },
+                  "software" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "software_id",
+                    "properties" : {
+                      "lang" : "lang",
+                      "name" : "title"
+                    },
+                    "src" : null,
+                    "table" : "software",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "knows",
+                "mapping" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              } ]
+            }, {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "created" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "created",
+                    "to" : "software"
+                  },
+                  "knows" : {
+                    "dst" : "target_id",
+                    "from" : "person",
+                    "id" : "edge_id",
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : "source_id",
+                    "table" : "knows",
+                    "to" : "person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "person_id",
+                    "properties" : {
+                      "age" : "age",
+                      "name" : "full_name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  },
+                  "software" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "software_id",
+                    "properties" : {
+                      "lang" : "lang",
+                      "name" : "title"
+                    },
+                    "src" : null,
+                    "table" : "software",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            } ]
+          }, { } ]
+        },
+        "sqlSha256" : "240d1269fd4200cbab8a0bf4e6a7f62817d7f9b4ba2b574866a1768a02172d0f"
+      }
+    }
+  },
+  "incoming-heterogeneous" : {
+    "bindings" : {
+      "edges" : {
+        "created" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "created",
+          "to" : "software"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        },
+        "software" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "software_id" ],
+          "properties" : {
+            "lang" : "lang",
+            "name" : "title"
+          },
+          "src" : null,
+          "table" : "software",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a", "r", "b" ],
+    "execution" : "Plan",
+    "executionSha256" : "8b6cad4a37a2b44bdb060953269122163847b7369e7a242d29a1143986864128",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "software",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "software_id",
+                "properties" : {
+                  "lang" : "lang",
+                  "name" : "title"
+                },
+                "src" : null,
+                "table" : "software",
+                "to" : null
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "created",
+              "mapping" : {
+                "dst" : "target_id",
+                "from" : "person",
+                "id" : "edge_id",
+                "properties" : {
+                  "weight" : "weight"
+                },
+                "src" : "source_id",
+                "table" : "created",
+                "to" : "software"
+              }
+            } ]
+          }, {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "person",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "person_id",
+                "properties" : {
+                  "age" : "age",
+                  "name" : "full_name"
+                },
+                "src" : null,
+                "table" : "people",
+                "to" : null
+              }
+            } ]
+          } ]
+        },
+        "sqlSha256" : "f4a4f51c585f06cf50360870b7293ffb7d8c44cc5ad0cff3ed988fbe7daaa97b"
+      }
+    }
+  },
+  "undirected-path-distinct" : {
+    "bindings" : {
+      "edges" : {
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : { },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : { },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "count(DISTINCTp)" ],
+    "execution" : "Plan",
+    "executionSha256" : "85ba931a3985884bc01621266846de2426f3f4d63e07307f57d0b1d059b06d81",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { } ]
+        },
+        "sqlSha256" : "08400494fd8ce906b30ad309545d759beacdc521d16fbc65a01427318689a13a"
+      }
+    }
+  },
+  "unlabelled-properties" : {
+    "bindings" : {
+      "edges" : { },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        },
+        "software" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "software_id" ],
+          "properties" : {
+            "age" : null,
+            "name" : "title"
+          },
+          "src" : null,
+          "table" : "software",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "n.name", "n.age" ],
+    "execution" : "Plan",
+    "executionSha256" : "d5e6bef53c0deead4ccaf11ad7c6ef538c61e6c5cbfa344cf41e626f8efd0f61",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { }, { } ]
+        },
+        "sqlSha256" : "00cfc1a3913332ce66c8ed310dc07b25b9a39776935e35744b485738fbdd6092"
+      }
+    }
+  },
+  "multiple-patterns" : {
+    "bindings" : {
+      "edges" : {
+        "created" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "created",
+          "to" : "software"
+        },
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        },
+        "software" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "software_id" ],
+          "properties" : {
+            "lang" : "lang",
+            "name" : "title"
+          },
+          "src" : null,
+          "table" : "software",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a", "r", "s", "c" ],
+    "execution" : "Plan",
+    "executionSha256" : "67f8f2038007ec4a52ccc5a8606f152fa3ba2c7b9be1af12ff998a2ac0fa90e7",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "person",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "person_id",
+                "properties" : {
+                  "age" : "age",
+                  "name" : "full_name"
+                },
+                "src" : null,
+                "table" : "people",
+                "to" : null
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "knows",
+              "mapping" : {
+                "dst" : "target_id",
+                "from" : "person",
+                "id" : "edge_id",
+                "properties" : {
+                  "weight" : "weight"
+                },
+                "src" : "source_id",
+                "table" : "knows",
+                "to" : "person"
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "created",
+              "mapping" : {
+                "dst" : "target_id",
+                "from" : "person",
+                "id" : "edge_id",
+                "properties" : {
+                  "weight" : "weight"
+                },
+                "src" : "source_id",
+                "table" : "created",
+                "to" : "software"
+              }
+            } ]
+          }, {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "created" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "created",
+                  "to" : "software"
+                },
+                "knows" : {
+                  "dst" : "target_id",
+                  "from" : "person",
+                  "id" : "edge_id",
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : "source_id",
+                  "table" : "knows",
+                  "to" : "person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "person_id",
+                  "properties" : {
+                    "age" : "age",
+                    "name" : "full_name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                },
+                "software" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "software_id",
+                  "properties" : {
+                    "lang" : "lang",
+                    "name" : "title"
+                  },
+                  "src" : null,
+                  "table" : "software",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "software",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "software_id",
+                "properties" : {
+                  "lang" : "lang",
+                  "name" : "title"
+                },
+                "src" : null,
+                "table" : "software",
+                "to" : null
+              }
+            } ]
+          } ]
+        },
+        "sqlSha256" : "00bd87aab6d4003258619590e809f4c4fef92fedf626cf801be592763117caf9"
+      }
+    }
+  },
+  "composite-elements" : {
+    "bindings" : {
+      "edges" : {
+        "KNOWS" : {
+          "dst" : null,
+          "dstColumns" : [ "target_site", "target_id" ],
+          "from" : "Person",
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_site", "source_id" ],
+          "table" : "relations",
+          "to" : "Person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "Person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "localId" : "local_id",
+            "name" : "name",
+            "site" : "site"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a", "r", "p", "count(DISTINCTa)" ],
+    "execution" : "Plan",
+    "executionSha256" : "6a9c420874a7335255ac30805c9f71f1ad32b3536d8df294153a6dcb66c8d889",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "KNOWS" : {
+                  "dst" : null,
+                  "dstColumns" : [ "target_site", "target_id" ],
+                  "from" : "Person",
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : null,
+                  "srcColumns" : [ "source_site", "source_id" ],
+                  "table" : "relations",
+                  "to" : "Person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "Person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "localId" : "local_id",
+                    "name" : "name",
+                    "site" : "site"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "Person",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : null,
+                "idColumns" : [ "site", "local_id" ],
+                "properties" : {
+                  "localId" : "local_id",
+                  "name" : "name",
+                  "site" : "site"
+                },
+                "src" : null,
+                "table" : "people",
+                "to" : null
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "KNOWS" : {
+                  "dst" : null,
+                  "dstColumns" : [ "target_site", "target_id" ],
+                  "from" : "Person",
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : null,
+                  "srcColumns" : [ "source_site", "source_id" ],
+                  "table" : "relations",
+                  "to" : "Person"
+                }
+              },
+              "identityLabels" : { },
+              "vertices" : {
+                "Person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "localId" : "local_id",
+                    "name" : "name",
+                    "site" : "site"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "KNOWS",
+              "mapping" : {
+                "dst" : null,
+                "dstColumns" : [ "target_site", "target_id" ],
+                "from" : "Person",
+                "id" : null,
+                "idColumns" : [ "site", "local_id" ],
+                "properties" : {
+                  "weight" : "weight"
+                },
+                "src" : null,
+                "srcColumns" : [ "source_site", "source_id" ],
+                "table" : "relations",
+                "to" : "Person"
+              }
+            } ]
+          }, {
+            "elements" : [ {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "KNOWS" : {
+                    "dst" : null,
+                    "dstColumns" : [ "target_site", "target_id" ],
+                    "from" : "Person",
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : null,
+                    "srcColumns" : [ "source_site", "source_id" ],
+                    "table" : "relations",
+                    "to" : "Person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "localId" : "local_id",
+                      "name" : "name",
+                      "site" : "site"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "Person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "localId" : "local_id",
+                    "name" : "name",
+                    "site" : "site"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            }, {
+              "edge" : true,
+              "schema" : {
+                "edges" : {
+                  "KNOWS" : {
+                    "dst" : null,
+                    "dstColumns" : [ "target_site", "target_id" ],
+                    "from" : "Person",
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : null,
+                    "srcColumns" : [ "source_site", "source_id" ],
+                    "table" : "relations",
+                    "to" : "Person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "localId" : "local_id",
+                      "name" : "name",
+                      "site" : "site"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "KNOWS",
+                "mapping" : {
+                  "dst" : null,
+                  "dstColumns" : [ "target_site", "target_id" ],
+                  "from" : "Person",
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "weight" : "weight"
+                  },
+                  "src" : null,
+                  "srcColumns" : [ "source_site", "source_id" ],
+                  "table" : "relations",
+                  "to" : "Person"
+                }
+              } ]
+            }, {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "KNOWS" : {
+                    "dst" : null,
+                    "dstColumns" : [ "target_site", "target_id" ],
+                    "from" : "Person",
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "weight" : "weight"
+                    },
+                    "src" : null,
+                    "srcColumns" : [ "source_site", "source_id" ],
+                    "table" : "relations",
+                    "to" : "Person"
+                  }
+                },
+                "identityLabels" : { },
+                "vertices" : {
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : null,
+                    "idColumns" : [ "site", "local_id" ],
+                    "properties" : {
+                      "localId" : "local_id",
+                      "name" : "name",
+                      "site" : "site"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "Person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : null,
+                  "idColumns" : [ "site", "local_id" ],
+                  "properties" : {
+                    "localId" : "local_id",
+                    "name" : "name",
+                    "site" : "site"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            } ]
+          }, { } ]
+        },
+        "sqlSha256" : "8548b769b1e03457fbd4382545d48d0576058af38624bfb78a17e5f0c9bec533"
+      }
+    }
+  },
+  "empty-relations" : {
+    "bindings" : {
+      "edges" : { },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : { },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        },
+        "software" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "software_id" ],
+          "properties" : { },
+          "src" : null,
+          "table" : "software",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "count(r)" ],
+    "execution" : "Plan",
+    "executionSha256" : "860183a02b2e3487104f55bb090f196969b120a3cb943d5b8091ea5be3f3c9fb",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { } ]
+        },
+        "sqlSha256" : "c151da0be00efb78ce57a109c2d6eac6a94c0758d4dc63078bfbf0915669a70d"
+      }
+    }
+  },
+  "identity-members" : {
+    "bindings" : {
+      "edges" : {
+        "R" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "Child",
+          "id" : null,
+          "idColumns" : [ "id" ],
+          "properties" : { },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "relations",
+          "to" : "Child"
+        }
+      },
+      "identityLabels" : {
+        "Child" : "Person"
+      },
+      "vertices" : {
+        "Child" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "id" ],
+          "properties" : { },
+          "src" : null,
+          "table" : "children",
+          "to" : null
+        },
+        "Person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "id" ],
+          "properties" : {
+            "name" : "name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a", "r", "p" ],
+    "execution" : "Plan",
+    "executionSha256" : "b7780a73d0c6b627d25b25a3713eedd2e71b600db0664332e5c0aef074158254",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "edge" : false,
+            "schema" : {
+              "edges" : {
+                "R" : {
+                  "dst" : "target_id",
+                  "from" : "Child",
+                  "id" : "id",
+                  "properties" : { },
+                  "src" : "source_id",
+                  "table" : "relations",
+                  "to" : "Child"
+                }
+              },
+              "identityLabels" : {
+                "Child" : "Person"
+              },
+              "vertices" : {
+                "Child" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "extra" : "extra"
+                  },
+                  "src" : null,
+                  "table" : "children",
+                  "to" : null
+                },
+                "Person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "name" : "name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "Person",
+              "mapping" : {
+                "dst" : null,
+                "from" : null,
+                "id" : "id",
+                "properties" : {
+                  "name" : "name"
+                },
+                "src" : null,
+                "table" : "people",
+                "to" : null
+              }
+            } ]
+          }, {
+            "edge" : true,
+            "schema" : {
+              "edges" : {
+                "R" : {
+                  "dst" : "target_id",
+                  "from" : "Child",
+                  "id" : "id",
+                  "properties" : { },
+                  "src" : "source_id",
+                  "table" : "relations",
+                  "to" : "Child"
+                }
+              },
+              "identityLabels" : {
+                "Child" : "Person"
+              },
+              "vertices" : {
+                "Child" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "extra" : "extra"
+                  },
+                  "src" : null,
+                  "table" : "children",
+                  "to" : null
+                },
+                "Person" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "name" : "name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              }
+            },
+            "types" : [ {
+              "label" : "R",
+              "mapping" : {
+                "dst" : "target_id",
+                "from" : "Child",
+                "id" : "id",
+                "properties" : { },
+                "src" : "source_id",
+                "table" : "relations",
+                "to" : "Child"
+              }
+            } ]
+          }, {
+            "elements" : [ {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "R" : {
+                    "dst" : "target_id",
+                    "from" : "Child",
+                    "id" : "id",
+                    "properties" : { },
+                    "src" : "source_id",
+                    "table" : "relations",
+                    "to" : "Child"
+                  }
+                },
+                "identityLabels" : {
+                  "Child" : "Person"
+                },
+                "vertices" : {
+                  "Child" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "extra" : "extra"
+                    },
+                    "src" : null,
+                    "table" : "children",
+                    "to" : null
+                  },
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "name" : "name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "Person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "name" : "name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            }, {
+              "edge" : true,
+              "schema" : {
+                "edges" : {
+                  "R" : {
+                    "dst" : "target_id",
+                    "from" : "Child",
+                    "id" : "id",
+                    "properties" : { },
+                    "src" : "source_id",
+                    "table" : "relations",
+                    "to" : "Child"
+                  }
+                },
+                "identityLabels" : {
+                  "Child" : "Person"
+                },
+                "vertices" : {
+                  "Child" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "extra" : "extra"
+                    },
+                    "src" : null,
+                    "table" : "children",
+                    "to" : null
+                  },
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "name" : "name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "R",
+                "mapping" : {
+                  "dst" : "target_id",
+                  "from" : "Child",
+                  "id" : "id",
+                  "properties" : { },
+                  "src" : "source_id",
+                  "table" : "relations",
+                  "to" : "Child"
+                }
+              } ]
+            }, {
+              "edge" : false,
+              "schema" : {
+                "edges" : {
+                  "R" : {
+                    "dst" : "target_id",
+                    "from" : "Child",
+                    "id" : "id",
+                    "properties" : { },
+                    "src" : "source_id",
+                    "table" : "relations",
+                    "to" : "Child"
+                  }
+                },
+                "identityLabels" : {
+                  "Child" : "Person"
+                },
+                "vertices" : {
+                  "Child" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "extra" : "extra"
+                    },
+                    "src" : null,
+                    "table" : "children",
+                    "to" : null
+                  },
+                  "Person" : {
+                    "dst" : null,
+                    "from" : null,
+                    "id" : "id",
+                    "properties" : {
+                      "name" : "name"
+                    },
+                    "src" : null,
+                    "table" : "people",
+                    "to" : null
+                  }
+                }
+              },
+              "types" : [ {
+                "label" : "Person",
+                "mapping" : {
+                  "dst" : null,
+                  "from" : null,
+                  "id" : "id",
+                  "properties" : {
+                    "name" : "name"
+                  },
+                  "src" : null,
+                  "table" : "people",
+                  "to" : null
+                }
+              } ]
+            } ]
+          } ]
+        },
+        "sqlSha256" : "afec85024b2fbb61a433d9d272fc33b49ed859235f8c13227daf4d85ec886af3"
+      }
+    }
+  },
+  "identity-shared-variable" : {
+    "bindings" : {
+      "edges" : { },
+      "identityLabels" : {
+        "Child" : "Person"
+      },
+      "vertices" : {
+        "Child" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "id" ],
+          "properties" : {
+            "extra" : "extra"
+          },
+          "src" : null,
+          "table" : "children",
+          "to" : null
+        },
+        "Person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "id" ],
+          "properties" : { },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "a.extra" ],
+    "execution" : "Plan",
+    "executionSha256" : "4afb2f3ebfa66a24509146fd204ff8dd9dc4444b4c38c54f1fd48ff26061d25f",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { } ]
+        },
+        "sqlSha256" : "fdf7810aa1d7d9df1dda621119117c3c4cbcd3d43c02643ee315b2fb7186898a"
+      }
+    }
+  },
+  "frontier-composite" : {
+    "bindings" : {
+      "edges" : {
+        "KNOWS" : {
+          "dst" : null,
+          "dstColumns" : [ "target_site", "target_id" ],
+          "from" : "Person",
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_site", "source_id" ],
+          "table" : "relations",
+          "to" : "Person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "Person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "localId" : "local_id",
+            "name" : "name",
+            "site" : "site"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "p", "r", "length(p)", "b.name" ],
+    "execution" : "VariablePath",
+    "executionSha256" : "024164d7a6e91174833c7d7b009f60f8f912f187a0af4fd8388c31103058a669",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { }, { }, { }, { } ]
+        },
+        "sqlSha256" : "435497acaeda819a4a982a805d7551e97aad687dffae4f29f5aa15fa12c29aab"
+      },
+      "seed-0" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "width" : 2
+          } ]
+        },
+        "sqlSha256" : "a1e9f9b7ce06d7fb3c8e3460499dae534231d09f75a29a75203a77137a2bdf5b"
+      }
+    }
+  },
+  "frontier-quantifier" : {
+    "bindings" : {
+      "edges" : {
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "p", "r", "b.name" ],
+    "execution" : "VariablePath",
+    "executionSha256" : "34273b5b4ce089d2c3839abd88844687bd122ffcb19765b39862ae03ca7a34ee",
+    "parameterNames" : [ "name", "weight" ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ "java.lang.String:marko" ],
+        "shape" : {
+          "columns" : [ { }, { }, { } ]
+        },
+        "sqlSha256" : "de4a2109fe5501d3ff99893d60a5e72eb12246652f48532f0852eeb10b35bdbc"
+      },
+      "rule-0" : {
+        "parameters" : [ "java.math.BigDecimal:0.500" ],
+        "shape" : {
+          "columns" : [ ]
+        },
+        "sqlSha256" : "45e22980e992ddc0330fff45020b958dea65e3a10f37a9cfc4e1e8c5190a85de"
+      },
+      "seed-0" : {
+        "parameters" : [ "java.lang.String:marko" ],
+        "shape" : {
+          "columns" : [ {
+            "width" : 1
+          } ]
+        },
+        "sqlSha256" : "3611254d96e78f465328b1333e343d66f62df8b7cf36f0019f0c681e8907aab4"
+      }
+    }
+  },
+  "frontier-deep-fixed" : {
+    "bindings" : {
+      "edges" : {
+        "knows" : {
+          "dst" : null,
+          "dstColumns" : [ "target_id" ],
+          "from" : "person",
+          "id" : null,
+          "idColumns" : [ "edge_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_id" ],
+          "table" : "knows",
+          "to" : "person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "person_id" ],
+          "properties" : {
+            "age" : "age",
+            "name" : "full_name"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "p" ],
+    "execution" : "VariablePath",
+    "executionSha256" : "c2639af7486113fab1efea6c0f2bb75034b903af7a4c5589ed18f51f84613de0",
+    "parameterNames" : [ ],
+    "plans" : {
+      "result" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ { } ]
+        },
+        "sqlSha256" : "eca573aa4b9888e89016b3cb32e1907c86d83b16f0b745da47adb14c784cd0c9"
+      },
+      "seed-0" : {
+        "parameters" : [ ],
+        "shape" : {
+          "columns" : [ {
+            "width" : 1
+          } ]
+        },
+        "sqlSha256" : "ddbb3b6a37bc9ac974ef36835f40025670c7e518ac53888fd38646cc347bad17"
+      }
+    }
+  },
+  "shortest-composite" : {
+    "bindings" : {
+      "edges" : {
+        "KNOWS" : {
+          "dst" : null,
+          "dstColumns" : [ "target_site", "target_id" ],
+          "from" : "Person",
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "weight" : "weight"
+          },
+          "src" : null,
+          "srcColumns" : [ "source_site", "source_id" ],
+          "table" : "relations",
+          "to" : "Person"
+        }
+      },
+      "identityLabels" : { },
+      "vertices" : {
+        "Person" : {
+          "dst" : null,
+          "from" : null,
+          "id" : null,
+          "idColumns" : [ "site", "local_id" ],
+          "properties" : {
+            "localId" : "local_id",
+            "name" : "name",
+            "site" : "site"
+          },
+          "src" : null,
+          "table" : "people",
+          "to" : null
+        }
+      }
+    },
+    "columns" : [ "p", "length(p)", "a", "b.name" ],
+    "execution" : "ShortestPath",
+    "executionSha256" : "5d02eb5179d8d3404c94460f4032eff725cdf40e30f6bc4365fd3ce0dd14a258",
+    "parameterNames" : [ "finish", "site", "start" ],
+    "plans" : {
+      "finish" : {
+        "parameters" : [ "java.lang.String:图", "java.lang.Long:2" ],
+        "shape" : {
+          "columns" : [ {
+            "width" : 2
+          } ]
+        },
+        "sqlSha256" : "fe06e04c7086b563fe3b0adcef22c50712ee1c20657b89138d83d3c47d3e7acf"
+      },
+      "start" : {
+        "parameters" : [ "java.lang.String:图", "java.math.BigInteger:9223372036854775808" ],
+        "shape" : {
+          "columns" : [ {
+            "width" : 2
+          } ]
+        },
+        "sqlSha256" : "fe06e04c7086b563fe3b0adcef22c50712ee1c20657b89138d83d3c47d3e7acf"
+      }
+    }
+  }
+}

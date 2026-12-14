@@ -1,0 +1,50 @@
+{
+  "composite-elements": {
+    "executionSha256": "258864d07e625c95b5ce5afd58c110cd6a94342ece0d55a6c82d632909c1ba4a",
+    "plans": {
+      "result": {
+        "sqlSha256": "142801b42fa296d4c7f96eec7272aeb4bafb3e61eb1c81549363ba6346dbb480"
+      }
+    }
+  },
+  "identity-members": {
+    "executionSha256": "11d011f33878c1236f797055c6ab0ee8033aef93617e8f38225c5190a956d4dc",
+    "plans": {
+      "result": {
+        "sqlSha256": "b7a6a3a5846423a44c04c78ac0e9a8e7fed7b179caf2eeedb8d5a5a34dd5ddfc"
+      }
+    }
+  },
+  "incoming-heterogeneous": {
+    "executionSha256": "39791b1324a0315e81044ab5f382884a3de76cecc464e2494192ce421a5f9fa4",
+    "plans": {
+      "result": {
+        "sqlSha256": "10215926921f278431fef9400f7c87b9f9ae9f4f13e26ae059958520510a710e"
+      }
+    }
+  },
+  "multiple-patterns": {
+    "executionSha256": "6f24621a216928c340a7dad7c2d9af2db1357d8cf05941fd5bfad071fc578472",
+    "plans": {
+      "result": {
+        "sqlSha256": "f8d4847ffb871ed412004e0139f9482c018dc84466c6b50978550b88b35ed853"
+      }
+    }
+  },
+  "outgoing-elements": {
+    "executionSha256": "b08519eedb753dd9f2140a903cbbd643f63155ba99d76858a4fed6433b327a58",
+    "plans": {
+      "result": {
+        "sqlSha256": "413e1b40e7270d4f81fbc428999185e99f4c5f68d9d6a594426b6c997a7c6781"
+      }
+    }
+  },
+  "undirected-path-distinct": {
+    "executionSha256": "164a11830ba994c3a0c47dc1832cd2cb1d1be9b81169813c429ddaabf2d113e0",
+    "plans": {
+      "result": {
+        "sqlSha256": "62d7070648dc5bac28de3990478c56ca209b4aa9d1e26b19f59c97a4e90ce16d"
+      }
+    }
+  }
+}

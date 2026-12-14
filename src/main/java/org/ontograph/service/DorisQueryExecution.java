@@ -1,0 +1,244 @@
+package org.ontograph.service;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+import javax.sql.DataSource;
+
+import org.ontograph.executor.QueryCancellation;
+import org.ontograph.executor.frontier.ShortestPathLimits;
+import org.ontograph.executor.frontier.TraversalLimits;
+import org.ontograph.executor.sql.GraphElements;
+import org.ontograph.executor.sql.Query;
+import org.ontograph.exploration.ElementLookup;
+import org.ontograph.exploration.NeighborExpansion;
+import org.ontograph.metadata.MappingStore;
+import org.ontograph.metadata.Schema;
+import org.ontograph.model.GraphValue;
+import org.ontograph.observability.QueryMetrics;
+import org.ontograph.observability.QueryObservation;
+import org.ontograph.parser.CypherSyntax;
+import org.ontograph.planner.Compiler;
+import org.ontograph.service.GraphService.PublishedSchema;
+import org.ontograph.service.GraphService.Result;
+
+/**
+ * 协议无关的Doris查询执行作用域，与映射发布、质量检查共用额度和连接池。
+ * <p>统一顺序为：认领额度 → 编译 → 借连接 → 执行 → 结果归一化 → 归还连接 → 释放额度。
+ * 所有SQL批次沿用同一取消上下文，HTTP与Bolt只负责协议状态，不各自复制这套资源管理。
+ */
+final class DorisQueryExecution {
+    private static final DateTimeFormatter UTC_MILLIS = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
+    private final DataSource dataSource;
+    private final Semaphore querySlots;
+    private final QueryMetrics metrics;
+    private final TraversalLimits traversalLimits;
+    private final ShortestPathLimits shortestLimits;
+    private final QueryResultLimits resultLimits;
+    private final Query.ExecutionLimits executionLimits;
+    private final String instanceId;
+
+    DorisQueryExecution(DataSource dataSource, Semaphore querySlots, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            String instanceId) {
+        this.dataSource = dataSource;
+        this.querySlots = querySlots;
+        this.metrics = metrics;
+        this.traversalLimits = traversalLimits;
+        this.shortestLimits = shortestLimits;
+        this.resultLimits = java.util.Objects.requireNonNull(resultLimits, "结果行数配置不能为空");
+        this.executionLimits = resultLimits.executionLimits();
+        this.instanceId = instanceId;
+    }
+
+    Query.ExecutionLimits executionLimits() {
+        return executionLimits;
+    }
+
+    Query.ResultBudget resultBudget() {
+        return new Query.ResultBudget(executionLimits);
+    }
+
+    @FunctionalInterface interface MappingCheck {
+        void validate(java.sql.Connection db) throws SQLException;
+    }
+
+    @FunctionalInterface interface ExplorationRead {
+        NeighborExpansion.Rows read(Map<String, Map<String, String>> columns, GraphElements.Runner runner) throws SQLException;
+    }
+
+    /** 定位、邻居元数据、分页扫描和属性回填共用额度、连接、期限、取消和观测。 */
+    NeighborExpansion.Page explore(PublishedSchema published, Schema selected, String operation,
+            QueryCancellation cancellation, ExplorationRead read) throws SQLException {
+        return explore(published, selected, operation, cancellation, 5000, QueryObservation.Mode.SQL, read);
+    }
+
+    NeighborExpansion.Page explore(PublishedSchema published, Schema selected, String operation,
+            QueryCancellation cancellation, int timeoutMs, QueryObservation.Mode mode, ExplorationRead read) throws SQLException {
+        java.util.Objects.requireNonNull(cancellation, "取消上下文不能为空");
+        var observation = metrics.observe(published.version(), operation);
+        var outcome = QueryMetrics.Outcome.ERROR;
+        Result result = null;
+        try (var attached = cancellation.observe(observation)) {
+            cancellation.check(); observation.exploration(mode);
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            if (!querySlots.tryAcquire()) throw new Query.Busy();
+            NeighborExpansion.Rows raw;
+            try {
+                java.sql.Connection db;
+                try (var phase = observation.phase(QueryObservation.Stage.ACQUIRE)) {
+                    db = dataSource.getConnection(); phase.success();
+                }
+                try (var owned = new ObservedConnection(db, observation, cancellation)) {
+                    // 探索的元数据、分页和属性回填共享总截止时间，不能让每个批次重新获得完整预算。
+                    try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+                        var columns = new java.util.HashMap<String, Map<String, String>>();
+                        long metadataDeadline = Math.min(deadline, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5));
+                        MappingStore.validateColumns(selected, db, columns, metadataDeadline, cancellation);
+                        raw = read.read(columns, plan -> {
+                            long remaining = deadline - System.nanoTime();
+                            if (remaining <= 0) throw new Query.ExecutionTimeout("图探索预算已耗尽", timeoutMs);
+                            int seconds = (int) Math.max(1, Math.min(60, (remaining + 999999999) / 1000000000));
+                            var rows = Query.execute(db, plan, Math.min(seconds, executionLimits.timeoutSeconds()),
+                                    cancellation, executionLimits);
+                            if (deadline - System.nanoTime() <= 0) throw new Query.ExecutionTimeout("图探索预算已耗尽", timeoutMs);
+                            return rows;
+                        }); phase.success();
+                    }
+                    try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+                        var budget = resultBudget();
+                        var rows = raw.rows().stream().map(row -> {
+                            var normalized = row.stream().map(value -> jsonValue(value, ElementLookup.scope(published.graph()))).toList();
+                            budget.addRow(normalized); return normalized;
+                        }).toList();
+                        cancellation.check();
+                        if (deadline - System.nanoTime() <= 0) throw new Query.ExecutionTimeout("图探索预算已耗尽", timeoutMs);
+                        result = new Result(published.version(), raw.columns(), rows, false); phase.success();
+                    }
+                }
+            } finally { querySlots.release(); }
+            outcome = QueryMetrics.Outcome.SUCCESS;
+            return new NeighborExpansion.Page(result, raw.nextCursor(), raw.edges(), raw.neighbors(), instanceId);
+        } catch (SQLException | RuntimeException error) {
+            outcome = QueryMetrics.outcome(error, cancellation.isCancelled()); observation.failed(error, outcome); throw error;
+        } finally { metrics.finish(observation, outcome, result, operation); cancellation.completeSummary(observation, outcome, result); }
+    }
+
+    /** 每次请求独立记录结果与阶段；失败也结束观测，防止指标把异常路径遗留为活跃查询。 */
+    Result query(PublishedSchema published, String cypher, Map<String, Object> parameters,
+                 QueryCancellation cancellation, MappingCheck check) throws SQLException {
+        java.util.Objects.requireNonNull(cancellation, "取消上下文不能为空");
+        var observation = metrics.observe(published == null ? 0 : published.version(), cypher);
+        var outcome = QueryMetrics.Outcome.ERROR;
+        Result result = null;
+        try (var attached = cancellation.observe(observation)) {
+            result = execute(published, cypher, parameters, cancellation, observation, check);
+            outcome = QueryMetrics.Outcome.SUCCESS;
+            return result;
+        } catch (SQLException | RuntimeException error) {
+            outcome = QueryMetrics.outcome(error, cancellation.isCancelled());
+            observation.failed(error, outcome);
+            throw error;
+        } finally {
+            // 覆盖编译、借连接、执行与组装；协议解码或映射读取之前的拒绝由 HTTP/Bolt 层观测。
+            metrics.finish(observation, outcome, result, cypher);
+            cancellation.completeSummary(observation, outcome, result);
+        }
+    }
+
+    private Result execute(PublishedSchema published, String cypher, Map<String, Object> parameters,
+                           QueryCancellation cancellation, QueryObservation observation, MappingCheck check) throws SQLException {
+        cancellation.check();
+        var arguments = parameters == null ? Map.<String, Object>of() : parameters;
+        CypherSyntax.validateText(cypher);
+        // 先拒绝过载，再分配解析树与计划；额度贯穿编译、连接、执行及归一化。
+        if (!querySlots.tryAcquire()) throw new Query.Busy();
+        try {
+            Compiler.ReadQuery compiled;
+            try (var phase = observation.phase(QueryObservation.Stage.COMPILE)) {
+                // 多取一行判断是否超过服务上限，调用方显式设置的较小LIMIT仍会生效。
+                compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
+                        traversalLimits, shortestLimits, resultLimits.maxListValues());
+                observation.mode(compiled.execution()); phase.success();
+            }
+            cancellation.check();
+            java.sql.Connection connection;
+            try (var phase = observation.phase(QueryObservation.Stage.ACQUIRE)) {
+                connection = dataSource.getConnection(); phase.success();
+            }
+            try (var owned = new ObservedConnection(connection, observation, cancellation)) {
+                cancellation.check();
+                List<List<Object>> rows;
+                try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+                    if (check != null) check.validate(owned.value());
+                    rows = Query.execute(owned.value(), compiled.execution(), cancellation, executionLimits); phase.success();
+                }
+                try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+                    String scope = java.util.Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(published.graph().getBytes(StandardCharsets.UTF_8)) + "/";
+                    var budget = resultBudget();
+                    var result = rows.stream().limit(resultLimits.maxResultRows())
+                            .map(row -> {
+                                var normalized = row.stream().map(value -> jsonValue(value, scope)).toList();
+                                budget.addRow(normalized);
+                                return normalized;
+                            }).toList();
+                    cancellation.check();
+                    phase.success();
+                    return new Result(published.version(), compiled.columns(), result,
+                            rows.size() > resultLimits.maxResultRows());
+                }
+            }
+        } finally {
+            querySlots.release();
+        }
+    }
+
+    /** 独立记录连接归还阶段，关闭异常仍由 try-with-resources 保留原有抑制异常语义。 */
+    private record ObservedConnection(java.sql.Connection value, QueryObservation observation,
+                                      QueryCancellation cancellation) implements AutoCloseable {
+        @Override public void close() throws SQLException {
+            try (var phase = observation.phase(QueryObservation.Stage.RELEASE)) {
+                try {
+                    value.close();
+                    phase.success();
+                } catch (SQLException | RuntimeException error) {
+                    cancellation.cleanupFailed();
+                    throw error;
+                }
+            }
+        }
+    }
+
+    /** 只在返回边界附加图作用域；点、边端点及路径中的身份必须一起转换，避免跨图误合并。 */
+    private static Object jsonValue(Object value, String scope) {
+        if (value instanceof GraphValue.Vertex vertex)
+            return new GraphValue.Vertex(scope + vertex.elementId(), vertex.id(), vertex.labels(), jsonProperties(vertex.properties(), scope));
+        if (value instanceof GraphValue.Edge edge)
+            return new GraphValue.Edge(scope + edge.elementId(), edge.id(), edge.label(), scope + edge.source(), scope + edge.target(),
+                    jsonProperties(edge.properties(), scope));
+        if (value instanceof GraphValue.Path path)
+            return new GraphValue.Path(path.vertices().stream().map(v -> (GraphValue.Vertex) jsonValue(v, scope)).toList(),
+                    path.edges().stream().map(e -> (GraphValue.Edge) jsonValue(e, scope)).toList());
+        if (value instanceof List<?> list) return list.stream().map(item -> jsonValue(item, scope)).toList();
+        // Doris DATETIME 没有时区信息，HTTP 接口按约定将其解释为 UTC。
+        if (value instanceof Timestamp timestamp) value = timestamp.toLocalDateTime();
+        if (value instanceof LocalDateTime dateTime)
+            return UTC_MILLIS.format(dateTime.toInstant(ZoneOffset.UTC));
+        if (value instanceof java.sql.Date date) return date.toLocalDate().toString();
+        return value;
+    }
+
+    private static Map<String, Object> jsonProperties(Map<String, Object> values, String scope) {
+        var properties = new java.util.LinkedHashMap<String, Object>();
+        values.forEach((name, value) -> properties.put(name, jsonValue(value, scope)));
+        return properties;
+    }
+}

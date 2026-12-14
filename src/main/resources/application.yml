@@ -1,0 +1,153 @@
+graph:
+    # 每张图的当前映射、历史和写锁保存在此目录，供服务重启后读取。
+    state-dir: ${GRAPH_STATE_DIR:.ontograph/schemas}
+    cluster:
+        enabled: ${GRAPH_CLUSTER_ENABLED:false}
+        node: ${GRAPH_CLUSTER_NODE:}
+        # 在部署配置中列出全部可信节点，如 peers.node-a: http://host-a:8080。
+        peers: {}
+        heartbeat-ms: ${GRAPH_CLUSTER_HEARTBEAT_MS:1000}
+        lease-ms: ${GRAPH_CLUSTER_LEASE_MS:15000}
+        recovery-ms: ${GRAPH_CLUSTER_RECOVERY_MS:3600000}
+        drain-ms: ${GRAPH_CLUSTER_DRAIN_MS:60000}
+        proxy-timeout-ms: ${GRAPH_CLUSTER_PROXY_TIMEOUT_MS:60000}
+        max-forwarded: ${GRAPH_CLUSTER_MAX_FORWARDED:8}
+    metadata:
+        # FILE保留单节点合同；共享库先部署V001/V003，启用集群另需V002，应用不自动执行DDL。
+        mode: ${GRAPH_METADATA_MODE:FILE}
+        jdbc-url: ${GRAPH_METADATA_JDBC_URL:}
+        username: ${GRAPH_METADATA_USER:}
+        password: ${GRAPH_METADATA_PASSWORD:}
+        maximum-pool-size: ${GRAPH_METADATA_POOL_MAX_SIZE:4}
+        minimum-idle: ${GRAPH_METADATA_POOL_MIN_IDLE:1}
+        connection-timeout-ms: ${GRAPH_METADATA_CONNECTION_TIMEOUT_MS:3000}
+        validation-timeout-ms: ${GRAPH_METADATA_VALIDATION_TIMEOUT_MS:1000}
+        statement-timeout-seconds: ${GRAPH_METADATA_STATEMENT_TIMEOUT_SECONDS:5}
+        reader-admission:
+            # 非集群FILE/共享库定期确认读取要求；集群复用心跳检查。
+            interval-ms: ${GRAPH_METADATA_READER_ADMISSION_INTERVAL_MS:1000}
+            lease-ms: ${GRAPH_METADATA_READER_ADMISSION_LEASE_MS:15000}
+    # REST 和 Bolt 共用 Doris 查询执行额度，超额请求立即返回繁忙错误。
+    max-concurrent-queries: ${GRAPH_MAX_CONCURRENT_QUERIES:8}
+    query:
+        # HTTP/Bolt单次普通查询最多返回的行数；不是Doris扫描量，较小的Cypher LIMIT仍生效。
+        # 超出此值返回truncated=true；字节数和遍历预算独立生效。
+        # 调整后重启；需结合返回列宽、并发量和客户端消费能力评估内存与传输开销。
+        max-result-rows: ${GRAPH_QUERY_MAX_RESULT_ROWS:100000}
+        # 结果按JSON表示估算，支持B/KB/MB/GB；必须为正数，且单行上限不大于累计上限。
+        # 超限整条失败并报告限制值/当前估算值，不返回部分成功；不是堆内存峰值的保证。
+        max-row-bytes: ${GRAPH_QUERY_MAX_ROW_BYTES:512KB}
+        max-result-bytes: ${GRAPH_QUERY_MAX_RESULT_BYTES:8MB}
+        # 普通SQL的JDBC执行期限（秒），不包含借连接/结果归一化；遍历继续受各自总期限约束。
+        timeout-seconds: ${GRAPH_QUERY_TIMEOUT_SECONDS:30}
+        # 单个IN列表的值数，参数列表/内联列表共用；范围1..4096，总绑定值预算仍独立校验。
+        max-list-values: ${GRAPH_QUERY_MAX_LIST_VALUES:1000}
+        # Frontier最终回填：总绑定值包含原查询及量词参数；单元格还包括NULL和字面量列。
+        # 两者独立计数，调大后仍受路径、字节及遍历总期限约束。
+        max-final-parameters: ${GRAPH_QUERY_MAX_FINAL_PARAMETERS:32768}
+        max-final-cells: ${GRAPH_QUERY_MAX_FINAL_CELLS:131072}
+    diagnostics:
+        # 每次查询保留的层明细，默认128；0只保留汇总。不会限制实际遍历层数。
+        max-detail-layers: ${GRAPH_DIAGNOSTICS_MAX_DETAIL_LAYERS:128}
+    # 仅记录执行服务耗时、状态与语句指纹，不记录 Cypher 原文或参数；0 关闭慢查询日志。
+    slow-query-threshold-ms: ${GRAPH_SLOW_QUERY_THRESHOLD_MS:1000}
+    http:
+        request:
+            # 业务JSON请求与集群转发共用；支持B/KB/MB，非multipart或Bolt消息预算。
+            max-body-bytes: ${GRAPH_HTTP_MAX_BODY_BYTES:1MB}
+        # 单服务账号成功认证缓存，实例随机HMAC，容量1；0关闭，改账号/密码需重启。
+        authentication-cache-millis: ${GRAPH_HTTP_AUTHENTICATION_CACHE_MILLIS:30000}
+        # HTTP 服务账号与 Bolt/Doris 分开配置。两项同时留空只允许回环监听。
+        username: ${GRAPH_HTTP_USER:}
+        password: ${GRAPH_HTTP_PASSWORD:}
+        executions:
+            # 保留状态和有界执行摘要，不缓存业务结果；活跃执行不因保留期限被驱逐。
+            max-tracked: ${GRAPH_HTTP_EXECUTIONS_MAX_TRACKED:1024}
+            reservation-timeout-ms: ${GRAPH_HTTP_EXECUTIONS_RESERVATION_TIMEOUT_MS:30000}
+            retention-ms: ${GRAPH_HTTP_EXECUTIONS_RETENTION_MS:120000}
+    traversal:
+        # 深固定链及固定/变长混合链共用路径预算；max-hops 限制所有模式段最大跳数之和。
+        max-hops: ${GRAPH_TRAVERSAL_MAX_HOPS:16}
+        max-seeds: ${GRAPH_TRAVERSAL_MAX_SEEDS:1000}
+        max-frontier: ${GRAPH_TRAVERSAL_MAX_FRONTIER:5000}
+        max-states: ${GRAPH_TRAVERSAL_MAX_STATES:20000}
+        max-matches: ${GRAPH_TRAVERSAL_MAX_MATCHES:1000}
+        batch-size: ${GRAPH_TRAVERSAL_BATCH_SIZE:128}
+        timeout-ms: ${GRAPH_TRAVERSAL_TIMEOUT_MS:5000}
+    shortest:
+        # 最短距离和路径对象共用；超限整条失败，不返回残缺搜索结果。
+        max-visited: ${GRAPH_SHORTEST_MAX_VISITED:100000}
+        max-neighbors: ${GRAPH_SHORTEST_MAX_NEIGHBORS:100000}
+        batch-size: ${GRAPH_SHORTEST_BATCH_SIZE:512}
+        timeout-ms: ${GRAPH_SHORTEST_TIMEOUT_MS:5000}
+    bolt:
+        enabled: ${GRAPH_BOLT_ENABLED:true}
+        address: ${GRAPH_BOLT_ADDRESS:127.0.0.1}
+        port: ${GRAPH_BOLT_PORT:7687}
+        default-graph: ${GRAPH_BOLT_DEFAULT_GRAPH:default}
+        # 与 Doris 账号分开配置。两项同时留空时，回环端口接受无认证连接。
+        username: ${GRAPH_BOLT_USER:}
+        password: ${GRAPH_BOLT_PASSWORD:}
+        max-connections: ${GRAPH_BOLT_MAX_CONNECTIONS:32}
+        idle-timeout-ms: ${GRAPH_BOLT_IDLE_TIMEOUT_MS:300000}
+        worker-threads: ${GRAPH_BOLT_WORKER_THREADS:8}
+        max-buffered-results: ${GRAPH_BOLT_MAX_BUFFERED_RESULTS:8}
+        auth-timeout-ms: ${GRAPH_BOLT_AUTH_TIMEOUT_MS:10000}
+        message-timeout-ms: ${GRAPH_BOLT_MESSAGE_TIMEOUT_MS:10000}
+        write-timeout-ms: ${GRAPH_BOLT_WRITE_TIMEOUT_MS:30000}
+        shutdown-timeout-ms: ${GRAPH_BOLT_SHUTDOWN_TIMEOUT_MS:15000}
+        max-message-bytes: ${GRAPH_BOLT_MAX_MESSAGE_BYTES:1048576}
+server:
+    address: 127.0.0.1
+    port: ${GRAPH_HTTP_PORT:8080}
+management:
+    # 运维接口独立端口并固定回环监听；查询摘要只包含状态和计数，不包含原文。
+    server:
+        address: 127.0.0.1
+        port: ${GRAPH_MANAGEMENT_PORT:8081}
+    endpoints:
+        web:
+            exposure:
+                include: health,prometheus,graphqueries,graphcluster
+    endpoint:
+        health:
+            show-details: never
+            show-components: never
+            probes:
+                enabled: true
+            group:
+                liveness:
+                    include: livenessState
+                readiness:
+                    include: readinessState,doris,bolt,metadata,cluster
+    health:
+        # 默认 JDBC 探针不校验 Doris 身份，且与自定义探针重复借连接。
+        db:
+            enabled: false
+spring:
+    datasource:
+        hikari:
+            data-source-properties:
+                # Connector/J 的查询连接及取消请求使用网络期限，避免网络故障时无限等待。
+                connectTimeout: ${GRAPH_DORIS_CONNECT_TIMEOUT_MS:3000}
+                # 默认读取期限给普通SQL的30秒执行期限留出余量；调大SQL期限时需同步核对该值及URL参数。
+                socketTimeout: ${GRAPH_DORIS_SOCKET_TIMEOUT_MS:60000}
+            # 以下时间参数单位为毫秒。connection-timeout 是等待借用连接的时长。
+            connection-timeout: ${GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS:3000}
+            idle-timeout: ${GRAPH_DORIS_POOL_IDLE_TIMEOUT_MS:600000}
+            max-lifetime: ${GRAPH_DORIS_POOL_MAX_LIFETIME_MS:1800000}
+            maximum-pool-size: ${GRAPH_DORIS_POOL_MAX_SIZE:8}
+            minimum-idle: ${GRAPH_DORIS_POOL_MIN_IDLE:1}
+            pool-name: ontograph-doris
+            validation-timeout: ${GRAPH_DORIS_POOL_VALIDATION_TIMEOUT_MS:1000}
+        password: ${graph.password:${GRAPH_PASSWORD:}}
+        url: ${graph.jdbc-url:${GRAPH_JDBC_URL:}}
+        username: ${graph.user:${GRAPH_USER:}}
+    jackson:
+        deserialization:
+            fail-on-trailing-tokens: true
+            fail-on-unknown-properties: true
+            # 数值参数用 BigDecimal 保留小数精度，再由 JDBC 绑定。
+            use-big-decimal-for-floats: true
+        parser:
+            strict-duplicate-detection: true
