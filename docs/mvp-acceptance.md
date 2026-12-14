@@ -6,8 +6,8 @@
 
 | 要求 | 实现与合同 | 验证入口 |
 |---|---|---|
-| Doris 点、边、属性映射及 JSON 校验 | Schema、MappingStore、GraphService；[映射](../README.md)、[复合键](composite-keys.md) | MappingStoreTest、GraphServiceValidationTest、CompositeKeyTest、CompositeKeyDorisTest |
-| 基础 Cypher、1～3 跳参数化 SQL、只读查询 | Cypher.g4、Compiler、Query；[支持矩阵](../README.md) | CompilerTest、CompilerLanguageTest、MultiPatternCompilerTest、GraphServerTest |
+| Doris 点、边、属性映射及 JSON 校验 | Schema、MappingStore、GraphService；[映射](query-reference.md#表与属性图的映射)、[复合键](composite-keys.md) | MappingStoreTest、GraphServiceValidationTest、CompositeKeyTest、CompositeKeyDorisTest |
+| 基础 Cypher、1～3 跳参数化 SQL、只读查询 | Cypher.g4、Compiler、Query；[查询语法](query-reference.md) | CompilerTest、CompilerLanguageTest、MultiPatternCompilerTest、GraphServerTest |
 | 深跳、变长、按跳数最短路径 | 有界 Frontier/BFS，关系扫描/过滤下推 Doris；[变长](variable-path.md)、[最短路径](shortest-path.md) | VariablePathTest、ShortestPathTest、GraphServerTest、PathExplorationDorisTest |
 | HTTP REST 及 Neo4j 驱动 | Spring MVC、公共 GraphService、官方 Bolt 模块 | HttpAuthenticationDorisTest、GraphServerTest、BoltProtocolBoundaryTest |
 | 连接池、基础认证、超时与结果护栏 | Hikari、独立业务账号、共享执行额度、取消与预算；[执行取消](http-executions.md) | QueryTest、QueryCancellationTest、HttpExecutionsTest、HttpExecutionsDorisTest |

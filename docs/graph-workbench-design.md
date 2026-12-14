@@ -311,7 +311,7 @@ Query UI 显示当前图、实际执行的映射版本、参数和结果状态�
 
 ## 参考
 
-- [当前引擎入口与结果合同](../README.md)
+- [当前引擎入口](../README.md)与[查询结果格式](query-reference.md#顶点边和路径的返回格式)
 - [当前实现状态](project-status.md)
 - [PuppyGraph Query UI](https://docs.puppygraph.com/graph-visualization/query-ui/)
 - [PuppyGraph Dashboard](https://docs.puppygraph.com/graph-visualization/dashboard/)
