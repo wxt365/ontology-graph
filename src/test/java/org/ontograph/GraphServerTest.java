@@ -710,7 +710,7 @@ class GraphServerTest {
             // 该小数据集不足默认100000行，显式降低配置以继续验证截断，而非依赖旧默认值。
             try (var server = start(url, "--graph.query.max-result-rows=500")) {
                 request(server, "PUT", "snb/schema", Files.readString(Path.of("examples/ldbc/schema.json")), 200);
-                var cases = json.readTree(Files.readString(Path.of("docs/ldbc-snb-v1-expected.json"))).get("cases");
+                var cases = json.readTree(Files.readString(Path.of("docs/testing/ldbc-snb-v1-expected.json"))).get("cases");
                 int verified = 0;
                 for (var test : cases) {
                     String operation = test.get("operation").asText();

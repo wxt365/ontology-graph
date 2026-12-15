@@ -4,7 +4,7 @@
 
 OntoGraph 是专为 Apache Doris 设计的只读属性图引擎。把现有表或视图映射为点、边和属性，就能在浏览器中探索关系，也可以通过 REST 或 Neo4j 驱动查询。业务数据留在 Doris，无需同步到另一套图数据库。
 
-[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/query-reference.md) · [REST 与 Bolt](docs/service-reference.md) · [参与开发](#参与开发)
+[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/usage/query-reference.md) · [REST 与 Bolt](docs/usage/service-reference.md) · [参与开发](#参与开发)
 
 ## 从一个问题开始
 
@@ -70,7 +70,7 @@ curl -sS -X PUT 'http://127.0.0.1:8080/graphs/modern/schema?expectedVersion=0' \
   --data-binary @examples/modern/schema.json
 ```
 
-首次发布成功后，响应中的 `version` 为 `1`，`schema` 包含已发布的映射。`expectedVersion=0` 可防止覆盖已有映射。若收到 HTTP 409，请先[查看当前版本](docs/schema-versions.md)。
+首次发布成功后，响应中的 `version` 为 `1`，`schema` 包含已发布的映射。`expectedVersion=0` 可防止覆盖已有映射。若收到 HTTP 409，请先[查看当前版本](docs/usage/schema-versions.md)。
 
 ### 4. 运行查询
 
@@ -94,7 +94,7 @@ curl -sS http://127.0.0.1:8080/graphs/modern/query \
 }
 ```
 
-使用 Neo4j 驱动时，连接 `bolt://127.0.0.1:7687`，指定 `database="modern"`，通过 `session.run()` 执行查询。当前支持 Bolt 5.0 自动提交只读查询。详见 [Python 和 Java 接入示例](docs/service-reference.md#neo4j-驱动接入)。
+使用 Neo4j 驱动时，连接 `bolt://127.0.0.1:7687`，指定 `database="modern"`，通过 `session.run()` 执行查询。当前支持 Bolt 5.0 自动提交只读查询。详见 [Python 和 Java 接入示例](docs/usage/service-reference.md#neo4j-驱动接入)。
 
 ## 图工作台
 
@@ -115,30 +115,32 @@ RETURN p
 
 | 查询模式 | 执行方式 |
 | --- | --- |
-| 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
-| [有界变长路径、深层路径](docs/variable-path.md)或[列表量词](docs/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
-| [最短路径](docs/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
+| 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/usage/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
+| [有界变长路径、深层路径](docs/usage/variable-path.md)或[列表量词](docs/usage/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
+| [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
-当前支持 [Cypher 子集](docs/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。当前未复现的历史超时项已结项，再现时重新打开；结果范围及后续生产验收要求见[功能范围](docs/project-status.md)和[已知问题](docs/known-issues.md)。
+当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。当前未复现的历史超时项已结项，再现时重新打开；结果范围及后续生产验收要求见[功能范围](docs/project/project-status.md)和[已知问题](docs/project/known-issues.md)。
 
 ## 文档
 
-- **接入自己的数据** · [从表创建映射](docs/source-mapping-builder.md) · [复合键](docs/composite-keys.md) · [数据质量检查](docs/data-quality.md) · [版本与回滚](docs/schema-versions.md)
-- **探索与分享** · [工作台指南](docs/workbench.md) · [保存查询](docs/query-assets.md) · [结果导出](docs/result-export.md) · [数据看板](docs/dashboards.md)
-- **部署与运维** · [配置文件](src/main/resources/application.yml) · [认证](docs/http-authentication.md) · [资源限制](docs/resource-budgets.md) · [监控](docs/execution-observation.md) · [共享元数据](docs/shared-metadata.md)
+[完整文档索引与目录说明](docs/README.md)
+
+- **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
+- **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
+- **部署与运维** · [配置文件](src/main/resources/application.yml) · [认证](docs/usage/http-authentication.md) · [资源限制](docs/usage/resource-budgets.md) · [监控](docs/usage/execution-observation.md) · [共享元数据](docs/usage/shared-metadata.md)
 
 ## 参与开发
 
 欢迎在 [Issues](https://github.com/wxt365/ontology-graph/issues) 报告问题，也欢迎提交 Pull Request。报告查询问题时，请附上 Doris 版本、脱敏后的最小映射、Cypher、预期结果和实际结果。
 
-[后端](docs/backend-packages.md)使用 Java 21 和 Spring Boot，[工作台](frontend/)使用 React 和 TypeScript。安装 Python 3 后，可在仓库根目录运行不依赖 Doris 的基础检查。
+[后端](docs/architecture/backend-packages.md)使用 Java 21 和 Spring Boot，[工作台](frontend/)使用 React 和 TypeScript。安装 Python 3 后，可在仓库根目录运行不依赖 Doris 的基础检查。
 
 ```sh
 (cd frontend && npm ci --no-audit --no-fund)
 python3 tools/check.py --groups format,frontend,unit
 ```
 
-真实 Doris 集成测试、浏览器测试和元数据库测试见[测试指南](docs/checks.md)，规模与并发测试见[性能验收](docs/performance-acceptance.md)。
+真实 Doris 集成测试、浏览器测试和元数据库测试见[测试指南](docs/testing/checks.md)，规模与并发测试见[性能验收](docs/testing/performance-acceptance.md)。
 
 ## 许可证
 

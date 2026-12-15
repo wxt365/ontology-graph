@@ -16,15 +16,10 @@
 __pycache__/
 *.py[cod]
 
-# 保留本地研发过程记录；仓库只维护设计、使用合同和验收方案。
-/docs/*verification*.json
-/docs/*-20??-??-??.*
-/docs/*-samples.tsv
-/docs/development-status.md
-/docs/refactor-completion.md
-/docs/ui-workflow-review.md
-/docs/bolt-stability-review.md
-/docs/doris-two-hop-layout.md
-/docs/puppygraph-doris-direct.md
-/docs/puppygraph-doris-audit.tsv
+# 正式文档按用途分类；开发过程记录统一放在local，不纳入源码交付。
+/docs/local/
+# 防止过程产物误写到其他文档目录；正式方案不要使用日期化文件名。
+/docs/**/*verification*.json
+/docs/**/*-20??-??-??.*
+/docs/**/*-samples.tsv
 /tools/format-readable.py
