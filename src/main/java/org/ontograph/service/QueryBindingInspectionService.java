@@ -25,13 +25,19 @@ import org.ontograph.workbench.WorkbenchDocuments;
 /** 查询绑定与发布影响的源端分析；只编译和检查列，不执行业务查询或保存工作台文档。 */
 final class QueryBindingInspectionService {
     private final DataSource dataSource;
-    private final Semaphore querySlots;
+    private final QueryAdmission querySlots;
     private final DorisMetadataExecution metadataExecution;
     private final TraversalLimits traversalLimits;
     private final ShortestPathLimits shortestLimits;
     private final QueryResultLimits resultLimits;
 
     QueryBindingInspectionService(DataSource dataSource, Semaphore querySlots, DorisMetadataExecution metadataExecution,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits) {
+        this(dataSource, new QueryAdmission(querySlots, QueryAdmissionLimits.IMMEDIATE), metadataExecution,
+                traversalLimits, shortestLimits, resultLimits);
+    }
+
+    QueryBindingInspectionService(DataSource dataSource, QueryAdmission querySlots, DorisMetadataExecution metadataExecution,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits) {
         this.dataSource = dataSource;
         this.querySlots = querySlots;
@@ -99,8 +105,7 @@ final class QueryBindingInspectionService {
         cancellation.check();
         CypherSyntax.validateText(content.cypher());
         // 此入口先编译后借连接，额度必须覆盖编译，不能改用先借连接的短元数据作用域。
-        if (!querySlots.tryAcquire())
-            throw new Query.Busy();
+        querySlots.acquire(cancellation);
         try {
             var analysis = Compiler.analyze(published.schema(), content.cypher(), parameters, resultLimits.probeRows(),
                     traversalLimits, shortestLimits, resultLimits.maxListValues());

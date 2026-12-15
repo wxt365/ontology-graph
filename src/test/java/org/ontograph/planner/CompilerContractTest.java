@@ -23,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 提取Doris SQL职责前固定的公开编译合同；基线不随实现自动更新。
- * 原生投影去重只通过独立文件覆盖已复核的SQL/计划哈希，参数、形状和依赖仍使用原合同。
+ * 原生投影去重和无向单键等值连接仅在独立文件覆盖已复核的SQL/计划哈希，
+ * 参数、形状、依赖和执行策略仍使用原合同。
  */
 class CompilerContractTest {
     static final JsonMapper JSON = JsonMapper.builder().enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)

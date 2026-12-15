@@ -115,11 +115,11 @@ RETURN p
 
 | 查询模式 | 执行方式 |
 | --- | --- |
-| 固定路径，合计不超过 3 跳且不含列表量词 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
+| 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
 | [有界变长路径、深层路径](docs/variable-path.md)或[列表量词](docs/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
 | [最短路径](docs/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
-当前支持 [Cypher 子集](docs/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。生产部署前请查看[功能范围](docs/project-status.md)和[已知问题](docs/known-issues.md)，持续负载及 FE 切换仍待验证。
+当前支持 [Cypher 子集](docs/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。当前未复现的历史超时项已结项，再现时重新打开；结果范围及后续生产验收要求见[功能范围](docs/project-status.md)和[已知问题](docs/known-issues.md)。
 
 ## 文档
 
@@ -138,7 +138,7 @@ RETURN p
 python3 tools/check.py --groups format,frontend,unit
 ```
 
-真实 Doris 集成测试、浏览器测试和元数据库测试见[测试指南](docs/checks.md)。
+真实 Doris 集成测试、浏览器测试和元数据库测试见[测试指南](docs/checks.md)，规模与并发测试见[性能验收](docs/performance-acceptance.md)。
 
 ## 许可证
 

@@ -1,6 +1,6 @@
 # 执行观测与活跃查询诊断
 
-更新日期：2026-12-13。适用于 REST/Bolt 共用的 Cypher 执行服务及下述 Doris 元数据资源作用域，指标经现有 Prometheus 端点输出。指标标签仅使用有限枚举，不使用图名、用户、语句、请求编号或参数。
+更新日期：2026-12-15。适用于 REST/Bolt 共用的 Cypher 执行服务及下述 Doris 元数据资源作用域，指标经现有 Prometheus 端点输出。指标标签仅使用有限枚举，不使用图名、用户、语句、请求编号或参数。
 
 ## 查询阶段与执行方式
 
@@ -38,7 +38,7 @@ histogram_quantile(0.95,
 )
 ```
 
-Frontier 的 seeds 是实际读取的起点数，states 是生成的路径状态数，layers 是各段累计扩展层次，neighbors 是邻接计划返回的记录数，candidates 是交给最终 Doris 过滤前的完整组合候选数。BFS 的 seeds 为搜索起点，states 为接受的已访问顶点，candidates 为找到的最短路径（0 或 1）。它们不能互换为业务顶点数或完整路径数。Frontier 前沿按路径状态计数，BFS 按顶点计数；SQL 邻接批次返回的平行边或分组记录沿用各执行器语义。
+Frontier 的 seeds 是实际读取的起点数，states 是生成的路径状态数，layers 是各段累计扩展层次，neighbors 是交给当前层处理的邻接记录数（包含请求内重用），candidates 是交给最终 Doris 过滤前的完整组合候选数。BFS 的 seeds 为搜索起点，states 为接受的已访问顶点，candidates 为找到的最短路径（0 或 1）。它们不能互换为业务顶点数或完整路径数。Frontier 前沿按路径状态计数，BFS 按顶点计数；SQL 邻接批次返回的平行边或分组记录沿用各执行器语义。
 
 ## 发布与质量检查的 Doris 资源观测
 
@@ -55,14 +55,14 @@ Frontier 的 seeds 是实际读取的起点数，states 是生成的路径状态
 |---|---|
 | `ontograph_metadata_active` | operation；尚未退出资源作用域的调用数 |
 | `ontograph_metadata_duration_seconds_count/sum/max` | operation、outcome；资源作用域的次数和耗时，包括准入拒绝及异常退出 |
-| `ontograph_metadata_stage_active` | operation、stage；当前借连接、执行回调或归还连接的调用数 |
+| `ontograph_metadata_stage_active` | operation、stage；当前等待执行额度、借连接、执行回调或归还连接的调用数 |
 | `ontograph_metadata_stage_duration_seconds_count/sum/max` | operation、stage、outcome；各阶段次数与耗时，阶段 outcome 仅 success/error |
 
-阶段为 acquire（借连接）、execute（执行原回调）、release（关闭/归还连接）。额度不足记总 outcome=busy，不进入 acquire，也不归还未取得的额度；借连接失败不制造 execute/release 记录。执行成功但关闭失败不计总 success。执行与关闭同时失败时保留原异常及关闭抑制异常，两个阶段均记录 error。总 outcome 沿用查询的有限分类，但两组计数独立。
+阶段为 admission（认领共享执行额度，含有界排队）、acquire（借连接）、execute（执行原回调）、release（关闭/归还连接）。额度不足记总 outcome=busy，admission为error，不进入 acquire，也不归还未取得的额度；借连接失败不制造 execute/release 记录。执行成功但关闭失败不计总 success。执行与关闭同时失败时保留原异常及关闭抑制异常，两个阶段均记录 error。总 outcome 沿用查询的有限分类，但两组计数独立。
 
 success 仅说明资源作用域正常返回。质量检查返回 `complete=false` 或 `valid=false`，以及草稿诊断返回校验问题，仍可能正常返回；业务结论必须读取原报告。结构预检、版本前置检查、幂等回读及无需访问 Doris 的空检查，不进入这些指标；prepare_publication 成功不能作为发布提交成功的证据。查询资产单独校验仍走原有“编译后借连接”的取消作用域，本批未纳入。
 
-异常退出输出固定操作类型、outcome、首个失败阶段、直接 SQLException 的五位字母数字 SQLState 和整数错误码；异常原文、堆栈、SQL、表名、图名和参数不输出。关闭同时失败另标 `releaseFailed=true`。busy、invalid、cancelled 默认不打印失败警告，关闭失败仍打印。慢操作复用 `graph.slow-query-threshold-ms`，0 关闭慢日志，错误日志保留。阶段 gauge 可在调用尚未结束时采集，例如：
+异常退出输出固定操作类型、outcome、首个失败阶段、直接 SQLException 的五位字母数字 SQLState 和整数错误码；异常原文、堆栈、SQL、表名、图名和参数不输出。关闭同时失败另标 `releaseFailed=true`。每条慢/失败日志还带独立`operationId`及本次`stageMs`，区分额度等待、连接池、回调和归还的耗时；标识只进日志，不作为Prometheus标签。`wallElapsedMs`为该作用域墙钟差值，`clockGapMs`为墙钟与单调时钟耗时差；差值本身不能证明是休眠、校时或GC，需关联现场。阶段未进入时不会伪造该阶段记录。busy、invalid、cancelled 默认不打印失败警告，关闭失败仍打印。慢操作复用 `graph.slow-query-threshold-ms`，0 关闭慢日志，错误日志保留。阶段 gauge 可在调用尚未结束时采集，例如：
 
 ```promql
 sum by (operation, stage) (ontograph_metadata_stage_active)
@@ -71,6 +71,9 @@ sum by (operation, stage) (ontograph_metadata_stage_active)
 这些是按操作聚合的弱一致观测，没有单请求标识、逐表/逐语句阶段或已完成操作历史，也不覆盖工作台文件读写、正式提交和认证等待。execute 内可能包含本地校验与持久化，不能把该阶段全部耗时归因于 Doris。指标不能替代在途线程栈或 Doris 查询核验，不据此关闭 VAL-002/VAL-003。
 
 ## JDBC 与取消
+
+普通查询与图探索发生直接SQL异常时，额外记录`requestId`、`outcome`、`sqlState`、`vendorCode`和异常类型，可与慢查询及活跃摘要关联；快速502也会记录。SQLState只接受五位字母数字，空值和非标准值记为unknown。预期取消不打印该失败警告，0慢日志阈值不关闭错误分类日志。不输出SQL、参数、连接地址、异常消息、异常栈或抑制异常内容，原异常和资源释放语义保持不变。日志只能用于分类和关联，不能单独证明Doris已经停止原查询。
+
 
 | Prometheus 指标 | 含义 |
 |---|---|
@@ -125,4 +128,7 @@ curl http://127.0.0.1:8081/actuator/graphqueries
 
 `BoltMetricsTest` 检查认证/关闭幂等、部分消费和丢弃，以及消费与关闭竞争；真实驱动用例检查编码失败、结果额度拒绝、DISCARD 与停机后的计数归零。
 
-`ExecutionObservationDorisTest` 验证实际扫描执行中的阶段摘要、Doris 进程列表与取消后的消失、连接重用、三种执行方式及遍历工作量、直方图采集、待消费 Bolt 结果与服务执行的区别。认证用例验证独立端口及别名边界。没有因此恢复持续负载、FE 重启或故障切换，也未部署 Prometheus/Grafana 服务或告警系统。
+`ExecutionObservationDorisTest` 验证实际扫描执行中的阶段摘要、Doris 进程列表与取消后的消失、连接重用、三种执行方式及遍历工作量、直方图采集、待消费 Bolt 结果与服务执行的区别。认证用例验证独立端口及别名边界。该集成用例不能代替持续负载、FE重启或故障切换；持续负载的实际产物与判定另见[验收方案](sustained-load-acceptance.md)。未部署Prometheus/Grafana服务或告警系统。
+
+
+查询摘要的`sqlExecutions`只计组件调用`executeQuery`，不包含驱动自动发送的协议控制SQL。Connector/J流式结果默认可能每次设置并恢复`net_write_timeout`；Doris连接默认将`netTimeoutForStreamingResults`设为0，避免这些额外往返并沿用Doris会话自身的写超时。可通过`GRAPH_DORIS_STREAMING_NET_TIMEOUT_SECONDS`显式设置驱动临时覆盖的正秒数。JDBC查询期限、取消和socket读取期限继续独立生效；这不等同于关闭Doris网络写超时。

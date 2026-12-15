@@ -60,6 +60,14 @@ class DorisTest {
                         List.of(List.of(1L)));
                 check(db, schema, "MATCH (:person {name:'marko'})-[:knows]-(b:person)-[r:knows]-(:person {name:'marko'}) RETURN count(r)",
                         List.of(List.of(2L)));
+                // 单键无向等值连接仍保留平行边、入向匹配和自环只出现一次的语义。
+                check(db, schema, "MATCH (:person)-[r:knows]-(:person) RETURN count(r)",
+                        List.of(List.of(7L)));
+                check(db, schema, "MATCH (:person {name:'vadas'})-[r:knows]-(b) RETURN b.name,r.weight",
+                        List.of(List.of("marko", 0.5)));
+                // software中已有相同物理ID，不能被无标签端点连接混入person身份域。
+                check(db, schema, "MATCH p=(:person {name:'marko'})-[:knows]-(b) RETURN count(DISTINCT p)",
+                        List.of(List.of(4L)));
             } finally {
                 setup.execute("DROP DATABASE " + name);
             }

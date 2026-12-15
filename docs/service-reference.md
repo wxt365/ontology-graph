@@ -10,6 +10,18 @@
 
 REST 和 Bolt 访问 Doris 共用 HikariCP。连接池参数位于 `src/main/resources/application.yml`，使用 `spring.datasource.hikari.*` 配置。可用环境变量调整 `GRAPH_DORIS_POOL_MAX_SIZE`（默认 8）、`GRAPH_DORIS_POOL_MIN_IDLE`（默认 1）和 `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS`（默认 3000 毫秒）。借用连接超时与查询执行超时分别计算。Connector/J 另配置 `GRAPH_DORIS_CONNECT_TIMEOUT_MS`（默认 3000）及 `GRAPH_DORIS_SOCKET_TIMEOUT_MS`（默认 60000），用于实际网络连接/读取期限，URL 中的同名配置也需一致核对。`graph.max-concurrent-queries` / `GRAPH_MAX_CONCURRENT_QUERIES` 控制两种协议共用的并发查询执行额度（默认 8），满额时 REST 返回 `503 QUERY_BUSY`，Bolt 返回临时不可用错误。
 
+### Doris 集群入口
+
+集群部署可在同一 JDBC 地址中列出多个 FE 的 MySQL 协议入口，保留业务库名及原有期限配置：
+
+```sh
+export GRAPH_JDBC_URL='jdbc:mysql://fe-1:9030,fe-2:9030,fe-3:9030/graph_demo'
+```
+
+此地址使用 Connector/J 的故障转移连接，按入口顺序建立连接，由 Hikari 管理借还；并不承诺请求均匀分配到每个 FE。断链时受影响的请求可能返回 Doris 通信错误，后续独立请求可经备用入口恢复。组件不自动重放已失败的查询，也不保证多条 SQL 遍历查询跨 FE 获得统一快照。
+
+驱动使用 Spring Boot 3.5.10 管理的 Connector/J 9.5.0。旧8.0.33在断链后的查询计时器清理中可能抛出空指针，或使后续 PreparedStatement 请求持续使用已关闭连接，直接反例及升级验证见[DRV-001](known-issues.md#drv-001多fe断链时旧jdbc驱动抛空指针已关闭)。集群验收以整体可查询、错误语义、后续恢复和资源回收为准；连接代理断链的通过范围与主动 FE/BE 进程故障演练分别记录。
+
 ### 发布映射和执行查询
 
 ```sh

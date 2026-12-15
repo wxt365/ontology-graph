@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.ontograph.observability.MetadataMetrics.Operation.PUBLISH;
-import static org.ontograph.observability.MetadataMetrics.Stage.EXECUTE;
+import static org.ontograph.observability.MetadataMetrics.Stage.*;
 
 class MetadataMetricsTest {
     private final MockClock clock = new MockClock();
@@ -55,6 +55,58 @@ class MetadataMetricsTest {
                 .tags("operation", "publish", "outcome", "success").timer().count());
         assertEquals(1, appender.list.size());
         assertTrue(appender.list.getFirst().getFormattedMessage().contains("outcome=success elapsedMs=50"));
+    }
+
+    @Test
+    void scope_logPreservesOwnStageDurationsAndUniqueId_withoutMetricCardinalityGrowth() {
+        var metrics = new MetadataMetrics(registry, 1);
+        for (int operation = 0; operation < 2; operation++) {
+            try (var scope = metrics.start(PUBLISH)) {
+                for (var stage : new MetadataMetrics.Stage[] {ADMISSION, ACQUIRE, EXECUTE, RELEASE}) {
+                    try (var phase = scope.phase(stage)) {
+                        clock.add(Duration.ofMillis(stage.ordinal() + 1));
+                        phase.success();
+                    }
+                }
+                scope.success();
+            }
+        }
+        assertEquals(2, appender.list.size());
+        var ids = new java.util.HashSet<String>();
+        for (var event : appender.list) {
+            String log = event.getFormattedMessage();
+            assertTrue(log.contains("stageMs={admission=1, acquire=2, execute=3, release=4}"), log);
+            assertTrue(log.contains("wallElapsedMs=10 clockGapMs=0"), log);
+            var match = java.util.regex.Pattern.compile("operationId=([a-f0-9-]{36})").matcher(log);
+            assertTrue(match.find());
+            assertTrue(ids.add(match.group(1)));
+            assertNull(event.getThrowableProxy());
+        }
+        assertTrue(registry.getMeters().stream().flatMap(meter -> meter.getId().getTags().stream())
+                .noneMatch(tag -> tag.getKey().equals("operationId")));
+    }
+
+    @Test
+    void scope_wallClockDifferenceIsRecorded_withoutChangingMonotonicDuration() {
+        var independent = new io.micrometer.core.instrument.Clock() {
+            long wall = 1000;
+            public long wallTime() { return wall; }
+            public long monotonicTime() { return 1; }
+        };
+        var meters = new SimpleMeterRegistry(SimpleConfig.DEFAULT, independent);
+        try {
+            try (var scope = new MetadataMetrics(meters, 0).start(PUBLISH)) {
+                independent.wall += 100;
+                scope.failed(new SQLException("不应暴露", "HY000"), false);
+            }
+            String log = appender.list.getLast().getFormattedMessage();
+            assertTrue(log.contains("elapsedMs=0"), log);
+            assertTrue(log.contains("wallElapsedMs=100 clockGapMs=100 stageMs={}"), log);
+            assertEquals(0, meters.get("ontograph.metadata.duration")
+                    .tags("operation", "publish", "outcome", "doris_error").timer().totalTime(java.util.concurrent.TimeUnit.NANOSECONDS));
+        } finally {
+            meters.close();
+        }
     }
 
     @Test

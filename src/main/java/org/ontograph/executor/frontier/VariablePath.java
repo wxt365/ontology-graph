@@ -163,6 +163,11 @@ public record VariablePath(Schema schema, List<List<String>> nodeTypes, List<Seg
         private final long deadline;
         private final Query.ResultBudget stateBudget;
         private final Query.ResultBudget boundaryBudget;
+        // 只复用当前请求已完整读取的邻接；Expansion包含类型、方向、端点映射和属性过滤。
+        private final Map<Expansion, Map<Key, List<List<Object>>>> adjacencyCache = new HashMap<>();
+        private final Query.ResultBudget adjacencyCacheBudget;
+        private boolean cacheAdjacency = true;
+        private int cachedAdjacencyItems;
         private int states;
         private int seedCount;
 
@@ -172,6 +177,7 @@ public record VariablePath(Schema schema, List<List<String>> nodeTypes, List<Seg
             this.executionLimits = Objects.requireNonNull(executionLimits);
             stateBudget = new Query.ResultBudget(executionLimits);
             boundaryBudget = new Query.ResultBudget(executionLimits);
+            adjacencyCacheBudget = new Query.ResultBudget(executionLimits);
             deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limits.timeoutMs());
         }
 
@@ -313,7 +319,7 @@ public record VariablePath(Schema schema, List<List<String>> nodeTypes, List<Seg
                         for (var expansion : expansions(segment, group.getKey())) {
                             for (int offset = 0; offset < ids.size(); offset += limits.batchSize()) {
                                 var batch = ids.subList(offset, Math.min(offset + limits.batchSize(), ids.size()));
-                                var neighborRows = run(neighbors(expansion, batch));
+                                var neighborRows = neighbors(expansion, batch);
                                 cancellation.observation().add(QueryObservation.Work.NEIGHBORS, neighborRows.size());
                                 for (var row : neighborRows) {
                                     if (++neighbors > limits.maxFrontier())
@@ -350,6 +356,60 @@ public record VariablePath(Schema schema, List<List<String>> nodeTypes, List<Seg
                 }
             }
             return completed;
+        }
+
+        /**
+         * 按完整源键缓存一跳邻接，包括空邻接；不缓存路径，平行边和不同模式的用边历史仍分别处理。
+         * 缓存命中也进入原层邻接/字节预算，不能靠复用数据绕过遍历上限。
+         */
+        private List<List<Object>> neighbors(Expansion expansion, List<Object> batch) throws SQLException {
+            check();
+            if (!cacheAdjacency) return run(VariablePath.this.neighbors(expansion, batch));
+            String kind = schema.identityLabel(expansion.from);
+            var cached = adjacencyCache.computeIfAbsent(expansion, ignored -> new HashMap<>());
+            var rows = new ArrayList<List<Object>>();
+            var missing = new ArrayList<Object>();
+            for (Object id : batch) {
+                var known = cached.get(new Key(kind, GraphValue.sourceId(id)));
+                if (known == null) missing.add(id);
+                else rows.addAll(known);
+            }
+            if (missing.isEmpty()) return rows;
+            var loaded = run(VariablePath.this.neighbors(expansion, missing));
+            rows.addAll(loaded);
+            // 超限批次交给原层预算报错；不为一定失败的结果构建缓存。
+            if (loaded.size() > limits.maxFrontier()) return rows;
+            // 字节估算不能限制小键的Java对象数量；缓存键和邻接行另受既有状态数上限保护。
+            long additional = (long) missing.size() + loaded.size();
+            if (additional > limits.maxStates() - cachedAdjacencyItems) {
+                disableAdjacencyCache();
+                return rows;
+            }
+            var fresh = new LinkedHashMap<Key, List<List<Object>>>();
+            for (Object id : missing) fresh.put(new Key(kind, GraphValue.sourceId(id)), new ArrayList<>());
+            for (var row : loaded) {
+                if (row.size() != 3 || row.stream().anyMatch(Objects::isNull))
+                    throw new SQLException("Doris 返回了无效的Frontier邻接键");
+                var target = fresh.get(new Key(kind, GraphValue.sourceId(row.getFirst())));
+                if (target == null) throw new SQLException("Doris 返回的邻接起点不属于当前前沿");
+                target.add(row);
+            }
+            try {
+                // 空邻接也按完整源键计费，避免大量无边顶点造成无界的负缓存。
+                for (Object id : missing) adjacencyCacheBudget.addRow(List.of(kind, id));
+                for (var row : loaded) adjacencyCacheBudget.addRow(row);
+                fresh.forEach((key, value) -> cached.put(key, List.copyOf(value)));
+                cachedAdjacencyItems += (int) additional;
+            } catch (Query.ResultLimit full) {
+                // 缓存只是优化；容量不足时退回原始读取，不把缓存容量变成新的查询失败条件。
+                disableAdjacencyCache();
+            }
+            return rows;
+        }
+
+        private void disableAdjacencyCache() {
+            adjacencyCache.clear();
+            cacheAdjacency = false;
         }
 
         private List<List<Object>> finish(List<Match> matches) throws SQLException {

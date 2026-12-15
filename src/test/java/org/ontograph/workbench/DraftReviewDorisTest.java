@@ -191,7 +191,7 @@ class DraftReviewDorisTest {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getWebServer().getPort() + path)).timeout(Duration.ofSeconds(15)).header("Content-Type", "application/json").method(method, method.equals("GET") ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (auth)
             request.header("Authorization", "Basic " + Base64.getEncoder().encodeToString("draft-test:test-password".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        var response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        var response = org.ontograph.DorisRequestDiagnostics.send(server, client, request.build());
         assertEquals(status, response.statusCode(), response.body());
         return json.readTree(response.body());
     }

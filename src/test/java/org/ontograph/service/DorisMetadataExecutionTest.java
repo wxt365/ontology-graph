@@ -38,8 +38,9 @@ class DorisMetadataExecutionTest {
     private final DataSource pool = mock(DataSource.class);
     private final Connection db = mock(Connection.class);
     private final Semaphore slots = new Semaphore(1);
+    private final MetadataMetrics metrics = new QueryMetrics(registry, 0).metadata();
     private final DorisMetadataExecution execution = new DorisMetadataExecution(
-            pool, slots, new QueryMetrics(registry, 0).metadata());
+            pool, slots, metrics);
 
     @AfterEach
     void close() {
@@ -93,6 +94,7 @@ class DorisMetadataExecutionTest {
         });
         assertEquals(42, result);
         stage("acquire", "success", 1, 20);
+        stage("admission", "success", 1, 0);
         stage("execute", "success", 1, 30);
         stage("release", "success", 1, 7);
         total("publish", "success", 1);
@@ -171,11 +173,36 @@ class DorisMetadataExecutionTest {
             assertThrows(Query.Busy.class, () -> execution.runSql(PUBLISH, connection -> 1));
             total("publish", "busy", 1);
             stage("acquire", "error", 0, 0);
+            stage("admission", "error", 1, 0);
             verifyNoInteractions(pool);
         } finally {
             slots.release();
         }
         idle();
+    }
+
+    @Test
+    void run_waitingAdmission_isVisibleAndDoesNotBorrowUntilSlotReleased() throws Exception {
+        var shared = new Semaphore(0, true);
+        var admission = new QueryAdmission(shared, new QueryAdmissionLimits(1, 1000));
+        var bounded = new DorisMetadataExecution(pool, admission, metrics);
+        when(pool.getConnection()).thenReturn(db);
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending = workers.submit(() -> bounded.runSql(PUBLISH, connection -> 7));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (!shared.hasQueuedThreads() && System.nanoTime() < deadline) Thread.sleep(1);
+            assertTrue(shared.hasQueuedThreads());
+            assertEquals(1, active("admission"));
+            assertEquals(0, active("acquire"));
+            verifyNoInteractions(pool);
+            clock.add(Duration.ofMillis(17));
+            shared.release();
+            assertEquals(7, pending.get(2, TimeUnit.SECONDS));
+            stage("admission", "success", 1, 17);
+            assertEquals(1, shared.availablePermits());
+        } finally {
+            shared.release();
+        }
     }
 
     @Test

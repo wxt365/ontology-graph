@@ -6,6 +6,7 @@ import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.executor.frontier.VariablePath;
 import org.ontograph.executor.sql.ResultShape;
+import org.ontograph.executor.sql.FixedPathSql;
 import org.ontograph.metadata.Schema;
 import org.ontograph.parser.CypherParser;
 import org.ontograph.parser.CypherSyntax;
@@ -32,6 +33,10 @@ public final class Compiler {
      * HTTP/Bolt使用graph.query.max-list-values覆盖；总绑定值预算仍独立校验。
      */
     public static final int DEFAULT_MAX_LIST_VALUES = 1000;
+    /** 普通固定模式的单SQL分界；更深模式须先满足身份键锚定的选择条件。 */
+    private static final int DEFAULT_FIXED_SQL_HOPS = 3;
+    /** 锚定固定链最多8跳，限制Doris连接计划至多17个表别名，不推广到无锚点或多模式。 */
+    private static final int MAX_ANCHORED_SQL_HOPS = 8;
 
     /** 配置装配复用编译器的预算边界，避免服务校验与实际编译的允许范围分离。 */
     public static void validateMaxListValues(int maximum) {
@@ -86,7 +91,7 @@ public final class Compiler {
     public static Plan compile(Schema schema, String cypher) {
         var execution = compile(schema, cypher, Map.of(), MAX_ROWS).execution();
         if (execution instanceof Plan plan) return plan;
-        throw new IllegalArgumentException("变长/最短路径需要执行器逐层查询");
+        throw new IllegalArgumentException("该路径计划需要遍历执行入口以保留执行期限和预算");
     }
 
     public static ReadQuery compile(Schema schema, String cypher, Map<String, Object> arguments, int limit) {
@@ -194,9 +199,16 @@ public final class Compiler {
                 predicates.add(match.predicate());
             }
         }
-        // 量词、变长段或超过三条边的固定模式走Frontier；这里是既定规则选择，不是基于统计信息估价。
+        // 身份键已定位的有界固定链允许Doris一次完成连接，避免逐层往返。
         boolean hasQuantifiers = predicates.stream().anyMatch(Compiler::containsQuantifier);
-        boolean variable = hasQuantifiers || patternEdges.stream().anyMatch(edge -> edge.hopRange() != null) || patternEdges.size() > 3;
+        boolean anchoredSql = !hasQuantifiers && patterns.size() == 1
+                && patternEdges.size() > DEFAULT_FIXED_SQL_HOPS
+                && patternEdges.size() <= Math.min(MAX_ANCHORED_SQL_HOPS, limits.maxHops())
+                && patternEdges.stream().allMatch(edge -> edge.hopRange() == null && edge.label != null && edge.alternatives.isEmpty())
+                && patternNodes.stream().allMatch(node -> node.label != null)
+                && (identityAnchor(schema, patternNodes.getFirst()) || identityAnchor(schema, patternNodes.getLast()));
+        boolean variable = hasQuantifiers || patternEdges.stream().anyMatch(edge -> edge.hopRange() != null)
+                || patternEdges.size() > DEFAULT_FIXED_SQL_HOPS && !anchoredSql;
         conditions.frontier(variable);
         var ranges = variable ? FrontierPlanner.ranges(schema, patterns, limits) : List.<int[]>of();
         List<Scan> nodes = new ArrayList<>(), edges = new ArrayList<>();
@@ -302,7 +314,7 @@ public final class Compiler {
                 conditions.parameters(), output.shape(), limit, output.skip());
         var rendered = DorisQuerySql.render(schema, match, selection, listPredicates);
         var resultPlan = rendered.plan();
-        if (!variable) return new ReadQuery(resultPlan, output.columns());
+        if (!variable) return new ReadQuery(anchoredSql ? new FixedPathSql(resultPlan, limits.timeoutMs()) : resultPlan, output.columns());
         var segments = FrontierPlanner.segments(arguments, conditions.inputParameterCount(),
                 new FrontierPlanner.Segments(patterns, patternNodes, patternEdges, edges, directions, ranges));
         var nodeTypes = nodes.stream().map(node -> List.copyOf(node.types().keySet())).toList();
@@ -316,5 +328,13 @@ public final class Compiler {
 
     private static Map<String, Schema.Mapping> edgeTypes(Schema schema, CypherParser.EdgeContext edge) {
         return QueryBindings.relationTypes(schema, edge.label, edge.alternatives);
+    }
+
+    /** 只认映射身份键的完整等值条件，不把普通姓名等属性当作唯一定位。 */
+    private static boolean identityAnchor(Schema schema, CypherParser.NodeContext node) {
+        if (node.label == null) return false;
+        var mapping = schema.vertices().get(node.label.getText());
+        return mapping != null && mapping.ids().stream().allMatch(column -> node.pair().stream()
+                .anyMatch(pair -> column.equals(mapping.properties().get(pair.name().getText()))));
     }
 }

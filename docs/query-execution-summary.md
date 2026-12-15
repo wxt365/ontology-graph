@@ -37,7 +37,7 @@ Authorization: Basic ...
 | returnedRows / resultTruncated | 仅查询服务成功生成结果时提供；不证明HTTP结果送达，取消确认继续看execution.state |
 | dorisScannedRows / profiledStatements / profileStatus | 本版扫描量为null、已关联Profile语句数为0、状态NOT_COLLECTED，不用JDBC行数填成扫描量 |
 
-执行方式理由区分：固定关系段合计不超过3段、变长段、深固定模式、列表量词、按跳数最短路径，以及身份探索的直接读取/BFS。来自实际编译计划，不从Cypher字符串猜测。列表量词可以使固定模式使用Frontier，不能一概描述为固定短链SQL。
+执行方式理由区分：固定关系段合计不超过3段、身份键锚定的4～8跳单链、变长段、深固定模式、列表量词、按跳数最短路径，以及身份探索的直接读取/BFS。来自实际编译计划，不从Cypher字符串猜测。列表量词可以使固定模式使用Frontier，不能一概描述为固定短链SQL。
 
 前置检查preparation记录执行认领之后、查询服务开始之前的工作，可能包括映射或查询资产依赖检查。compile为编译，acquire为等候并借连接，execute为实际执行及内部处理，normalize为结果归一化，release为关闭/归还连接。阶段间开销、毫秒取整和活跃弱一致读取会使分项之和与总耗时略有不同。回填只计实际发出的属性回填SQL及读取，不包含源端Profile中的某个算子耗时。
 
@@ -47,7 +47,7 @@ Authorization: Basic ...
 
 每层记录实际邻接SQL调用批次、已读取记录及正常结束状态。BFS找到目标时标记targetFound，说明该层提前结束，不表示扫描完所有起点/类型/方向。语句读取中失败时，已读取部分仍计入该层；不是仅在整批成功后增加计数。
 
-work.neighbors沿用既有“已完成邻接计划返回记录数”；work.adjacency_jdbc_rows及work.adjacency_sql_calls补充实际读取/调用的累计值，包含未完成批次及明细被省略的层。work.states对普通遍历是路径状态，对BFS是接受的访问顶点，不是同一业务计数。
+work.neighbors表示已交给执行器处理的完整邻接记录数，普通Frontier包含请求内缓存重用；work.adjacency_jdbc_rows及work.adjacency_sql_calls补充实际读取/调用的累计值，包含未完成批次及明细被省略的层。work.states对普通遍历是路径状态，对BFS是接受的访问顶点，不是同一业务计数。
 
 失败保留截至退出时的工作量。结构化限制来自本地遍历、结果字节/深度或期限检查，不解析或复制异常文本。未明确采集的触发值使用null。Doris/JDBC自身返回的超时不推测为命中了某个本地配置值，也不复制源端错误原文、SQL或参数。层明细已经超出配置上限时，失败层序号和实际邻接累计值仍保留。
 

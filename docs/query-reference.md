@@ -26,7 +26,7 @@ RETURN p.name, r.weight
 
 `WHERE` 支持点或边属性的 `=`、`<>`、`<`、`<=`、`>`、`>=` 比较，`IN`、`IS NULL`、`IS NOT NULL`，以及 `AND`、`OR`、`NOT` 和括号。默认优先级为 `NOT > AND > OR`，保留 Doris 的 SQL 三值逻辑，空属性不会被当成 false 或空字符串。值按参数绑定，`IN []` 为恒假。
 
-当前支持出向、入向和无向的固定路径、有界变长及混合路径、多模式/连续 MATCH 与共享变量、点属性等值匹配、点边属性投影、`COUNT(*)`、点/边/属性计数及去重计数、`SUM/AVG/MIN/MAX`、`RETURN DISTINCT`、排序和 `SKIP/LIMIT`。不含列表量词的固定路径合计不超过三跳时使用单条 SQL，含变长或更深组合按[Frontier 合同](variable-path.md)执行。排序支持属性或返回别名、`ASC`、`DESC` 和 `toInteger`。使用 DISTINCT 时仅允许按已返回的标量属性或别名排序。普通查询默认最多返回 100,000 行，可通过 `graph.query.max-result-rows`（环境变量 `GRAPH_QUERY_MAX_RESULT_ROWS`）调整，重启生效。配置范围和保护规则见[结果行数上限](query-result-limits.md)。映射与示例见 [schema.json](../examples/modern/schema.json)。
+当前支持出向、入向和无向的固定路径、有界变长及混合路径、多模式/连续 MATCH 与共享变量、点属性等值匹配、点边属性投影、`COUNT(*)`、点/边/属性计数及去重计数、`SUM/AVG/MIN/MAX`、`RETURN DISTINCT`、排序和 `SKIP/LIMIT`。不含列表量词的固定路径合计不超过三跳时使用单条 SQL，身份键锚定的4～8跳单固定链也可使用单条SQL，条件见下文；其余含变长或更深组合按[Frontier 合同](variable-path.md)执行。排序支持属性或返回别名、`ASC`、`DESC` 和 `toInteger`。使用 DISTINCT 时仅允许按已返回的标量属性或别名排序。普通查询默认最多返回 100,000 行，可通过 `graph.query.max-result-rows`（环境变量 `GRAPH_QUERY_MAX_RESULT_ROWS`）调整，重启生效。配置范围和保护规则见[结果行数上限](query-result-limits.md)。映射与示例见 [schema.json](../examples/modern/schema.json)。
 
 ```cypher
 MATCH (n:person)
@@ -45,7 +45,7 @@ RETURN a, r, b, p, b.age AS age
 ORDER BY b.name
 ```
 
-`RETURN a`、`RETURN r` 返回完整映射属性，`MATCH p=... RETURN p` 返回固定路径，也支持单节点零跳路径。对不含列表量词的普通固定路径，所有模式关系段合计不超过三跳时，在同一条 Doris SQL 中取回所有字段，由 Java 组装结果。更深的固定链和固定/变长混合链使用[Frontier 执行器](variable-path.md)，按标签批量回填最终路径属性。返回元素、路径可与属性、聚合一起使用。不能直接对图对象排序，应指定属性。
+`RETURN a`、`RETURN r` 返回完整映射属性，`MATCH p=... RETURN p` 返回固定路径，也支持单节点零跳路径。对不含列表量词的普通固定路径，所有模式关系段合计不超过三跳时，在同一条 Doris SQL 中取回所有字段，由 Java 组装结果。身份键锚定的4～8跳单固定链同样可由一条SQL取回；其余更深固定链和固定/变长混合链使用[Frontier 执行器](variable-path.md)，按标签批量回填最终路径属性。返回元素、路径可与属性、聚合一起使用。不能直接对图对象排序，应指定属性。
 
 HTTP 的 `rows` 单元格包含带 `type` 的对象：顶点为 `{"type":"vertex","elementId":"...","id":"v1","labels":["person"],"properties":{...}}`。边为 `{"type":"edge","elementId":"...","id":"e7","label":"knows","source":"...","target":"...","properties":{...}}`。路径为 `{"type":"path","vertices":[...],"edges":[...]}`。路径中的顶点和边按遍历顺序排列，边端点始终保留源数据的真实方向。空属性从图对象中省略，单独投影空属性仍返回 null。
 
@@ -86,3 +86,9 @@ RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END AS distance
 上述 CASE 形式在两个已存在的端点无法连通时返回 `-1`。同一身份顶点沿用本组件零跳约定：距离为 0、路径一个点、边列表为空。端点不存在时返回空集，端点条件匹配多行返回 400。BFS 按标签、关系及方向分批查询 Doris，用 MIN_BY 选取真实前驱边，按需回填选中路径的属性。同长路径任选一条，不枚举全部最短路径。
 
 预算位于 `graph.shortest`：默认执行 5 秒、访问顶点 100000、单层邻接 100000、批次 512，可通过 `GRAPH_SHORTEST_TIMEOUT_MS`、`GRAPH_SHORTEST_MAX_VISITED`、`GRAPH_SHORTEST_MAX_NEIGHBORS`、`GRAPH_SHORTEST_BATCH_SIZE` 调整。超时返回 504，数量超限返回 422，不返回残缺路径。未提供跨 SQL 快照。功能矩阵、回填变化检测、配置范围及验证见[最短路径合同](shortest-path.md)。
+
+## 身份键锚定的深固定链
+
+单个固定模式的4～8跳链，在首端或尾端内联等值条件覆盖该顶点全部原生身份键列、全部顶点标签明确、各段为单一明确关系类型且不含列表量词时，由Doris一次完成连接。普通非身份属性条件（如name）不视为唯一锚点。超过遍历最大跳数或超过8跳时仍走Frontier，不自动放宽上限。
+
+该策略的诊断为`mode=sql`、`reason=ANCHORED_FIXED_SQL`。沿用`graph.traversal.timeout-ms`总执行期限及普通SQL期限中的较小值，并执行结果行数和字节预算；没有Java逐层状态，Frontier的种子、状态和邻接数量预算不适用于这条SQL。Doris内部中间连接规模也不等于JDBC返回行数，需结合源端资源治理。图值、方向、平行边和路径用边不重复等语义沿用普通固定路径SQL。

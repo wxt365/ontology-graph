@@ -11,6 +11,7 @@ const reasons: Record<string, string> = {
     "固定关系段合计不超过3段，由Doris完成连接、过滤和聚合",
   VARIABLE_RELATIONSHIP: "含变长关系段，按层分批扩展Frontier",
   DEEP_FIXED_PATTERN: "固定关系段合计超过3段，按层分批扩展Frontier",
+  ANCHORED_FIXED_SQL: "完整身份键已定位端点，由Doris单条SQL执行有界固定路径",
   LIST_PREDICATE: "列表量词需要路径状态，使用Frontier",
   SHORTEST_HOPS: "按跳数寻找一条最短路径，使用BFS",
   EXPLORATION_SHORTEST_HOPS: "画布两点按跳数寻找最短路径，使用BFS",
@@ -185,7 +186,7 @@ function ExecutionSummaryContent({ value }: { value: ExecutionView }) {
                 <p>
                   累计种子 {shown(query.work.seeds)} · 路径状态/已访问顶点{" "}
                   {shown(query.work.states)} · 扩展层次{" "}
-                  {shown(query.work.layers)} · 已完成批次邻接记录{" "}
+                  {shown(query.work.layers)} · 已处理邻接记录{" "}
                   {shown(query.work.neighbors)} · 完整候选{" "}
                   {shown(query.work.candidates)}
                   {query.work.adjacency_jdbc_rows != null && (

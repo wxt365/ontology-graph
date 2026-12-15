@@ -124,8 +124,8 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
             var root = new State(source, null, null, false, 0);
             var targetKey = key(target);
             if (key(source).equals(targetKey)) return root;
-            var visited = new HashSet<VertexKey>();
-            visited.add(key(source));
+            var visited = new HashMap<VertexKey, Integer>();
+            visited.put(key(source), 0);
             var visitedBudget = new Query.ResultBudget(executionLimits);
             visitedBudget.addRow(List.of(source.label(), source.value()));
             var frontier = new ArrayList<State>();
@@ -133,6 +133,10 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
             var segment = new VariablePath.Segment(startLabel, finishLabel, relations, direction.name(), 0, maxHops, true);
             for (int depth = 0; depth < maxHops && !frontier.isEmpty(); depth++) {
                 check();
+                // 距离查询不需要保存前驱链。无向前沿已超过一个SQL批次时，从两端优先扩展较小前沿。
+                // 小前沿及路径对象仍沿用原搜索，避免为简单查询额外读取第二端邻接。
+                if (!trace && direction == Direction.BOTH && frontier.size() > limits.batchSize())
+                    return searchDistance(frontier, visited, target, visitedBudget, segment);
                 cancellation.observation().add(QueryObservation.Work.LAYERS, 1);
                 cancellation.observation().frontier(frontier.size());
                 var groups = new LinkedHashMap<String, List<State>>();
@@ -164,7 +168,7 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
                                     if (parent == null) throw new SQLException("Doris 返回的邻接起点不属于当前前沿");
                                     var vertex = new GraphElements.Id(expansion.to(), row.get(1));
                                     var vertexKey = key(vertex);
-                                    if (!visited.add(vertexKey)) continue;
+                                    if (visited.putIfAbsent(vertexKey, depth + 1) != null) continue;
                                     if (visited.size() > limits.maxVisited())
                                         throw limit("访问顶点", limits.maxVisited());
                                     cancellation.observation().add(QueryObservation.Work.STATES, 1);
@@ -186,6 +190,92 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
                 }
             }
             return null;
+        }
+
+        /**
+         * 保留已完成的源端层次，从目标端加入反向前沿。两端各自只接受第一次到达的深度，
+         * 完成当前层后选取最小相交距离，防止数据库返回顺序影响最短距离。
+         */
+        private State searchDistance(List<State> initial, Map<VertexKey, Integer> forward,
+                GraphElements.Id target, Query.ResultBudget visitedBudget, VariablePath.Segment segment) throws SQLException {
+            var backward = new HashMap<VertexKey, Integer>();
+            backward.put(key(target), 0);
+            int visitedCount = forward.size() + 1;
+            if (visitedCount > limits.maxVisited()) throw limit("访问顶点", limits.maxVisited());
+            visitedBudget.addRow(List.of(target.label(), target.value()));
+            cancellation.observation().add(QueryObservation.Work.SEEDS, 1);
+            cancellation.observation().add(QueryObservation.Work.STATES, 1);
+            var left = new ArrayList<>(initial);
+            var right = new ArrayList<State>();
+            right.add(new State(target, null, null, false, 0));
+            int leftDepth = left.getFirst().depth(), rightDepth = 0;
+            int best = Integer.MAX_VALUE;
+            while (!left.isEmpty() && !right.isEmpty() && (long) leftDepth + rightDepth < maxHops) {
+                check();
+                boolean fromStart = left.size() < right.size()
+                        || left.size() == right.size() && leftDepth <= rightDepth;
+                var frontier = fromStart ? left : right;
+                var own = fromStart ? forward : backward;
+                var other = fromStart ? backward : forward;
+                int depth = (fromStart ? leftDepth : rightDepth) + 1;
+                var groups = new LinkedHashMap<String, List<State>>();
+                frontier.forEach(state -> groups.computeIfAbsent(schema.identityLabel(state.vertex.label()),
+                        ignored -> new ArrayList<>()).add(state));
+                var next = new ArrayList<State>();
+                var layerBudget = new Query.ResultBudget(executionLimits);
+                int neighbors = 0;
+                cancellation.observation().add(QueryObservation.Work.LAYERS, 1);
+                cancellation.observation().frontier(frontier.size());
+                // depth记录两端已展开深度之和，与总跳数边界一致；sequence仍表示真实SQL读取顺序。
+                try (var layer = cancellation.observation().layer(0, leftDepth + rightDepth + 1, frontier.size(), true)) {
+                    for (var group : groups.entrySet()) {
+                        for (var expansion : TraversalSql.expansions(schema, segment, group.getKey())) {
+                            var states = group.getValue();
+                            for (int offset = 0; offset < states.size(); offset += limits.batchSize()) {
+                                check();
+                                var batch = states.subList(offset, Math.min(offset + limits.batchSize(), states.size()));
+                                var parents = new HashSet<VertexKey>();
+                                batch.forEach(state -> parents.add(key(state.vertex)));
+                                var ids = batch.stream().map(state -> state.vertex.value()).toList();
+                                var rows = run(TraversalSql.neighbors(schema, expansion, ids, limits.maxNeighbors() - neighbors, true));
+                                cancellation.observation().add(QueryObservation.Work.NEIGHBORS, rows.size());
+                                neighbors += rows.size();
+                                if (neighbors > limits.maxNeighbors()) throw limit("单层邻接记录", limits.maxNeighbors());
+                                for (var row : rows) {
+                                    check();
+                                    layerBudget.addRow(row);
+                                    if (row.size() != 3 || row.stream().anyMatch(value -> !(value instanceof String || value instanceof Number || value instanceof GraphKey.Tuple)))
+                                        throw new SQLException("Doris 返回了无效的最短路径邻接键");
+                                    if (!parents.contains(new VertexKey(group.getKey(), GraphValue.sourceId(row.get(0)))))
+                                        throw new SQLException("Doris 返回的邻接起点不属于当前前沿");
+                                    var vertex = new GraphElements.Id(expansion.to(), row.get(1));
+                                    var vertexKey = key(vertex);
+                                    if (own.putIfAbsent(vertexKey, depth) != null) continue;
+                                    cancellation.observation().add(QueryObservation.Work.STATES, 1);
+                                    visitedBudget.addRow(List.of(vertex.label(), vertex.value()));
+                                    Integer opposite = other.get(vertexKey);
+                                    if (opposite != null) {
+                                        long distance = (long) depth + opposite;
+                                        if (distance <= maxHops) best = (int) Math.min(best, distance);
+                                    } else {
+                                        if (++visitedCount > limits.maxVisited()) throw limit("访问顶点", limits.maxVisited());
+                                        next.add(new State(vertex, null, null, false, depth));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (fromStart) { left = next; leftDepth = depth; }
+                    else { right = next; rightDepth = depth; }
+                    layer.success();
+                    // 未扩展路径的下界已不小于候选距离，此时结束才不依赖邻接行的返回顺序。
+                    if (best != Integer.MAX_VALUE && (long) leftDepth + rightDepth >= best) {
+                        layer.targetFound();
+                        return new State(target, null, null, false, best);
+                    }
+                }
+            }
+            return best == Integer.MAX_VALUE ? null : new State(target, null, null, false, best);
         }
 
         private List<List<Object>> project(State tail, GraphElements.Id source, GraphElements.Id target) throws SQLException {

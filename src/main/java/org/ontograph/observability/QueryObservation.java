@@ -9,6 +9,7 @@ import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPath;
 import org.ontograph.executor.frontier.VariablePath;
 import org.ontograph.executor.sql.Query;
+import org.ontograph.executor.sql.FixedPathSql;
 import org.ontograph.planner.Compiler;
 import org.ontograph.service.GraphService;
 
@@ -83,7 +84,8 @@ public final class QueryObservation {
             reason = execution instanceof VariablePath path
                     ? path.segments().stream().anyMatch(VariablePath.Segment::variable) ? "VARIABLE_RELATIONSHIP"
                       : !path.listRules().isEmpty() ? "LIST_PREDICATE" : "DEEP_FIXED_PATTERN"
-                    : execution instanceof ShortestPath ? "SHORTEST_HOPS" : "FIXED_UP_TO_THREE_SEGMENTS";
+                    : execution instanceof ShortestPath ? "SHORTEST_HOPS"
+                      : execution instanceof FixedPathSql ? "ANCHORED_FIXED_SQL" : "FIXED_UP_TO_THREE_SEGMENTS";
         }
     }
 

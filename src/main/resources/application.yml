@@ -27,8 +27,12 @@ graph:
             # 非集群FILE/共享库定期确认读取要求；集群复用心跳检查。
             interval-ms: ${GRAPH_METADATA_READER_ADMISSION_INTERVAL_MS:1000}
             lease-ms: ${GRAPH_METADATA_READER_ADMISSION_LEASE_MS:15000}
-    # REST 和 Bolt 共用 Doris 查询执行额度，超额请求立即返回繁忙错误。
+    # REST 和 Bolt 共用 Doris 查询执行额度，超额请求仅允许有界等待。
     max-concurrent-queries: ${GRAPH_MAX_CONCURRENT_QUERIES:8}
+    query-admission:
+        # 等待期间不解析Cypher或借Doris连接；0关闭等待。不会增加执行额度或连接池上限。
+        max-queued: ${GRAPH_QUERY_MAX_QUEUED:8}
+        wait-timeout-ms: ${GRAPH_QUERY_QUEUE_WAIT_MS:50}
     query:
         # HTTP/Bolt单次普通查询最多返回的行数；不是Doris扫描量，较小的Cypher LIMIT仍生效。
         # 超出此值返回truncated=true；字节数和遍历预算独立生效。
@@ -128,6 +132,9 @@ spring:
     datasource:
         hikari:
             data-source-properties:
+                # 0让流式读取沿用Doris会话的net_write_timeout，避免驱动每条SQL前后额外发送SET。
+                # 不关闭Doris写超时或下面的socket读取期限；需要驱动临时覆盖时可显式配置正秒数。
+                netTimeoutForStreamingResults: ${GRAPH_DORIS_STREAMING_NET_TIMEOUT_SECONDS:0}
                 # Connector/J 的查询连接及取消请求使用网络期限，避免网络故障时无限等待。
                 connectTimeout: ${GRAPH_DORIS_CONNECT_TIMEOUT_MS:3000}
                 # 默认读取期限给普通SQL的30秒执行期限留出余量；调大SQL期限时需同步核对该值及URL参数。

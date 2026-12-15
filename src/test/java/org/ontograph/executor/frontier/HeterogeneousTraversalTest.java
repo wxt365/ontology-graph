@@ -659,6 +659,34 @@ class HeterogeneousTraversalTest {
     }
 
     @Test
+    void query_adaptiveDistance_matchesTypedOracleWithSingleKeyBatches() throws Exception {
+        withDatabase((url, setup) -> {
+            var edges = populate(setup);
+            try (var server = start(url, "--graph.shortest.batch-size=1")) {
+                publish(server);
+                record Endpoint(String label, String name, Vertex vertex) { }
+                var endpoints = List.of(
+                        new Endpoint("Person", "a", new Vertex("Person", A)),
+                        new Endpoint("Tag", "tag", new Vertex("Tag", "1")),
+                        new Endpoint("SoftwareChild", "child", new Vertex("Software", "b1")));
+                for (var source : endpoints) for (var target : endpoints) {
+                    var paths = new ArrayList<Trail>();
+                    enumerate(source.vertex, target.vertex.label, "BOTH", 3, edges,
+                            new ArrayList<>(List.of(source.vertex)), new ArrayList<>(), paths);
+                    int expected = paths.stream().filter(path -> path.vertices.getLast().equals(target.vertex))
+                            .mapToInt(path -> path.edges.size()).min().orElse(-1);
+                    String text = "MATCH (a:" + source.label + " {name:'" + source.name + "'}),"
+                            + "(b:" + target.label + " {name:'" + target.name + "'}),"
+                            + "p=shortestPath((a)-[*..3]-(b)) "
+                            + "RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END";
+                    assertEquals(expected, query(server, text).at("/rows/0/0").asInt(), text);
+                }
+                assertEquals(0, server.getBean(HikariDataSource.class).getHikariPoolMXBean().getActiveConnections());
+            }
+        });
+    }
+
+    @Test
     void query_shortestBudgets_failWithoutPartialPathsAndRecover() throws Exception {
         withDatabase((url, setup) -> {
             populate(setup);
@@ -791,7 +819,7 @@ class HeterogeneousTraversalTest {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getWebServer().getPort() + "/graphs/typed/" + route))
                 .header("Content-Type", "application/json").timeout(java.time.Duration.ofSeconds(15))
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
-        var result = client.send(request, HttpResponse.BodyHandlers.ofString());
+        var result = org.ontograph.DorisRequestDiagnostics.send(server, client, request);
         assertEquals(status, result.statusCode(), result.body());
         return json.readTree(result.body());
     }

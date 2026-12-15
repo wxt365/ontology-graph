@@ -186,6 +186,8 @@ final class DorisScanSql {
      * 短固定模式在一条 SQL 内完成原生端点连接；无向展开保留其原始方向选择。
      */
     static String typedEndpoint(Schema schema, Scan node, Scan edge, Direction direction, boolean start) {
+        String normalized = normalizedEndpoint(schema, node, edge, direction, start);
+        if (normalized != null) return normalized;
         var choices = new ArrayList<String>();
         edge.types.forEach((label, mapping) -> {
             for (boolean reverse : List.of(false, true)) {
@@ -202,6 +204,30 @@ final class DorisScanSql {
             }
         });
         return choices.isEmpty() ? "1=0" : String.join(" OR ", choices);
+    }
+
+    /**
+     * 同一身份域的单键无向边已在扫描分支中交换src_id/dst_id，可直接使用等值连接。
+     * 避免方向OR阻碍Doris提取等值连接键；多关系类型、多分量及异构端点仍按原生分列连接，
+     * 不能把不同类型的身份键UNION到公共端点列后比较。
+     */
+    private static String normalizedEndpoint(Schema schema, Scan node, Scan edge, Direction direction,
+                                             boolean start) {
+        if (direction != Direction.BOTH || edge.types.size() != 1) return null;
+        var entry = edge.types.entrySet().iterator().next();
+        var mapping = entry.getValue();
+        String kind = schema.identityLabel(mapping.from());
+        if (mapping.sources().size() != 1 || mapping.targets().size() != 1
+                || !kind.equals(schema.identityLabel(mapping.to()))) return null;
+        var members = node.types.entrySet().stream()
+                .filter(vertex -> kind.equals(schema.identityLabel(vertex.getKey())))
+                .toList();
+        if (members.size() != 1 || members.getFirst().getValue().ids().size() != 1) return null;
+        var member = members.getFirst();
+        String key = nativeKeys(node, member.getKey(), member.getValue().ids()).getFirst();
+        return "(" + edge.alias + ".mapped_label = '" + entry.getKey() + "' AND "
+                + node.alias + ".mapped_label = '" + member.getKey() + "' AND "
+                + key + " = " + edge.alias + (start ? ".src_id" : ".dst_id") + ")";
     }
 
     /**

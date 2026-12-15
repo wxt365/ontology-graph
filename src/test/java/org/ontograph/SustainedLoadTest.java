@@ -33,6 +33,8 @@ class SustainedLoadTest {
     private static final String BUSY = "Neo.TransientError.General.DatabaseUnavailable";
     private static final QueryCase[] QUERIES = {
             new QueryCase("friends", "MATCH (:person {name:$name})-[:knows]->(n:person) RETURN n.name AS friend ORDER BY n.name", Map.of("name", "marko")),
+            // 从原边的目标端发起无向查询，持续覆盖正反分支归一化后的原生等值连接。
+            new QueryCase("undirected", "MATCH (:person {name:$name})-[:knows]-(n:person) RETURN n.name AS friend ORDER BY n.name", Map.of("name", "vadas")),
             new QueryCase("graph", "MATCH p=(a:person {name:$name})-[r:knows]->(b:person) RETURN a,r,b,p ORDER BY b.name", Map.of("name", "marko")),
             new QueryCase("count", "MATCH (n:person) RETURN count(n) AS total", Map.of()),
             new QueryCase("distance", "MATCH (a:person {name:$from}), (b:person {name:$to}), p=shortestPath((a)-[:knows*]-(b)) RETURN length(p) AS distance", Map.of("from", "vadas", "to", "josh")),
@@ -348,6 +350,7 @@ class SustainedLoadTest {
             var rows = body.get("rows");
             switch (query.name) {
                 case "friends" -> assertEquals(JSON.readTree("[[\"josh\"],[\"vadas\"]]"), rows);
+                case "undirected" -> assertEquals(JSON.readTree("[[\"marko\"]]"), rows);
                 case "count" -> assertEquals(4, rows.get(0).get(0).asInt());
                 case "distance" -> assertEquals(2, rows.get(0).get(0).asInt());
                 case "partial" -> assertEquals(JSON.readTree("[[\"josh\"],[\"marko\"],[\"peter\"],[\"vadas\"]]"), rows);
@@ -385,6 +388,8 @@ class SustainedLoadTest {
                 switch (query.name) {
                     case "friends" ->
                             assertEquals(List.of("josh", "vadas"), rows.stream().map(row -> row.get(0).asString()).toList());
+                    case "undirected" ->
+                            assertEquals(List.of("marko"), rows.stream().map(row -> row.get(0).asString()).toList());
                     case "count" -> assertEquals(4, rows.getFirst().get(0).asInt());
                     case "distance" -> assertEquals(2, rows.getFirst().get(0).asInt());
                     case "graph" -> {

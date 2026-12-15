@@ -44,7 +44,7 @@ import org.ontograph.workbench.WorkbenchDocuments;
  * 已发布映射是查询依据，工作台未发布草稿不会自动生效。
  */
 @Service
-@EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, QueryResultLimits.class })
+@EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, QueryResultLimits.class, QueryAdmissionLimits.class })
 public class GraphService {
     private final MappingStore mappings;
     private final DataSource dataSource;
@@ -55,17 +55,25 @@ public class GraphService {
     private final GraphExplorationService exploration;
     private final QueryBindingInspectionService bindings;
 
+    GraphService(ObjectMapper json, Path state, DataSource dataSource,
+            int maxConcurrentQueries, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            MetadataStorage storage,
+            InstanceIdentity identity) throws IOException {
+        this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits,
+                resultLimits, storage, identity, QueryAdmissionLimits.IMMEDIATE);
+    }
+
     @Autowired
     public GraphService(ObjectMapper json, @Value("${graph.state-dir}") Path state, DataSource dataSource,
             @Value("${graph.max-concurrent-queries:8}") int maxConcurrentQueries, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
-            MetadataStorage storage,
-            InstanceIdentity identity) throws IOException {
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits) throws IOException {
         if (maxConcurrentQueries < 1 || maxConcurrentQueries > 1024)
             throw new IllegalArgumentException("graph.max-concurrent-queries 必须在 1 到 1024 之间");
         this.dataSource = dataSource;
         // 所有领域共用一个额度，不能把连接池上限当成整个请求的并发上限。
-        var querySlots = new Semaphore(maxConcurrentQueries);
+        var querySlots = new QueryAdmission(new Semaphore(maxConcurrentQueries, true), admissionLimits);
         execution = new DorisQueryExecution(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits,
                 identity == null ? null : identity.id());
         metadataExecution = new DorisMetadataExecution(dataSource, querySlots, metrics.metadata());

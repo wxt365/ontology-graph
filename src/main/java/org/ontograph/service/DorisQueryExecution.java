@@ -12,6 +12,9 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import javax.sql.DataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
@@ -35,9 +38,10 @@ import org.ontograph.service.GraphService.Result;
  * 所有SQL批次沿用同一取消上下文，HTTP与Bolt只负责协议状态，不各自复制这套资源管理。
  */
 final class DorisQueryExecution {
+    private static final Logger LOG = LoggerFactory.getLogger(DorisQueryExecution.class);
     private static final DateTimeFormatter UTC_MILLIS = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
     private final DataSource dataSource;
-    private final Semaphore querySlots;
+    private final QueryAdmission querySlots;
     private final QueryMetrics metrics;
     private final TraversalLimits traversalLimits;
     private final ShortestPathLimits shortestLimits;
@@ -46,6 +50,13 @@ final class DorisQueryExecution {
     private final String instanceId;
 
     DorisQueryExecution(DataSource dataSource, Semaphore querySlots, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            String instanceId) {
+        this(dataSource, new QueryAdmission(querySlots, QueryAdmissionLimits.IMMEDIATE), metrics,
+                traversalLimits, shortestLimits, resultLimits, instanceId);
+    }
+
+    DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             String instanceId) {
         this.dataSource = dataSource;
@@ -89,7 +100,7 @@ final class DorisQueryExecution {
         try (var attached = cancellation.observe(observation)) {
             cancellation.check(); observation.exploration(mode);
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-            if (!querySlots.tryAcquire()) throw new Query.Busy();
+            querySlots.acquire(cancellation);
             NeighborExpansion.Rows raw;
             try {
                 java.sql.Connection db;
@@ -127,7 +138,10 @@ final class DorisQueryExecution {
             outcome = QueryMetrics.Outcome.SUCCESS;
             return new NeighborExpansion.Page(result, raw.nextCursor(), raw.edges(), raw.neighbors(), instanceId);
         } catch (SQLException | RuntimeException error) {
-            outcome = QueryMetrics.outcome(error, cancellation.isCancelled()); observation.failed(error, outcome); throw error;
+            outcome = QueryMetrics.outcome(error, cancellation.isCancelled());
+            observation.failed(error, outcome);
+            logSqlFailure(error, observation, outcome);
+            throw error;
         } finally { metrics.finish(observation, outcome, result, operation); cancellation.completeSummary(observation, outcome, result); }
     }
 
@@ -145,6 +159,7 @@ final class DorisQueryExecution {
         } catch (SQLException | RuntimeException error) {
             outcome = QueryMetrics.outcome(error, cancellation.isCancelled());
             observation.failed(error, outcome);
+            logSqlFailure(error, observation, outcome);
             throw error;
         } finally {
             // 覆盖编译、借连接、执行与组装；协议解码或映射读取之前的拒绝由 HTTP/Bolt 层观测。
@@ -153,14 +168,31 @@ final class DorisQueryExecution {
         }
     }
 
+    /** 关联快速502及超时的驱动分类；不输出异常原文、异常栈、SQL、参数或连接地址。 */
+    private static void logSqlFailure(Throwable error, QueryObservation observation, QueryMetrics.Outcome outcome) {
+        if (!(error instanceof SQLException sql) || outcome == QueryMetrics.Outcome.CANCELLED) return;
+        String state = sql.getSQLState();
+        // SQLState应为五位字母数字；不让非标准驱动把任意消息写入这个诊断字段。
+        if (state == null || !state.matches("[A-Za-z0-9]{5}")) state = "unknown";
+        LOG.warn("Doris查询失败 requestId={} outcome={} sqlState={} vendorCode={} type={}",
+                observation.requestId(), outcome, state, sql.getErrorCode(), sql.getClass().getName());
+    }
+
     private Result execute(PublishedSchema published, String cypher, Map<String, Object> parameters,
                            QueryCancellation cancellation, QueryObservation observation, MappingCheck check) throws SQLException {
         cancellation.check();
         var arguments = parameters == null ? Map.<String, Object>of() : parameters;
         CypherSyntax.validateText(cypher);
-        // 先拒绝过载，再分配解析树与计划；额度贯穿编译、连接、执行及归一化。
-        if (!querySlots.tryAcquire()) throw new Query.Busy();
+        // 先执行有界准入，再分配解析树与计划；额度贯穿编译、连接、执行及归一化。
+        boolean admitted = false;
         try {
+            if (querySlots.waits()) {
+                try (var phase = observation.phase(QueryObservation.Stage.ACQUIRE)) {
+                    querySlots.acquire(cancellation); admitted = true; phase.success();
+                }
+            } else {
+                querySlots.acquire(cancellation); admitted = true;
+            }
             Compiler.ReadQuery compiled;
             try (var phase = observation.phase(QueryObservation.Stage.COMPILE)) {
                 // 多取一行判断是否超过服务上限，调用方显式设置的较小LIMIT仍会生效。
@@ -197,7 +229,7 @@ final class DorisQueryExecution {
                 }
             }
         } finally {
-            querySlots.release();
+            if (admitted) querySlots.release();
         }
     }
 

@@ -55,7 +55,7 @@
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
-            <version>8.0.33</version>
+            <!-- 使用Boot管理的9.5.0；8.0.33会在断链清理计时器时用NPE掩盖通信异常。 -->
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

@@ -36,10 +36,14 @@ final class DorisMetadataExecution {
     }
 
     private final DataSource dataSource;
-    private final Semaphore slots;
+    private final QueryAdmission slots;
     private final MetadataMetrics metrics;
 
     DorisMetadataExecution(DataSource dataSource, Semaphore slots, MetadataMetrics metrics) {
+        this(dataSource, new QueryAdmission(slots, QueryAdmissionLimits.IMMEDIATE), metrics);
+    }
+
+    DorisMetadataExecution(DataSource dataSource, QueryAdmission slots, MetadataMetrics metrics) {
         this.dataSource = Objects.requireNonNull(dataSource);
         this.slots = Objects.requireNonNull(slots);
         this.metrics = Objects.requireNonNull(metrics);
@@ -81,32 +85,35 @@ final class DorisMetadataExecution {
             throws IOException, SQLException {
         Objects.requireNonNull(work, "元数据操作不能为空");
         try (var observation = metrics.start(operation)) {
+            boolean admitted = false;
             try {
                 if (cancellation != null) cancellation.check();
-                if (!slots.tryAcquire()) throw new Query.Busy();
-                try {
-                    Connection connection;
-                    try (var phase = observation.phase(Stage.ACQUIRE)) {
-                        connection = dataSource.getConnection();
+                try (var phase = observation.phase(Stage.ADMISSION)) {
+                    slots.acquire(cancellation);
+                    admitted = true;
+                    phase.success();
+                }
+                Connection connection;
+                try (var phase = observation.phase(Stage.ACQUIRE)) {
+                    connection = dataSource.getConnection();
+                    phase.success();
+                }
+                T result;
+                // 资源包装只测量close，不代理JDBC；try-with-resources保留原异常及关闭抑制异常。
+                try (var resource = new ObservedConnection(connection, observation)) {
+                    try (var phase = observation.phase(Stage.EXECUTE)) {
+                        if (cancellation != null) cancellation.check();
+                        result = work.run(connection);
                         phase.success();
                     }
-                    T result;
-                    // 资源包装只测量close，不代理JDBC；try-with-resources保留原异常及关闭抑制异常。
-                    try (var resource = new ObservedConnection(connection, observation)) {
-                        try (var phase = observation.phase(Stage.EXECUTE)) {
-                            if (cancellation != null) cancellation.check();
-                            result = work.run(connection);
-                            phase.success();
-                        }
-                    }
-                    observation.success();
-                    return result;
-                } finally {
-                    slots.release();
                 }
+                observation.success();
+                return result;
             } catch (IOException | SQLException | RuntimeException | Error error) {
                 observation.failed(error, cancellation != null && cancellation.isCancelled());
                 throw error;
+            } finally {
+                if (admitted) slots.release();
             }
         }
     }

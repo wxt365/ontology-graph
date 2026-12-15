@@ -9,12 +9,63 @@ import org.ontograph.metadata.Schema;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.ontograph.planner.DorisScanSql.*;
 
-/** 原生列去重只改变扫描宽度，不合并标签身份或最终结果中的重复列。 */
+/** 扫描投影与端点连接的优化不能合并标签身份，或改变最终结果中的重复列。 */
 class DorisScanSqlTest {
     private Scan scan(String alias) {
         var mapping = new Schema.Mapping("people", "id", null, null, null, null, Map.of());
         return new Scan(alias, Map.of("Person", mapping, "Other", mapping),
                 new LinkedHashSet<>(), false, new LinkedHashMap<>());
+    }
+
+    @Test
+    void typedEndpoint_undirectedSingleIdentity_joinsNormalizedNativeKeys() throws Exception {
+        var schema = Schema.load(java.nio.file.Path.of("examples/modern/schema.json"));
+        // 未标标签的点仍扫描全部类型，只将与边端点相同身份域的键用于连接。
+        var node = new Scan("v0", schema.vertices(), Set.of(), false, Map.of());
+        var edge = new Scan("e0", Map.of("knows", schema.edges().get("knows")), Set.of(), true, Map.of());
+        String start = typedEndpoint(schema, node, edge, Direction.BOTH, true);
+        String finish = typedEndpoint(schema, node, edge, Direction.BOTH, false);
+        assertEquals("(e0.mapped_label = 'knows' AND v0.mapped_label = 'person' AND v0.`obj_0` = e0.src_id)", start);
+        assertEquals("(e0.mapped_label = 'knows' AND v0.mapped_label = 'person' AND v0.`obj_0` = e0.dst_id)", finish);
+        String source = edge.source(schema, Direction.BOTH);
+        assertTrue(source.contains("`source_id` AS src_id"));
+        assertTrue(source.contains("`target_id` AS src_id"));
+        // 正反两个扫描分支仍各自保留；自环去重规则不因连接条件简化而消失。
+        assertTrue(source.contains("UNION ALL"));
+        assertTrue(source.contains("`source_id` <> `target_id`"));
+    }
+
+    @Test
+    void typedEndpoint_compositeHeterogeneousAndMultipleDomains_keepTypedBranches() throws Exception {
+        var composite = Schema.load(java.nio.file.Path.of("examples/composite/schema.json"));
+        var person = new Scan("v0", composite.vertices(), Set.of(), false, Map.of());
+        var knows = new Scan("e0", composite.edges(), Set.of(), true, Map.of());
+        String compositeJoin = typedEndpoint(composite, person, knows, Direction.BOTH, true);
+        assertTrue(compositeJoin.contains(" OR "));
+        assertTrue(compositeJoin.contains("e0.reversed = 0"));
+        assertTrue(compositeJoin.contains("e0.reversed = 1"));
+        assertFalse(compositeJoin.contains("e0.src_id"));
+
+        var modern = Schema.load(java.nio.file.Path.of("examples/modern/schema.json"));
+        var nodes = new Scan("v0", modern.vertices(), Set.of(), false, Map.of());
+        var created = new Scan("e0", Map.of("created", modern.edges().get("created")), Set.of(), true, Map.of());
+        String heterogeneous = typedEndpoint(modern, nodes, created, Direction.BOTH, true);
+        assertTrue(heterogeneous.contains("e0.reversed = 0"));
+        assertTrue(heterogeneous.contains("e0.reversed = 1"));
+        assertFalse(heterogeneous.contains("e0.src_id"));
+        var multiple = new Scan("e1", modern.edges(), Set.of(), true, Map.of());
+        assertFalse(typedEndpoint(modern, nodes, multiple, Direction.BOTH, true).contains("e1.src_id"));
+        var single = new Scan("e2", Map.of("knows", modern.edges().get("knows")), Set.of(), true, Map.of());
+        assertTrue(typedEndpoint(modern, nodes, single, Direction.OUT, true).contains("e2.reversed = 0"));
+
+        var vertices = new LinkedHashMap<>(modern.vertices());
+        vertices.put("child", modern.vertices().get("person"));
+        var inherited = new Schema(vertices, modern.edges(), Map.of("child", "person"));
+        var aliases = new Scan("v1", inherited.vertices(), Set.of(), false, Map.of());
+        String aliasJoin = typedEndpoint(inherited, aliases, single, Direction.BOTH, true);
+        assertTrue(aliasJoin.contains("v1.mapped_label = 'child'"));
+        assertTrue(aliasJoin.contains("v1.mapped_label = 'person'"));
+        assertFalse(aliasJoin.contains("e2.src_id"));
     }
 
     @Test

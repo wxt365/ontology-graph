@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -28,7 +29,7 @@ public final class MetadataMetrics {
         DRAFT_QUALITY, QUALITY_CHECK, CATALOG_TABLES, CATALOG_COLUMNS, PUBLICATION_REVIEW
     }
 
-    public enum Stage {ACQUIRE, EXECUTE, RELEASE}
+    public enum Stage {ADMISSION, ACQUIRE, EXECUTE, RELEASE}
 
     private final MeterRegistry registry;
     private final long slowMs;
@@ -86,7 +87,11 @@ public final class MetadataMetrics {
      */
     public final class Scope implements AutoCloseable {
         private final Operation operation;
+        // 标识只写日志，不成为指标标签；墙钟与单调时钟并存，用于识别休眠/校时现场。
+        private final String operationId = UUID.randomUUID().toString();
         private final long started = registry.config().clock().monotonicTime();
+        private final long wallStarted = registry.config().clock().wallTime();
+        private final Map<Stage, Long> stageNanos = new EnumMap<>(Stage.class);
         private QueryMetrics.Outcome outcome = QueryMetrics.Outcome.ERROR;
         private Stage failureStage;
         private String sqlState = "none";
@@ -128,10 +133,15 @@ public final class MetadataMetrics {
             boolean failed = outcome == QueryMetrics.Outcome.ERROR || outcome == QueryMetrics.Outcome.DORIS_ERROR
                     || outcome == QueryMetrics.Outcome.TIMEOUT || releaseFailed;
             if (failed || slowMs > 0 && elapsedMs >= slowMs) {
+                long wallElapsedMs = registry.config().clock().wallTime() - wallStarted;
+                var stageMs = new java.util.LinkedHashMap<String, Long>();
+                stageNanos.forEach((stage, nanos) -> stageMs.put(label(stage), TimeUnit.NANOSECONDS.toMillis(nanos)));
                 LOG.warn("Doris元数据操作 operation={} outcome={} elapsedMs={} failureStage={} "
-                                + "sqlState={} vendorCode={} releaseFailed={}",
+                                + "sqlState={} vendorCode={} releaseFailed={} operationId={} "
+                                + "wallElapsedMs={} clockGapMs={} stageMs={}",
                         label(operation), label(outcome), elapsedMs,
-                        failureStage == null ? "none" : label(failureStage), sqlState, vendorCode, releaseFailed);
+                        failureStage == null ? "none" : label(failureStage), sqlState, vendorCode, releaseFailed,
+                        operationId, wallElapsedMs, wallElapsedMs - elapsedMs, stageMs);
             }
         }
 
@@ -156,6 +166,7 @@ public final class MetadataMetrics {
                 closed = true;
                 stageActive.get(operation).get(stage).decrementAndGet();
                 long elapsed = Math.max(0, registry.config().clock().monotonicTime() - started);
+                stageNanos.merge(stage, elapsed, Long::sum);
                 stageDurations.get(operation).get(stage).get(success).record(elapsed, TimeUnit.NANOSECONDS);
                 if (!success) {
                     if (failureStage == null) failureStage = stage;

@@ -165,6 +165,30 @@ class CompositeKeyDorisTest {
     }
 
     @Test
+    void shortest_adaptiveDistance_preservesCompositeIdentityAcrossBothSides() throws Exception {
+        withDatabase((url, setup) -> {
+            var edges = populate(setup);
+            var vertices = Map.of("a", new Vertex("图:;", A), "b", new Vertex("other", A),
+                    "c", new Vertex("", B), "d", new Vertex("other", C));
+            try (var server = start(url, 1)) {
+                request(server, "PUT", "schema", json.writeValueAsString(schema()), 200);
+                for (var source : vertices.entrySet()) for (var target : vertices.entrySet()) {
+                    var paths = new HashSet<Trail>();
+                    enumerate(source.getValue(), "BOTH", edges,
+                            new ArrayList<>(List.of(source.getValue())), new ArrayList<>(), paths);
+                    int expected = paths.stream().filter(path -> path.vertices.getLast().equals(target.getValue()))
+                            .mapToInt(path -> path.edges.size()).min().orElse(-1);
+                    String text = "MATCH (a:Person {name:'" + source.getKey() + "'}),"
+                            + "(b:Person {name:'" + target.getKey() + "'}),p=shortestPath((a)-[:R*]-(b)) "
+                            + "RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END";
+                    assertEquals(expected, query(server, text).at("/0/0").asInt(), text);
+                }
+                assertEquals(0, server.getBean(HikariDataSource.class).getHikariPoolMXBean().getActiveConnections());
+            }
+        });
+    }
+
+    @Test
     void query_mixedKeyAritiesAndDecimals_preservesNativeTypesAcrossUnlabeledSeedsAndLists() throws Exception {
         withDatabase((url, setup) -> {
             populate(setup);
@@ -311,9 +335,13 @@ class CompositeKeyDorisTest {
     }
 
     private ServletWebServerApplicationContext start(String url) {
+        return start(url, 512);
+    }
+
+    private ServletWebServerApplicationContext start(String url, int shortestBatchSize) {
         return (ServletWebServerApplicationContext) SpringApplication.run(GraphServer.class,
                 "--server.port=0", "--management.server.port=0", "--graph.http.username=", "--graph.http.password=", "--graph.bolt.port=0",
-                "--graph.state-dir=" + state, "--graph.jdbc-url=" + url, "--graph.traversal.batch-size=2", "--graph.shortest.batch-size=512",
+                "--graph.state-dir=" + state, "--graph.jdbc-url=" + url, "--graph.traversal.batch-size=2", "--graph.shortest.batch-size=" + shortestBatchSize,
                 "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }
 

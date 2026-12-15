@@ -864,7 +864,8 @@ class GraphServerTest {
                 .header("Content-Type", "application/json")
                 .timeout(java.time.Duration.ofSeconds(15))
                 .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
-        var result = client.send(request, HttpResponse.BodyHandlers.ofString());
+        // 与异构遍历共用可选现场采集，保留15秒期限及原始响应，不重发失败请求。
+        var result = DorisRequestDiagnostics.send(server, client, request);
         assertEquals(status, result.statusCode(), result.body());
         return json.readTree(result.body());
     }

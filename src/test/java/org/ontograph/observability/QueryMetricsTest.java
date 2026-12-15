@@ -137,7 +137,10 @@ class QueryMetricsTest {
             assertFalse(log.contains("MATCH"));
             for (var meter : registry.getMeters()) {
                 var allowed = Map.of("outcome", Set.of("success", "invalid", "busy", "cancelled", "timeout", "result_limit", "traversal_limit", "doris_error", "error"),
-                        "mode", Set.of("unknown", "sql", "frontier", "shortest"), "stage", Set.of("compile", "acquire", "execute", "normalize", "release"),
+                        "mode", Set.of("unknown", "sql", "frontier", "shortest"),
+                        "stage", meter.getId().getName().startsWith("ontograph.metadata.")
+                                ? Set.of("admission", "acquire", "execute", "release")
+                                : Set.of("compile", "acquire", "execute", "normalize", "release"),
                         "kind", Set.of("seeds", "states", "layers", "neighbors", "candidates"),
                         "operation", Set.of("publish", "publish_model", "prepare_publication", "rollback",
                                 "draft_inspect", "draft_quality", "quality_check", "catalog_tables",

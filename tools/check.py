@@ -20,7 +20,9 @@ import uuid
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACT_SHA = "182decd86daeff4c997845364c91ae7326f853520354034001958dfca211c549"
+# 基线提交仅调整过JSON排版，语义与初始版本逐项相同；固定当前已复核的字节指纹。
+# 禁止运行时自动接受当前文件，否则不能发现后续未经复核的基线修改。
+CONTRACT_SHA = "d5b0a3f9c740e188657f1d811606895d517b9ce35bdd1db2663e74e70f8002f6"
 ENV_GROUPS = {"DORIS_TEST_URL": "doris", "GRAPH_TEST_METADATA_DISPOSABLE": "metadata",
               "DORIS_LAYOUT_TEST_URL": "layout", "GRAPH_SOAK_TESTS": "soak", "LDBC_V1_DIR": "ldbc",
               "GRAPH_TEST_CLUSTER_DISPOSABLE": "cluster"}
@@ -154,24 +156,41 @@ def metadata_container(kind, env):
                 run(["docker", "stop", "--time", "5", name], env, timeout=30)
 
 
+def browser_connector(jar, directory, env):
+    """默认使用被测包内的同一驱动，避免构建升级后夹具仍悄悄加载旧版。"""
+    override = env.get("WORKBENCH_JDBC_DRIVER_JAR")
+    if override:
+        connector = Path(override)
+        if not connector.is_file():
+            raise RuntimeError("配置WORKBENCH_JDBC_DRIVER_JAR为MySQL驱动jar")
+        return connector
+    import zipfile
+    with zipfile.ZipFile(jar) as archive:
+        names = [name for name in archive.namelist()
+                 if name.startswith("BOOT-INF/lib/mysql-connector-j-") and name.endswith(".jar")]
+        if len(names) != 1:
+            raise RuntimeError("被测jar必须包含唯一MySQL驱动，不能猜测夹具使用的版本")
+        connector = directory / Path(names[0]).name
+        connector.write_bytes(archive.read(names[0]))
+        return connector
+
+
 @contextlib.contextmanager
 def browser_service(env):
     require(env, "DORIS_TEST_URL", "GRAPH_USER", "GRAPH_PASSWORD", "JAVA_HOME")
     source = ROOT / "target/doris-graph-0.1.0-SNAPSHOT.jar"
     if not source.exists():
         raise RuntimeError("先运行package组生成含工作台的jar")
-    connector = Path(env.get("WORKBENCH_JDBC_DRIVER_JAR", str(Path.home() / ".m2/repository/com/mysql/mysql-connector-j/8.0.33/mysql-connector-j-8.0.33.jar")))
-    if not connector.is_file():
-        raise RuntimeError("配置WORKBENCH_JDBC_DRIVER_JAR为MySQL驱动jar")
     if not env["DORIS_TEST_URL"].startswith("jdbc:mysql://"):
         raise RuntimeError("DORIS_TEST_URL必须为Doris MySQL协议根连接")
     database = "graph_ui_" + uuid.uuid4().hex
     java = str(Path(env["JAVA_HOME"]) / "bin/java")
-    helper = [java, "--class-path", str(connector), str(ROOT / "tools/WorkbenchUiDatabase.java")]
     process = None
     with tempfile.TemporaryDirectory(prefix="graph-check-ui-") as temp:
         jar = Path(temp) / "application.jar"
         shutil.copyfile(source, jar); jar.chmod(0o444)
+        connector = browser_connector(jar, Path(temp), env)
+        helper = [java, "--class-path", str(connector), str(ROOT / "tools/WorkbenchUiDatabase.java")]
         http, management = port(), port()
         user, password = "ui-check", secrets.token_urlsafe(24)
         # 保留根JDBC查询参数，并让业务连接只访问本次随机库。
@@ -301,7 +320,10 @@ def main():
     finally:
         output = ROOT / args.report
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_text(json.dumps({"groups": REPORT, "productionAcceptance": "持续负载、FE及跨主机演练仍暂停"}, ensure_ascii=False, indent=2) + "\n")
+        # 本入口不执行容量、持续负载或故障演练，不能替独立专项报告推断当前状态。
+        output.write_text(json.dumps({"groups": REPORT, "productionAcceptance":
+                                     "本报告仅覆盖所选检查组；容量、持续负载、FE及跨主机验收以独立专项报告为准"},
+                                    ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":
