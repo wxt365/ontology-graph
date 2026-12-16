@@ -10,6 +10,7 @@ import org.neo4j.bolt.protocol.common.connector.connection.listener.ConnectionLi
 import org.neo4j.bolt.protocol.common.connector.listener.ConnectorListener;
 import org.neo4j.bolt.protocol.common.handler.AuthenticationProtocolLimiterHandler;
 import org.neo4j.internal.kernel.api.security.LoginContext;
+import org.neo4j.kernel.api.exceptions.Status;
 import org.neo4j.logging.InternalLogProvider;
 import org.neo4j.packstream.codec.transport.ChunkFrameDecoder;
 import org.neo4j.packstream.error.reader.LimitExceededException;
@@ -85,6 +86,9 @@ final class BoltConnectionLimits implements ConnectorListener {
 
                 @Override
                 public void onResponseFailed(org.neo4j.bolt.protocol.common.message.Error error) {
+                    // 官方调度拒绝路径会发送失败并强制关闭。这里提前关闭会使连接进入CLOSING，
+                    // 导致后续强制关闭返回；被拒绝的任务不会执行，连接及额度因而无法回收。
+                    if (error.status() == Status.Request.NoThreadsAvailable) return;
                     // 已无法信任消息边界的输入不留在 FAILED 状态等待恢复；先刷出失败响应，再关闭连接。
                     if (!authenticated || malformed(error.cause())) connection.modifyPipeline((channel, pipeline) -> {
                         channel.config().setAutoRead(false);

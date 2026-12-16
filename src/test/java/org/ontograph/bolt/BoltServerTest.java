@@ -4,6 +4,7 @@ import java.io.*;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.*;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,56 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class BoltServerTest {
+    @Test
+    void query_workerCapacityRejectsBeforeBusinessRunAndReleasesTheExistingQuery() throws Exception {
+        var service = mock(GraphService.class);
+        var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
+        when(service.schema("modern")).thenReturn(Optional.of(schema));
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(service.query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class))).thenAnswer(call -> {
+            entered.countDown();
+            assertTrue(release.await(5, TimeUnit.SECONDS), "未释放受控查询");
+            return new GraphService.Result(1, List.of("n"), List.of(List.of(1L)), false);
+        });
+        var properties = options();
+        properties.setWorkerThreads(1);
+        var registry = new SimpleMeterRegistry();
+        var server = new BoltServer(service, properties, new BoltMetrics(registry));
+        server.start();
+        try (var first = GraphDatabase.driver("bolt://127.0.0.1:" + server.port(), AuthTokens.none());
+             var second = GraphDatabase.driver("bolt://127.0.0.1:" + server.port(), AuthTokens.none());
+             var workers = Executors.newSingleThreadExecutor()) {
+            // 先建立两条独立驱动连接，使拒绝明确发生在RUN调度而不是首次握手。
+            first.verifyConnectivity();
+            second.verifyConnectivity();
+            var query = workers.submit(() -> {
+                try (var session = first.session(SessionConfig.forDatabase("modern"))) {
+                    return session.run("blocked").single().get("n").asLong();
+                }
+            });
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                try (var session = second.session(SessionConfig.forDatabase("modern"))) {
+                    var failure = assertThrows(org.neo4j.driver.exceptions.TransientException.class,
+                            () -> session.run("rejected").consume());
+                    assertEquals("Neo.TransientError.Request.NoThreadsAvailable", failure.code());
+                }
+                verify(service, never()).query(eq(schema), eq("rejected"), anyMap(), any(QueryCancellation.class));
+            } finally {
+                release.countDown();
+            }
+            assertEquals(1L, query.get(5, TimeUnit.SECONDS));
+            verify(service, times(1)).query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class));
+        } finally {
+            release.countDown();
+            server.stop();
+            assertEquals(0, registry.get("ontograph.bolt.connections.active").gauge().value());
+            assertEquals(0, registry.get("ontograph.bolt.results.reserved").gauge().value());
+            registry.close();
+        }
+    }
+
     @Test
     void draining_newRunIsRejectedWhileAcceptedResultCanStillBeConsumed() throws Exception {
         var service = mock(GraphService.class);

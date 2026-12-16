@@ -171,7 +171,13 @@ class Service:
             ("cpuSeconds", "process_cpu_time_ns_total", ""),
             ("poolActive", "hikaricp_connections_active", ""),
             ("poolPending", "hikaricp_connections_pending", ""),
+            ("poolCreated", "hikaricp_connections_creation_seconds_count", ""),
             ("queryInflight", "ontograph_query_inflight", ""),
+            ("boltConnectionsActive", "ontograph_bolt_connections_active", ""),
+            ("boltConnectionsUnauthenticated", "ontograph_bolt_connections_unauthenticated", ""),
+            ("boltResultsReserved", "ontograph_bolt_results_reserved", ""),
+            ("boltResultsBuffered", "ontograph_bolt_results_buffered", ""),
+            ("boltRowsBuffered", "ontograph_bolt_rows_buffered", ""),
             ("querySuccessCount", "ontograph_query_duration_seconds_count", 'outcome="success"'),
             ("querySuccessSeconds", "ontograph_query_duration_seconds_sum", 'outcome="success"'),
             ("queryBusyCount", "ontograph_query_duration_seconds_count", 'outcome="busy"'),
@@ -205,9 +211,12 @@ class Service:
                 shutil.rmtree(self.output / "schemas", ignore_errors=True)
         if self.process is not None:
             text = (self.output / "server.log").read_text()
-            for forbidden in ("OutOfMemoryError", "AssertionError", "LEAK:", "reached at the tail of the pipeline"):
+            for forbidden in ("OutOfMemoryError", "AssertionError", "LEAK:", "reached at the tail of the pipeline",
+                              "failed to terminate within acceptable duration", "Failed to mark a promise"):
                 if forbidden in text:
                     raise RuntimeError("服务日志出现异常标记=" + forbidden)
+            if re.search(r"Failed to publish [^\n]+ event to listener", text):
+                raise RuntimeError("Bolt连接监听器回调失败")
             if "ontograph-doris - Shutdown completed" not in text:
                 raise RuntimeError("缺少连接池完成关闭的日志")
 

@@ -220,9 +220,15 @@ public final class QueryCancellation {
     /**
      * 注册当前SQL并在开始前再次检查取消；遍历批次串行复用上下文，禁止并行覆盖活跃Statement。
      */
-    public synchronized Registration register(Statement statement) throws Cancelled {
+    public synchronized Registration register(Statement statement) throws SQLException {
         check();
         if (active != null) throw new IllegalStateException("同一取消上下文不能并发执行多条 SQL");
+        // Connector/J多FE代理的execute和cancel共用连接锁。必须在执行前解包物理语句，
+        // 否则取消线程只能等原查询结束。用具体类穿过Hikari与驱动两层代理；仅取消使用它，
+        // 执行、故障切换和资源关闭仍由原包装语句负责；退出注册仍等待取消结束，防止误伤连接复用。
+        if (statement.isWrapperFor(com.mysql.cj.jdbc.StatementImpl.class)) {
+            statement = statement.unwrap(com.mysql.cj.jdbc.StatementImpl.class);
+        }
         return active = new Registration(statement);
     }
 

@@ -107,22 +107,25 @@ class OfficialBoltLifecycleTest {
         properties.setDefaultGraph("modern");
         properties.setMaxBufferedResults(1);
         withEndpoint(service, properties, (port, server) -> {
-            try (var client = new org.ontograph.bolt.RawBoltClient(port, 1024)) {
-                client.run("large");
-                assertEquals(0x70, client.receive());
-                client.pull();
-                assertEquals(0x71, client.receive()); // 确认发送已开始，留下后续记录后断开。
-            }
-            try (var driver = GraphDatabase.driver("bolt://127.0.0.1:" + port, AuthTokens.none());
-                 var session = driver.session(SessionConfig.forDatabase("modern"))) {
-                long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
-                while (true) {
-                    try {
-                        assertEquals(1L, session.run("scalar").single().get("value").asLong());
-                        break;
-                    } catch (org.neo4j.driver.exceptions.TransientException error) {
-                        if (System.nanoTime() >= deadline) throw error;
-                        Thread.sleep(25);
+            // 同一服务连续断开20个正在发送大结果的客户端，每次都确认下一连接可用。
+            for (int iteration = 0; iteration < 20; iteration++) {
+                try (var client = new org.ontograph.bolt.RawBoltClient(port, 1024)) {
+                    client.run("large");
+                    assertEquals(0x70, client.receive());
+                    client.pull();
+                    assertEquals(0x71, client.receive()); // 确认发送已开始，留下后续记录后断开。
+                }
+                try (var driver = GraphDatabase.driver("bolt://127.0.0.1:" + port, AuthTokens.none());
+                     var session = driver.session(SessionConfig.forDatabase("modern"))) {
+                    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+                    while (true) {
+                        try {
+                            assertEquals(1L, session.run("scalar").single().get("value").asLong());
+                            break;
+                        } catch (org.neo4j.driver.exceptions.TransientException error) {
+                            if (System.nanoTime() >= deadline) throw error;
+                            Thread.sleep(25);
+                        }
                     }
                 }
             }
@@ -429,7 +432,7 @@ class OfficialBoltLifecycleTest {
     private static void withEndpoint(GraphService service, org.ontograph.bolt.BoltProperties properties,
                                      EndpointScenario scenario) throws Exception {
         var server = new org.ontograph.bolt.BoltServer(service, properties);
-        var pipelineLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("io.netty.channel.DefaultChannelPipeline");
+        var pipelineLogger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger("io.netty.channel");
         var pipelineErrors = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         pipelineErrors.list = new java.util.concurrent.CopyOnWriteArrayList<>();
         pipelineErrors.start();

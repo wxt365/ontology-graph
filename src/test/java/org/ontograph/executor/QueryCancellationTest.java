@@ -14,6 +14,38 @@ import static org.mockito.Mockito.*;
 
 class QueryCancellationTest {
     @Test
+    void registration_mysqlFailoverProxy_cancelsPhysicalStatementWithoutWaitingForExecutionLock() throws Exception {
+        var wrapper = mock(PreparedStatement.class);
+        var physical = mock(com.mysql.cj.jdbc.StatementImpl.class);
+        when(wrapper.isWrapperFor(com.mysql.cj.jdbc.StatementImpl.class)).thenReturn(true);
+        when(wrapper.unwrap(com.mysql.cj.jdbc.StatementImpl.class)).thenReturn(physical);
+        var cancelled = new CountDownLatch(1);
+        doAnswer(call -> {
+            cancelled.countDown();
+            return null;
+        }).when(physical).cancel();
+        var context = new QueryCancellation();
+        try (var scope = context.register(wrapper)) {
+            context.cancel();
+            assertTrue(cancelled.await(3, TimeUnit.SECONDS), "取消未绕过多FE代理的执行锁");
+        }
+        verify(wrapper, never()).cancel();
+        verify(physical, atLeastOnce()).cancel();
+        verify(physical, never()).close();
+    }
+
+    @Test
+    void registration_unwrapFailure_doesNotLeaveAnActiveCancellation() throws Exception {
+        var wrapper = mock(Statement.class);
+        when(wrapper.isWrapperFor(com.mysql.cj.jdbc.StatementImpl.class)).thenReturn(true);
+        when(wrapper.unwrap(com.mysql.cj.jdbc.StatementImpl.class)).thenThrow(new SQLException("无法取得物理语句"));
+        var context = new QueryCancellation();
+        assertThrows(SQLException.class, () -> context.register(wrapper));
+        context.cancel();
+        verify(wrapper, never()).cancel();
+    }
+
+    @Test
     void execute_cancelledBeforeStart_neverTouchesConnection() throws Exception {
         var db = mock(Connection.class);
         var context = new QueryCancellation();
@@ -101,7 +133,7 @@ class QueryCancellationTest {
         var context = new QueryCancellation();
         context.register(statement).close();
         context.cancel();
-        verifyNoInteractions(statement);
+        verify(statement, never()).cancel();
     }
 
     @Test

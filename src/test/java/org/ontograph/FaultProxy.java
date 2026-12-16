@@ -22,8 +22,10 @@ final class FaultProxy implements AutoCloseable {
     private volatile boolean closed;
 
     FaultProxy(String jdbcUrl) throws IOException {
-        var uri = URI.create(jdbcUrl.substring("jdbc:".length()));
-        target = new InetSocketAddress(uri.getHost(), uri.getPort() < 0 ? 3306 : uri.getPort());
+        // 普通URI不能解析多FE authority；由实际JDBC驱动解析，代理只切断首个测试入口。
+        var host = com.mysql.cj.conf.ConnectionUrl
+                .getConnectionUrlInstance(jdbcUrl, new java.util.Properties()).getMainHost();
+        target = new InetSocketAddress(host.getHost(), host.getPort());
         listener = new ServerSocket(0, 32, InetAddress.getLoopbackAddress());
         tasks.submit(this::accept);
     }

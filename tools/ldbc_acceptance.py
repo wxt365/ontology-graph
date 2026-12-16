@@ -1,11 +1,13 @@
 """在独立 Doris 库运行 SNB v1 只读子集，完整导入所需分片并核对 SQLite/JDBC/API 结果。"""
 import argparse
+from array import array
 import base64
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 import http.client
 import json
+import math
 import os
 from pathlib import Path
 import random
@@ -19,9 +21,14 @@ from doris_performance import Service, percentile
 from ldbc_dataset import build_cases, digest, normal_rows, prepare
 
 
+# 长稳沿用Modern专项的10%繁忙保护条件；不是业务SLO或SQL执行预算。
+MAX_SUSTAINED_BUSY_RATIO = .10
+
+
 class QueryBusy(Exception):
-    def __init__(self, elapsed):
+    def __init__(self, elapsed, reason="query-admission"):
         self.elapsed = elapsed
+        self.reason = reason
 
 
 class QueryValidationFailure(AssertionError):
@@ -34,6 +41,67 @@ class QueryValidationFailure(AssertionError):
 
 class LdbcService(Service):
     data_helper = "tools/LdbcDorisData.java"
+    protocols = ("rest",)
+    bolt_driver = None
+
+    def start(self):
+        if "bolt" in self.protocols:
+            self.server_arguments += ("--graph.bolt.enabled=true", "--graph.bolt.port=0")
+        super().start()
+        if "bolt" in self.protocols:
+            from neo4j import GraphDatabase
+            ports = re.findall(r"官方 Bolt 5\.0 监听 127\.0\.0\.1:(\d+)", (self.output / "server.log").read_text())
+            if len(ports) != 1:
+                raise RuntimeError("无法确认本轮独立Bolt端口")
+            self.bolt_driver = GraphDatabase.driver(
+                "bolt://127.0.0.1:" + ports[0], auth=None, max_connection_pool_size=32,
+                max_connection_lifetime=45, connection_timeout=3, connection_acquisition_timeout=5,
+                max_transaction_retry_time=0)
+            self.bolt_driver.verify_connectivity()
+
+    def close_clients(self):
+        # 先关闭客户端，再在运行中的服务上确认连接额度归零；finally重复调用也安全。
+        if self.bolt_driver is not None:
+            self.bolt_driver.close()
+            self.bolt_driver = None
+
+    def close(self):
+        try:
+            self.close_clients()
+        finally:
+            super().close()
+        if self.process is not None and "bolt" in self.protocols and "Bolt server has been shut down" not in (self.output / "server.log").read_text():
+            raise RuntimeError("缺少Bolt完成关闭的日志")
+
+
+class LatencyHistogram:
+    """长时负载使用固定1毫秒桶，避免按请求保存浮点样本而持续增加客户端内存。"""
+    MAX_MS = 60000
+
+    def __init__(self):
+        self.buckets = array("Q", [0]) * (self.MAX_MS + 2)
+        self.count = 0
+        self.total = 0.0
+
+    def add(self, elapsed):
+        self.buckets[min(self.MAX_MS + 1, math.ceil(elapsed))] += 1
+        self.count += 1
+        self.total += elapsed
+
+    def percentile(self, quantile):
+        position = math.ceil(self.count * quantile)
+        accumulated = 0
+        for upper, count in enumerate(self.buckets):
+            accumulated += count
+            if accumulated >= position:
+                # 溢出桶没有有限上界，不能把60秒伪称为实际分位数。
+                return upper if upper <= self.MAX_MS else None
+        return None
+
+    def summary(self):
+        return {"count": self.count, "p50Ms": self.percentile(.5), "p95Ms": self.percentile(.95),
+                "p99Ms": self.percentile(.99), "meanMs": self.total / self.count,
+                "bucketWidthMs": 1, "overflowAboveMs": self.MAX_MS, "overflowCount": self.buckets[-1]}
 
 
 def check_load(status, response, expected):
@@ -128,25 +196,59 @@ def execute(service, case, tracked=False, connection=None):
     return elapsed, summary
 
 
-def mixed_load(service, cases, clients, seconds, busy_pause_ms=0):
+def execute_bolt(session, case):
+    """自动提交并完整消费一条查询；不使用会自动重试的托管事务API。"""
+    from neo4j.exceptions import Neo4jError
+    started = time.monotonic()
+    try:
+        result = session.run(case["cypher"], case["parameters"])
+        columns = list(result.keys())
+        rows = [[value.iso_format() if hasattr(value, "iso_format") else value for value in record.values()]
+                for record in result]
+        result.consume()
+    except Neo4jError as error:
+        elapsed = (time.monotonic() - started) * 1000
+        if error.code == "Neo.TransientError.General.DatabaseUnavailable":
+            raise QueryBusy(elapsed) from None
+        if error.code == "Neo.TransientError.Request.NoThreadsAvailable":
+            # 官方Bolt执行器拒绝调度，与查询额度繁忙分别计数；不重试当前RUN或PULL。
+            raise QueryBusy(elapsed, "bolt-worker") from None
+        code = error.code if re.fullmatch(r"[A-Za-z0-9_.]+", error.code or "") else "BOLT_ERROR"
+        raise QueryValidationFailure(case, None, {"code": code}, elapsed, None) from None
+    elapsed = (time.monotonic() - started) * 1000
+    # Bolt不返回REST映射版本/截断字段；直接核对完整列序、行集和类型，不伪造这些字段。
+    if columns != case["columns"] or not equal_rows(rows, case):
+        raise QueryValidationFailure(case, None, {"code": "RESULT_MISMATCH"}, elapsed, None)
+    return elapsed, None
+
+
+def mixed_load(service, cases, clients, seconds, busy_pause_ms=0, *, sustained=False, protocols=("rest",)):
     """对同一初始快照轮换分层参数；繁忙单列，任一未知错误都会使本轮失败。"""
     stop, lock = threading.Event(), threading.Lock()
     counts, latencies, samples, failures_detail = Counter(), defaultdict(list), [], []
+    protocol_counts, protocol_latencies = Counter(), defaultdict(list)
+    busy_reasons = Counter()
+    histograms, protocol_histograms = {}, {}
     started = time.monotonic()
 
     def worker(index):
         iteration = index
+        protocol = protocols[index % len(protocols)]
         # 每个工作线程独占并复用连接，避免把每请求新建 TCP 的客户端开销作为服务容量。
-        connection = http.client.HTTPConnection("127.0.0.1", service.api, timeout=40)
+        connection = (http.client.HTTPConnection("127.0.0.1", service.api, timeout=40) if protocol == "rest"
+                      else service.bolt_driver.session(database="snb", default_access_mode="READ", fetch_size=1000))
         try:
             while time.monotonic() - started < seconds and not stop.is_set():
                 case = cases[iteration % len(cases)]
                 detail = None
+                busy_reason = None
                 try:
-                    elapsed, _ = execute(service, case, connection=connection)
+                    elapsed, _ = (execute(service, case, connection=connection) if protocol == "rest"
+                                  else execute_bolt(connection, case))
                     outcome = "success"
                 except QueryBusy as busy:
                     elapsed, outcome = busy.elapsed, "busy"
+                    busy_reason = busy.reason
                     if busy_pause_ms:
                         time.sleep(busy_pause_ms / 1000)
                 except Exception as error:
@@ -156,11 +258,22 @@ def mixed_load(service, cases, clients, seconds, busy_pause_ms=0):
                     stop.set()
                 with lock:
                     counts[case["operation"] + "." + outcome] += 1
+                    protocol_counts[protocol + "." + case["operation"] + "." + outcome] += 1
+                    if busy_reason is not None:
+                        busy_reasons[protocol + "." + busy_reason] += 1
                     if detail is not None and len(failures_detail) < 10:
                         failures_detail.append(detail)
                     if outcome == "success":
-                        latencies[case["operation"]].append(elapsed)
-                    if sum(counts.values()) >= 100000:
+                        key = protocol + "." + case["operation"]
+                        if sustained:
+                            for target, name in ((histograms, case["operation"]), (protocol_histograms, key)):
+                                if name not in target:
+                                    target[name] = LatencyHistogram()
+                                target[name].add(elapsed)
+                        else:
+                            latencies[case["operation"]].append(elapsed)
+                            protocol_latencies[key].append(elapsed)
+                    if not sustained and sum(counts.values()) >= 100000:
                         stop.set()
                 iteration += 1
         finally:
@@ -170,35 +283,88 @@ def mixed_load(service, cases, clients, seconds, busy_pause_ms=0):
     with ThreadPoolExecutor(max_workers=clients) as pool:
         futures = [pool.submit(worker, index) for index in range(clients)]
         pending = set(futures)
-        while pending:
-            _, pending = wait(pending, timeout=1)
-            samples.append(service.sample())
-        for future in futures:
-            future.result()
+        try:
+            while pending:
+                completed, pending = wait(pending, timeout=1)
+                for future in completed:
+                    future.result()
+                sample = service.sample()
+                sample["elapsedSeconds"] = time.monotonic() - started
+                samples.append(sample)
+                if sustained:
+                    # 每次原子替换，只保留累计计数和资源；中断后也能看到在途进度。
+                    progress = service.output / "load-progress.json"
+                    with lock:
+                        sample["outcomes"] = dict(counts)
+                        sample["protocolOutcomes"] = dict(protocol_counts)
+                        current = {"status": "RUNNING", "elapsedSeconds": sample["elapsedSeconds"],
+                                   "configuredSeconds": seconds, "outcomes": dict(counts),
+                                   "protocolOutcomes": dict(protocol_counts), "busyReasons": dict(busy_reasons),
+                                   "resource": sample}
+                    temporary = progress.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(current, ensure_ascii=False) + "\n")
+                    temporary.replace(progress)
+        finally:
+            # 指标采集或客户端初始化失败时也停止其他线程，避免继续运行整个长时窗口。
+            stop.set()
     elapsed = time.monotonic() - started
     successes = sum(count for key, count in counts.items() if key.endswith(".success"))
     failures = sum(count for key, count in counts.items() if not key.endswith((".success", ".busy")))
-    covered = set(latencies) == {case["operation"] for case in cases}
-    return {"status": "PASS" if successes and not failures and covered else "FAIL", "clients": clients,
+    busy = sum(count for key, count in counts.items() if key.endswith(".busy"))
+    busy_ratio = busy / sum(counts.values()) if counts else 0
+    coverage = set(protocol_histograms if sustained else protocol_latencies)
+    covered = coverage == {protocol + "." + case["operation"] for protocol in protocols for case in cases}
+    sample_limit_reached = not sustained and sum(counts.values()) >= 100000
+    duration_complete = elapsed >= seconds and not sample_limit_reached
+    def summary(values):
+        return {"count": len(values), "p50Ms": percentile(values, .5), "p95Ms": percentile(values, .95),
+                "p99Ms": percentile(values, .99), "meanMs": sum(values) / len(values)}
+    busy_acceptable = not sustained or busy_ratio <= MAX_SUSTAINED_BUSY_RATIO
+    result = {"status": "PASS" if successes and not failures and covered and duration_complete and busy_acceptable else "FAIL", "clients": clients,
+            "busyPercent": busy_ratio * 100, "busyWithinLimit": busy_acceptable,
+            "busyLimitPercent": MAX_SUSTAINED_BUSY_RATIO * 100 if sustained else None,
+            "protocols": list(protocols), "protocolOutcomes": dict(protocol_counts),
+            "busyReasons": dict(busy_reasons),
             "httpConnectionMode": "per-worker-keepalive",
+            "sustainedMode": sustained, "durationComplete": duration_complete,
             "busyPauseMs": busy_pause_ms,
             "configuredSeconds": seconds, "elapsedSeconds": elapsed, "outcomes": dict(counts),
             "failureDetails": failures_detail,
             "operationCoverageComplete": covered, "failedRequests": failures,
-            "successfulRequestsPerSecond": successes / elapsed, "samples": samples,
-            "sampleLimitReached": sum(counts.values()) >= 100000,
-            "latencies": {operation: {"count": len(values), "p50Ms": percentile(values, .5),
-                                       "p95Ms": percentile(values, .95), "p99Ms": percentile(values, .99),
-                                       "meanMs": sum(values) / len(values)}
-                          for operation, values in latencies.items()}}
+            "successfulRequestsPerSecond": successes / elapsed if elapsed > 0 else 0, "samples": samples,
+            "sampleLimitReached": sample_limit_reached,
+            "latencyMethod": "1ms-bucket-upper-bound" if sustained else "exact-nearest-rank",
+            "latencies": ({key: value.summary() for key, value in histograms.items()} if sustained
+                          else {key: summary(value) for key, value in latencies.items()}),
+            "protocolLatencies": ({key: value.summary() for key, value in protocol_histograms.items()} if sustained
+                                  else {key: summary(value) for key, value in protocol_latencies.items()})}
+    if sustained:
+        progress = service.output / "load-progress.json"
+        temporary = progress.with_suffix(".tmp")
+        temporary.write_text(json.dumps({key: value for key, value in result.items() if key != "samples"},
+                                        ensure_ascii=False) + "\n")
+        temporary.replace(progress)
+    return result
 
 
 def drain_samples(service):
+    service.close_clients()
     before = service.sample()
     # 实际 HikariCP 6.3.3 的 PoolStats 缓存为 1 秒，跨过刷新周期后独立读取。
     # 不增加查询或取消期限，也不把旧的非零值抹掉；报告同时保留两次采样。
     time.sleep(1.1)
     return [before, service.sample()]
+
+
+def check_drained(service, sample):
+    keys = ["queryInflight", "poolActive", "poolPending"]
+    if "bolt" in service.protocols:
+        keys += ["boltConnectionsActive", "boltConnectionsUnauthenticated", "boltResultsReserved",
+                 "boltResultsBuffered", "boltRowsBuffered"]
+    for key in keys:
+        # 缺失或None不是零；指标未发布也不能宣称回收通过。
+        if sample.get(key) != 0:
+            raise AssertionError("查询结束后资源未回收或指标缺失，指标=" + key)
 
 
 def main():
@@ -212,6 +378,10 @@ def main():
     parser.add_argument("--operations", nargs="+", choices=("IS1", "IS3", "IS5", "IC8", "IC13"),
                         default=["IS1", "IS3", "IS5", "IC8", "IC13"], help="明确选择本轮操作范围，默认全部五类")
     parser.add_argument("--load-seconds", type=int, default=0, help="正确性通过后每档并发的混合负载秒数，0 不执行")
+    parser.add_argument("--sustained", action="store_true", help="使用有界直方图连续运行，不因请求数达到10万提前停止")
+    parser.add_argument("--analyze", action="store_true", help="仅对本轮随机库的五张表同步收集统计信息")
+    parser.add_argument("--protocols", nargs="+", choices=("rest", "bolt"), default=["rest"],
+                        help="工作线程交替使用指定协议；Bolt需安装tools/requirements-ldbc.txt")
     parser.add_argument("--concurrency", type=int, nargs="+", default=[1, 4, 8, 16])
     parser.add_argument("--warmup-seconds", type=int, default=0, help="混合负载前的8客户端预热秒数，不计入正式采样")
     parser.add_argument("--admission-max-queued", type=int, default=8, help="服务执行额度外的最大等待请求数")
@@ -221,8 +391,16 @@ def main():
         parser.error("需显式设置 GRAPH_LDBC_TESTS=true")
     if not 1 <= args.rounds <= 100:
         parser.error("采样轮数范围为 1..100")
-    if not 0 <= args.load_seconds <= 600 or not all(1 <= clients <= 32 for clients in args.concurrency):
-        parser.error("负载时长范围为 0..600，并发数范围为 1..32")
+    if not 0 <= args.load_seconds <= 86400 or not all(len(args.protocols) <= clients <= 32 for clients in args.concurrency):
+        parser.error("负载时长范围为 0..86400，并发数不得小于协议数且最多32")
+    if len(set(args.protocols)) != len(args.protocols):
+        parser.error("协议不能重复")
+    sustained = args.sustained or args.load_seconds > 600
+    if "bolt" in args.protocols:
+        try:
+            import neo4j
+        except ImportError:
+            parser.error("Bolt负载需先安装tools/requirements-ldbc.txt")
     if not 0 <= args.warmup_seconds <= 600 or not 0 <= args.admission_max_queued <= 1024 or not 0 <= args.admission_wait_ms <= 1000:
         parser.error("预热秒数0..600、准入排队数0..1024、等待毫秒数0..1000")
     if not re.fullmatch(r"jdbc:mysql://[^/?#]+/(?:\?[^#]*)?", os.environ.get("DORIS_TEST_URL", "")):
@@ -239,11 +417,20 @@ def main():
               "jarSha256": digest(jar), "rounds": args.rounds, "cases": []}
     report["operations"] = args.operations
     report["workload"] = {"loadSeconds": args.load_seconds, "concurrency": args.concurrency,
+                          "protocols": args.protocols, "sustainedMode": sustained,
+                          "synchronousTableStatistics": args.analyze,
                           "warmupSeconds": args.warmup_seconds, "querySlots": 8, "poolSize": 8,
                           "admissionMaxQueued": args.admission_max_queued, "admissionWaitMs": args.admission_wait_ms,
                           "selection": "degree strata and distance classes from initial snapshot"}
+    def checkpoint(stage):
+        report["stage"] = stage
+        temporary = output / "report.tmp"
+        temporary.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
+        temporary.replace(output / "report.json")
+
     service = None
     try:
+        checkpoint("PREPARING")
         report["source"] = prepare(args.data, output / "prepared")
         if args.archive:
             report["archive"] = {"name": args.archive.name, "bytes": args.archive.stat().st_size,
@@ -252,9 +439,12 @@ def main():
         case_file = output / "cases.json"
         case_file.write_text(json.dumps({"cases": cases}, ensure_ascii=False, indent=2) + "\n")
         service = LdbcService(jar, output)
+        report["database"] = service.database
+        service.protocols = tuple(args.protocols)
         service.server_arguments = ("--graph.query-admission.max-queued=" + str(args.admission_max_queued),
                                     "--graph.query-admission.wait-timeout-ms=" + str(args.admission_wait_ms))
         service.data("create")
+        checkpoint("IMPORTING")
         report["loads"] = {}
         for table, expected in report["source"]["tables"].items():
             loads = stream_load(service, table, output / "prepared" / (table + ".jsonl"), uri)
@@ -272,6 +462,9 @@ def main():
         if counts["snb_message"] != counts["snb_post"] + counts["snb_comment"]:
             raise AssertionError("Message 身份域数量不一致")
         report["doris"] = counts
+        if args.analyze:
+            report["fixtureStatistics"] = service.data("analyze")
+        checkpoint("JDBC_VALIDATION")
         jdbc = service.data("query", case_file)
         for case in cases:
             if case["sql"] is None:
@@ -281,6 +474,10 @@ def main():
                 raise AssertionError("JDBC 对照不一致，操作=" + case["id"])
         report["jdbcCases"] = len(jdbc)
         service.start()
+        report["servicePid"] = service.process.pid
+        checkpoint("PROTOCOL_VALIDATION")
+        if "bolt" in args.protocols:
+            report["boltDriverVersion"] = neo4j.__version__
         schema = json.loads(Path("examples/ldbc/schema.json").read_text())
         status, _ = service.request(service.api, "PUT", "/graphs/snb/schema?expectedVersion=0", schema)
         if status != 200:
@@ -296,13 +493,15 @@ def main():
             report["cases"].append({"id": case["id"], "operation": case["operation"], "group": case["group"],
                                     "rows": len(case["rows"]), "validationMs": elapsed,
                                     "summary": summary, "status": "PASS"})
+            if "bolt" in args.protocols:
+                with service.bolt_driver.session(database="snb", default_access_mode="READ") as session:
+                    report["cases"][-1]["boltValidationMs"] = execute_bolt(session, case)[0]
             print("LDBC PASS", case["id"], "rows=" + str(len(case["rows"])), flush=True)
         if any(case["status"] != "PASS" for case in report["cases"]):
             report["loadStatus"] = "NOT_RUN_CORRECTNESS_FAILED"
             report["drainSamples"] = drain_samples(service)
             report["drained"] = report["drainSamples"][-1]
-            if any(report["drained"][key] != 0 for key in ("queryInflight", "poolActive", "poolPending")):
-                raise AssertionError("失败查询资源未回收")
+            check_drained(service, report["drained"])
             raise AssertionError("部分只读查询未通过，已保留全部可执行用例结果，未启动压测")
         samples = {case["id"]: [] for case in cases}
         randomizer = random.Random(20261214)
@@ -318,20 +517,33 @@ def main():
         report["loadsByConcurrency"] = []
         if args.load_seconds:
             if args.warmup_seconds:
-                report["loadWarmup"] = mixed_load(service, cases, 8, args.warmup_seconds)
+                checkpoint("WARMUP")
+                report["loadWarmup"] = mixed_load(service, cases, 8, args.warmup_seconds,
+                                                  sustained=sustained, protocols=tuple(args.protocols))
                 if report["loadWarmup"]["status"] != "PASS":
                     raise AssertionError("混合预热出现错误或未覆盖全部操作")
             for clients in args.concurrency:
-                result = mixed_load(service, cases, clients, args.load_seconds)
+                checkpoint("LOAD_" + str(clients))
+                result = mixed_load(service, cases, clients, args.load_seconds,
+                                    sustained=sustained, protocols=tuple(args.protocols))
                 report["loadsByConcurrency"].append(result)
                 print("LDBC LOAD", clients, result["status"], result["successfulRequestsPerSecond"], flush=True)
                 if result["status"] != "PASS":
                     raise AssertionError("混合负载出现未知错误")
+        checkpoint("DRAINING")
         report["drainSamples"] = drain_samples(service)
         report["drained"] = report["drainSamples"][-1]
-        for key in ("queryInflight", "poolActive", "poolPending"):
-            if report["drained"][key] != 0:
-                raise AssertionError("查询结束后资源未回收")
+        check_drained(service, report["drained"])
+        if sustained and args.load_seconds >= 90:
+            samples = report["loadsByConcurrency"][-1]["samples"]
+            baseline = next((sample for sample in samples if sample.get("elapsedSeconds", 0) >= 60), samples[0])
+            report["sustainedBaseline"] = baseline
+            for key in ("threads", "openFiles"):
+                if report["drained"][key] is None or baseline[key] is None or report["drained"][key] > baseline[key] + 16:
+                    raise AssertionError("长时负载停止后资源未收敛，指标=" + key)
+            if args.load_seconds >= 3600:
+                if report["drained"]["poolCreated"] is None or baseline["poolCreated"] is None or report["drained"]["poolCreated"] <= baseline["poolCreated"]:
+                    raise AssertionError("一小时负载未观察到默认连接寿命下的轮换")
         report["status"] = "PASS"
     except BaseException as error:
         report.update(status="FAIL", failureType=type(error).__name__)
@@ -341,12 +553,22 @@ def main():
     finally:
         try:
             if service is not None:
-                service.close()
+                try:
+                    # 未知错误提前终止负载时，同样保留关闭前的资源检查，不让进程退出掩盖泄漏。
+                    if "drained" not in report and service.management is not None and service.process.poll() is None:
+                        checkpoint("DRAINING")
+                        report["drainSamples"] = drain_samples(service)
+                        report["drained"] = report["drainSamples"][-1]
+                    if "drained" in report:
+                        check_drained(service, report["drained"])
+                finally:
+                    service.close()
                 report["cleanup"] = "PASS"
         except BaseException:
             report.update(status="FAIL", cleanup="FAIL")
             raise
         finally:
+            report["stage"] = "FINISHED"
             report["finishedAt"] = datetime.now(timezone.utc).isoformat()
             (output / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 

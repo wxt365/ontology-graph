@@ -119,7 +119,7 @@ RETURN p
 | [有界变长路径、深层路径](docs/usage/variable-path.md)或[列表量词](docs/usage/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
 | [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
-当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。当前未复现的历史超时项已结项，再现时重新打开；结果范围及后续生产验收要求见[功能范围](docs/project/project-status.md)和[已知问题](docs/project/known-issues.md)。
+当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。此前修复产物进一步通过SF1一小时混合协议验收，完成2,114,177次正确查询，成功吞吐约587.24次/秒、繁忙比例0.22%、未知错误为0；Bolt连接回收和多FE取消缺陷已修复，历史通信/超时按当前未复现关闭并保留原始失败，断连管线异常随后完成修复及619项普通、64项真实Doris回归；最新产物一小时测试按用户要求中止，未形成新的完整长稳结论；结果范围及后续生产验收要求见[功能范围](docs/project/project-status.md)和[已知问题](docs/project/known-issues.md)。
 
 ## 文档
 

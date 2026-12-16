@@ -1,13 +1,56 @@
 """核对性能工具的正确性判定和并发失败传播，不连接 Doris。"""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
+import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from doris_performance import Service, checked_response, expected_rows, metric, percentile, run_case
 
 
 class PerformanceToolTest(unittest.TestCase):
+    def test_sample_keeps_bolt_resource_values_and_missing_metrics(self):
+        service = Service.__new__(Service)
+        service.management = 1234
+        service.process = SimpleNamespace(pid=1)
+        metrics = {"boltConnectionsActive": "ontograph_bolt_connections_active",
+                   "boltConnectionsUnauthenticated": "ontograph_bolt_connections_unauthenticated",
+                   "boltResultsReserved": "ontograph_bolt_results_reserved",
+                   "boltResultsBuffered": "ontograph_bolt_results_buffered",
+                   "boltRowsBuffered": "ontograph_bolt_rows_buffered"}
+        body = "\n".join(name + " " + str(index) for index, name in enumerate(metrics.values()))
+        with patch.object(service, "request", return_value=(200, body.encode())), \
+                patch("doris_performance.subprocess.run", return_value=SimpleNamespace(stdout="100")):
+            sample = service.sample()
+            for index, key in enumerate(metrics):
+                self.assertEqual(sample[key], index)
+        with patch.object(service, "request", return_value=(200, b"")), \
+                patch("doris_performance.subprocess.run", return_value=SimpleNamespace(stdout="100")):
+            sample = service.sample()
+            for key in metrics:
+                self.assertIsNone(sample[key])
+
+    def test_shutdown_completion_does_not_hide_bolt_timeout_or_callback_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = Service.__new__(Service)
+            service.output = Path(folder)
+            service.process = SimpleNamespace(poll=lambda: 0)
+            service.log = None
+            completed = "ontograph-doris - Shutdown completed\nBolt server has been shut down\n"
+            for error in ("", "Connection have failed to terminate within acceptable duration (PT15S)",
+                          "Failed to mark a promise as failure because it has failed already",
+                          "[bolt-1] Failed to publish requestResultFailure event to listener Example"):
+                (service.output / "server.log").write_text(error + "\n" + completed)
+                with patch.object(service, "data", Mock()) as data:
+                    if error:
+                        with self.assertRaises(RuntimeError):
+                            service.close()
+                    else:
+                        service.close()
+                    data.assert_called_once_with("drop")
+
     def test_success_requires_exact_rows_and_complete_result(self):
         value = {"version": 1, "truncated": False, "rows": [[100]]}
         self.assertEqual(checked_response(200, value, "two-hop-count", 0, 10), "success")

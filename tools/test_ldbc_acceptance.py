@@ -8,11 +8,11 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import threading
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from ldbc_acceptance import QueryBusy, QueryValidationFailure, check_load, drain_samples, execute, mixed_load, verify_response
+from ldbc_acceptance import LdbcService, LatencyHistogram, QueryBusy, QueryValidationFailure, check_drained, check_load, drain_samples, execute, execute_bolt, mixed_load, verify_response
 from ldbc_dataset import HEADERS, build_cases, normal_rows, prepare, timestamp, transform
 
 
@@ -212,14 +212,187 @@ class LdbcAcceptanceTest(unittest.TestCase):
         self.assertFalse(report["operationCoverageComplete"])
         execute.assert_not_called()
 
+    def test_sustained_histogram_is_bounded_and_reports_overflow_without_a_false_upper_bound(self):
+        histogram = LatencyHistogram()
+        size = len(histogram.buckets)
+        for _ in range(100001):
+            histogram.add(1.1)
+        histogram.add(60001)
+        report = histogram.summary()
+        self.assertEqual(histogram.count, 100002)
+        self.assertEqual(len(histogram.buckets), size)
+        self.assertEqual(report["p99Ms"], 2)
+        self.assertEqual(report["overflowCount"], 1)
+        self.assertIsNone(histogram.percentile(1))
+
+    def test_sustained_load_runs_past_old_request_cap_and_short_sampling_cannot_claim_full_duration(self):
+        for sustained in (False, True):
+            with self.subTest(sustained=sustained), tempfile.TemporaryDirectory() as folder:
+                calls = [0]
+
+                def request(*args, **kwargs):
+                    calls[0] += 1
+                    return 2.1, None
+
+                clock = SimpleNamespace(monotonic=lambda: 1 if calls[0] >= 100003 else 0)
+                service = SimpleNamespace(api=1234, output=Path(folder), sample=lambda: {})
+                with patch("ldbc_acceptance.time", clock), patch("ldbc_acceptance.execute", side_effect=request):
+                    report = mixed_load(service, [{"operation": "IS1"}], 1, 1, sustained=sustained)
+                self.assertEqual(report["status"], "PASS" if sustained else "FAIL")
+                self.assertEqual(report["durationComplete"], sustained)
+                self.assertEqual(report["sampleLimitReached"], not sustained)
+                self.assertEqual(report["latencies"]["IS1"]["count"], 100003 if sustained else 100000)
+                if sustained:
+                    progress = json.loads((Path(folder) / "load-progress.json").read_text())
+                    self.assertEqual(progress["status"], "PASS")
+                    self.assertEqual(progress["protocolOutcomes"], {"rest.IS1.success": 100003})
+
+    def test_mixed_protocol_load_requires_both_protocols_and_closes_worker_sessions(self):
+        paired = threading.Barrier(2, timeout=5)
+        finished = threading.Event()
+        totals = Counter()
+        lock = threading.Lock()
+        closed = []
+        session = SimpleNamespace(close=lambda: closed.append("bolt"))
+        driver = SimpleNamespace(session=lambda **kwargs: session)
+
+        def request(protocol):
+            def run(*args, **kwargs):
+                with lock:
+                    totals[protocol] += 1
+                    if sum(totals.values()) == 6:
+                        finished.set()
+                paired.wait()
+                return 3.1, None
+            return run
+
+        with tempfile.TemporaryDirectory() as folder:
+            service = SimpleNamespace(api=1234, output=Path(folder), sample=lambda: {}, bolt_driver=driver)
+            clock = SimpleNamespace(monotonic=lambda: 1 if finished.is_set() else 0)
+            with (patch("ldbc_acceptance.time", clock),
+                  patch("ldbc_acceptance.execute", side_effect=request("rest")),
+                  patch("ldbc_acceptance.execute_bolt", side_effect=request("bolt"))):
+                report = mixed_load(service, [{"operation": "IS1"}], 2, 1, sustained=True, protocols=("rest", "bolt"))
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(report["protocolOutcomes"], {"rest.IS1.success": 3, "bolt.IS1.success": 3})
+            self.assertEqual(set(report["protocolLatencies"]), {"rest.IS1", "bolt.IS1"})
+            self.assertEqual(closed, ["bolt"])
+
+    def test_sustained_sampler_failure_stops_other_workers_and_preserves_the_failure(self):
+        running = threading.Event()
+
+        def request(*args, **kwargs):
+            running.set()
+            return 1, None
+
+        def sample():
+            if running.is_set():
+                raise RuntimeError("sampling failed")
+            return {}
+
+        with tempfile.TemporaryDirectory() as folder:
+            service = SimpleNamespace(api=1234, output=Path(folder), sample=sample)
+            with patch("ldbc_acceptance.execute", side_effect=request):
+                with self.assertRaisesRegex(RuntimeError, "sampling failed"):
+                    mixed_load(service, [{"operation": "IS1"}], 2, 3600, sustained=True)
+
+    def test_sustained_busy_limit_is_checked_without_counting_rejections_as_success(self):
+        calls = [0]
+
+        def request(*args, **kwargs):
+            calls[0] += 1
+            if calls[0] <= 11:
+                raise QueryBusy(1)
+            return 2, None
+
+        with tempfile.TemporaryDirectory() as folder:
+            service = SimpleNamespace(api=1234, output=Path(folder), sample=lambda: {})
+            clock = SimpleNamespace(monotonic=lambda: 1 if calls[0] >= 100 else 0)
+            with patch("ldbc_acceptance.time", clock), patch("ldbc_acceptance.execute", side_effect=request):
+                report = mixed_load(service, [{"operation": "IS1"}], 1, 1, sustained=True)
+            self.assertEqual(report["status"], "FAIL")
+            self.assertTrue(report["durationComplete"])
+            self.assertTrue(report["operationCoverageComplete"])
+            self.assertEqual(report["failedRequests"], 0)
+            self.assertFalse(report["busyWithinLimit"])
+            self.assertEqual(report["busyPercent"], 11)
+            self.assertEqual(report["successfulRequestsPerSecond"], 89)
+
+    def test_bolt_auto_commit_consumes_and_compares_results_without_retrying_server_errors(self):
+        class ServerError(Exception):
+            def __init__(self, code):
+                self.code = code
+
+        exceptions = ModuleType("neo4j.exceptions")
+        exceptions.Neo4jError = ServerError
+        modules = {"neo4j": ModuleType("neo4j"), "neo4j.exceptions": exceptions}
+        case = {"id": "test", "operation": "IS1", "group": "test", "cypher": "query", "parameters": {},
+                "columns": ["id"], "rows": [[1]]}
+
+        class Result:
+            def keys(self):
+                return ["id"]
+
+            def __iter__(self):
+                return iter([SimpleNamespace(values=lambda: [self.value])])
+
+        result = Result()
+        result.value = 1
+        result.consume = Mock()
+        session = SimpleNamespace(run=Mock(return_value=result))
+        with patch.dict("sys.modules", modules):
+            execute_bolt(session, case)
+            result.consume.assert_called_once()
+            session.run.assert_called_once_with("query", {})
+            result.value = True
+            with self.assertRaises(QueryValidationFailure) as caught:
+                execute_bolt(session, case)
+            self.assertEqual(caught.exception.record["errorCode"], "RESULT_MISMATCH")
+            for code in ("Neo.TransientError.General.DatabaseUnavailable", "Neo.TransientError.Request.NoThreadsAvailable",
+                         "Neo.TransientError.General.UnknownError", "Neo.ClientError.Statement.SyntaxError"):
+                session.run = Mock(side_effect=ServerError(code))
+                expected = QueryBusy if code.endswith(("DatabaseUnavailable", "NoThreadsAvailable")) else QueryValidationFailure
+                with self.assertRaises(expected) as caught:
+                    execute_bolt(session, case)
+                if code.endswith("NoThreadsAvailable"):
+                    self.assertEqual(caught.exception.reason, "bolt-worker")
+                session.run.assert_called_once()
+
     def test_drain_samples_preserve_stale_and_refreshed_observations(self):
         with patch("ldbc_acceptance.time.sleep") as sleep:
-            service = type("Fixture", (), {})()
+            service = SimpleNamespace(close_clients=Mock())
             with patch.object(service, "sample", side_effect=[{"poolActive": 8}, {"poolActive": 0}], create=True):
                 self.assertEqual(drain_samples(service), [{"poolActive": 8}, {"poolActive": 0}])
             sleep.assert_called_once_with(1.1)
+            self.assertEqual(service.close_clients.call_count, 1)
             with patch.object(service, "sample", side_effect=[{"poolActive": 8}, {"poolActive": 8}], create=True):
                 self.assertEqual(drain_samples(service)[-1]["poolActive"], 8)
+
+    def test_bolt_clients_close_once_before_drain_samples(self):
+        service = LdbcService.__new__(LdbcService)
+        driver = service.bolt_driver = Mock()
+        def sample():
+            driver.close.assert_called_once()
+            self.assertIsNone(service.bolt_driver)
+            return {}
+        with patch.object(service, "sample", side_effect=sample), patch("ldbc_acceptance.time.sleep"):
+            drain_samples(service)
+            drain_samples(service)
+        driver.close.assert_called_once()
+
+    def test_bolt_drain_requires_all_metrics_and_zero_resources(self):
+        service = SimpleNamespace(protocols=("rest", "bolt"))
+        empty = dict.fromkeys(("queryInflight", "poolActive", "poolPending", "boltConnectionsActive",
+                              "boltConnectionsUnauthenticated", "boltResultsReserved", "boltResultsBuffered",
+                              "boltRowsBuffered"), 0)
+        check_drained(service, empty)
+        for key in empty:
+            for value in (None, 1):
+                with self.assertRaisesRegex(AssertionError, key):
+                    check_drained(service, empty | {key: value})
+            with self.assertRaisesRegex(AssertionError, key):
+                check_drained(service, {k: v for k, v in empty.items() if k != key})
+        check_drained(SimpleNamespace(protocols=("rest",)), {k: 0 for k in ("queryInflight", "poolActive", "poolPending")})
 
     def test_failed_query_preserves_original_execution_summary_without_replay(self):
         service = type("Fixture", (), {"api": 1234})()

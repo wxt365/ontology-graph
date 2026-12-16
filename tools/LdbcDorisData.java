@@ -44,6 +44,13 @@ public class LdbcDorisData {
                 return;
             }
             statement.execute("USE " + database);
+            if (action.equals("analyze")) {
+                var tables = List.of("snb_person", "snb_city", "snb_post", "snb_comment", "snb_knows");
+                // 只收集本轮随机库的表统计信息，不修改Doris全局配置或其他库。
+                for (String table : tables) statement.execute("ANALYZE TABLE " + table + " WITH SYNC");
+                System.out.println(JSON.writeValueAsString(Map.of("tables", tables, "mode", "WITH SYNC")));
+                return;
+            }
             if (action.equals("check")) {
                 var values = new LinkedHashMap<String, Object>();
                 for (String table : List.of("snb_person", "snb_city", "snb_post", "snb_comment", "snb_knows", "snb_message")) {
