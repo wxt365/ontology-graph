@@ -135,6 +135,8 @@ public final class Compiler {
         var inputs = QueryParameters.validate(arguments, maxListValues);
         var syntax = CypherSyntax.parse(cypher);
         var statement = syntax.statement();
+        if (statement.procedureQuery() != null)
+            throw new IllegalArgumentException("内置过程须使用查询执行入口，当前不支持资产绑定分析或SQL编译");
         var compiler = new Compiler(inputs, dependencies);
         var query = statement.shortestQuery() != null ? ShortestPathPlanner.plan(schema, statement.shortestQuery(), shortestLimits, inputs, compiler.binding)
                 : compiler.plan(schema, statement.query(), limit, limits);

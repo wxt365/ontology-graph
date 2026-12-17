@@ -1,0 +1,18 @@
+{
+  "description": "静态夹具中按规范元素身份计数；自环在入/出度各计一次，无向关联边仅一次。",
+  "columns": ["outDegree", "inDegree", "totalDegree", "incidentEdges", "outNeighbors", "inNeighbors", "neighbors"],
+  "vertices": {
+    "person:A": [4, 2, 6, 5, 3, 2, 3],
+    "person:B": [2, 2, 4, 4, 2, 1, 2],
+    "person:C": [0, 1, 1, 1, 0, 1, 1],
+    "person:D": [0, 0, 0, 0, 0, 0, 0],
+    "artifact:B": [0, 1, 1, 1, 0, 1, 1],
+    "artifact:Z": [0, 0, 0, 0, 0, 0, 0]
+  },
+  "relationships": {
+    "knows": {"edges": 5, "sources": 2, "targets": 3},
+    "uses": {"edges": 1, "sources": 1, "targets": 1}
+  },
+  "edgeCount": 6,
+  "selfLoops": 1
+}

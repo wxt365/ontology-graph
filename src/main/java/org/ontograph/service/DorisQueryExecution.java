@@ -17,10 +17,15 @@ import org.slf4j.LoggerFactory;
 
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
+import org.ontograph.executor.frontier.ReachabilityLimits;
+import org.ontograph.executor.frontier.MultiSourceReachability;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.executor.sql.GraphElements;
 import org.ontograph.executor.sql.Query;
 import org.ontograph.exploration.ElementLookup;
+import org.ontograph.exploration.ReachabilityExploration;
+import org.ontograph.planner.ReachabilityProcedure;
+import org.ontograph.metadata.MetadataFailure;
 import org.ontograph.exploration.NeighborExpansion;
 import org.ontograph.metadata.MappingStore;
 import org.ontograph.metadata.Schema;
@@ -45,6 +50,7 @@ final class DorisQueryExecution {
     private final QueryMetrics metrics;
     private final TraversalLimits traversalLimits;
     private final ShortestPathLimits shortestLimits;
+    private final ReachabilityLimits reachabilityLimits;
     private final QueryResultLimits resultLimits;
     private final Query.ExecutionLimits executionLimits;
     private final String instanceId;
@@ -59,6 +65,13 @@ final class DorisQueryExecution {
     DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             String instanceId) {
+        this(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits, instanceId, ReachabilityLimits.DEFAULT);
+    }
+
+    DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            String instanceId, ReachabilityLimits reachabilityLimits) {
+        this.reachabilityLimits = java.util.Objects.requireNonNull(reachabilityLimits);
         this.dataSource = dataSource;
         this.querySlots = querySlots;
         this.metrics = metrics;
@@ -193,12 +206,26 @@ final class DorisQueryExecution {
             } else {
                 querySlots.acquire(cancellation); admitted = true;
             }
-            Compiler.ReadQuery compiled;
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
+            Compiler.ReadQuery compiled = null;
+            ReachabilityExploration.Request reachability = null;
             try (var phase = observation.phase(QueryObservation.Stage.COMPILE)) {
                 // 多取一行判断是否超过服务上限，调用方显式设置的较小LIMIT仍会生效。
-                compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
-                        traversalLimits, shortestLimits, resultLimits.maxListValues());
-                observation.mode(compiled.execution()); phase.success();
+                var call = CypherSyntax.procedure(cypher);
+                if (call == null) {
+                    compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
+                            traversalLimits, shortestLimits, resultLimits.maxListValues());
+                    observation.mode(compiled.execution());
+                } else {
+                    observation.reachability();
+                    var options = ReachabilityProcedure.parse(call, arguments, reachabilityLimits,
+                            resultLimits.maxListValues(), executionLimits);
+                    if (options.mappingVersion() != published.version())
+                        throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "影响范围请求的映射版本与本次发布版本不一致");
+                    reachability = ReachabilityExploration.prepare(published.graph(), published.schema(), options);
+                    MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+                }
+                phase.success();
             }
             cancellation.check();
             java.sql.Connection connection;
@@ -207,6 +234,7 @@ final class DorisQueryExecution {
             }
             try (var owned = new ObservedConnection(connection, observation, cancellation)) {
                 cancellation.check();
+                if (reachability != null) return reachability(published, reachability, owned.value(), deadline, cancellation, observation, check);
                 List<List<Object>> rows;
                 try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
                     if (check != null) check.validate(owned.value());
@@ -230,6 +258,36 @@ final class DorisQueryExecution {
             }
         } finally {
             if (admitted) querySlots.release();
+        }
+    }
+
+    /** 与普通查询共用已认领额度和连接；元数据、种子、邻接及整理均消耗同一个总期限。 */
+    private Result reachability(PublishedSchema published, ReachabilityExploration.Request request,
+                                java.sql.Connection db, long deadline, QueryCancellation cancellation,
+                                QueryObservation observation, MappingCheck check) throws SQLException {
+        List<List<Object>> rows;
+        try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+            MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+            if (check != null) check.validate(db);
+            var columns = new java.util.HashMap<String, Map<String, String>>();
+            long metadataDeadline = Math.min(deadline, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5));
+            MappingStore.validateColumns(request.schema(), db, columns, metadataDeadline, cancellation);
+            rows = ReachabilityExploration.read(request, columns, plan -> {
+                MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+                long remaining = deadline - System.nanoTime();
+                int seconds = (int) Math.max(1, (remaining + 999999999) / 1000000000);
+                var values = Query.execute(db, plan, Math.min(seconds, executionLimits.timeoutSeconds()), cancellation, executionLimits);
+                MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+                return values;
+            }, cancellation, reachabilityLimits, resultLimits.maxResultRows(), executionLimits, deadline);
+            phase.success();
+        }
+        try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+            // 算法输出已是带图作用域的三列标量，完整结果不使用普通查询的前N行截断。
+            MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+            var result = new Result(published.version(), ReachabilityProcedure.COLUMNS, rows, false);
+            phase.success();
+            return result;
         }
     }
 

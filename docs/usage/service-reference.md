@@ -8,6 +8,8 @@
 
 ### 连接池与并发
 
+连接数、Bolt工作线程、共享查询额度、等待队列与连接池的区别、配置项、环境变量及调整关系，统一见[并发配置说明](resource-budgets.md#连接线程与查询并发)。
+
 REST 和 Bolt 访问 Doris 共用 HikariCP。连接池参数位于 `src/main/resources/application.yml`，使用 `spring.datasource.hikari.*` 配置。可用环境变量调整 `GRAPH_DORIS_POOL_MAX_SIZE`（默认 8）、`GRAPH_DORIS_POOL_MIN_IDLE`（默认 1）和 `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS`（默认 3000 毫秒）。借用连接超时与查询执行超时分别计算。Connector/J 另配置 `GRAPH_DORIS_CONNECT_TIMEOUT_MS`（默认 3000）及 `GRAPH_DORIS_SOCKET_TIMEOUT_MS`（默认 60000），用于实际网络连接/读取期限，URL 中的同名配置也需一致核对。`graph.max-concurrent-queries` / `GRAPH_MAX_CONCURRENT_QUERIES` 控制两种协议共用的并发查询执行额度（默认 8），满额时 REST 返回 `503 QUERY_BUSY`，Bolt 返回临时不可用错误。
 
 ### Doris 集群入口
@@ -79,6 +81,8 @@ Java 使用官方 `neo4j-java-driver` 的 `GraphDatabase.driver("bolt://127.0.0.
 
 ### Bolt 配置
 
+以下为Bolt协议配置；连接/线程与共享业务执行额度的配合关系及配置范围见[并发配置说明](resource-budgets.md#连接线程与查询并发)。
+
 配置位于 `graph.bolt`。可设置 `GRAPH_BOLT_ENABLED`、`GRAPH_BOLT_ADDRESS`、`GRAPH_BOLT_PORT`、`GRAPH_BOLT_DEFAULT_GRAPH`（默认 `default`）、`GRAPH_BOLT_USER`、`GRAPH_BOLT_PASSWORD`。Bolt 登录账号独立于 Doris 数据源账号，当前为单服务账号。用户名和密码须同时设置，或同时留空。留空时只允许回环监听。未指定驱动 database 时使用默认图。
 
 | 环境变量 | 默认值 | 含义 |
@@ -129,3 +133,7 @@ curl http://127.0.0.1:8081/actuator/graphqueries
 `GRAPH_SLOW_QUERY_THRESHOLD_MS` 默认为 1000，设为 0 关闭慢查询日志，负值启动失败。达到期限的成功或失败查询记录稳定的内部请求标识、映射版本、原始语句的 SHA-256 指纹、分阶段耗时、SQL/遍历计数、状态、行数及截断标记，不记录 Cypher 原文、绑定参数或返回值。相同原文指纹相同，字面量或空白变化也会改变指纹。它不是模板归一化或 SQL 执行计划标识。
 
 当前未部署 Prometheus 服务、仪表盘或告警规则。Bolt 连接及结果缓冲指标已接通，尚无精确的网络缓冲字节或写阻塞专用指标。运维端口默认无认证且只监听回环，远程采集应通过明确的网络和认证部署方案接入。业务接口认证见[认证合同](http-authentication.md)。
+
+## 内置多源过程
+
+REST查询和Bolt自动提交RUN共用`CALL algo.reachability($options)`，固定返回身份、最近距离和稳定来源。它使用`graph.reachability`独立预算，超限失败而非截断成功。参数、结果、配置及工作台边界见[多起点影响范围](multi-source-reachability.md)。普通MATCH参数规则不变。

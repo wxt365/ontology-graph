@@ -21,7 +21,7 @@ python3 tools/metadata_migration.py --jar "$JAR" \
   db-reader-floor-enable "$TOKEN" query-history-expiration-v1
 ```
 
-数据库连接及凭据仍来自原元数据环境变量。当前唯一可启用能力是`query-history-expiration-v1`，未知能力和非法TOKEN在写入前拒绝。未冻结、不同TOKEN、缺少V004表或未知预置要求均拒绝，不能覆盖已有未知能力记录。
+数据库连接及凭据仍来自原元数据环境变量。可启用`query-history-expiration-v1`和`reachability-assets-v1`，每次enable添加一项、保留已有要求；算法资产的格式说明见[专用参数](query-assets.md#影响范围专用参数)。未知能力和非法TOKEN在写入前拒绝。未冻结、不同TOKEN、缺少V004表或未知预置要求均拒绝，不能覆盖已有未知能力记录。
 
 命令先独占原维护闸门，再锁定版本行。能力插入和版本2→3在同一事务中提交，不修改映射、模型、查询或看板文档。首次返回`{"floor":{"metadataVersion":3,"requiredCapabilities":["query-history-expiration-v1"]},"reused":false}`；同TOKEN重复核对返回reused=true，仍须处于冻结状态。普通状态命令只读返回metadataVersion和requiredCapabilities。
 
@@ -54,7 +54,7 @@ python3 tools/metadata_migration.py --jar "$JAR" \
 
 存储版本3描述该共享库的部署读取要求；迁移包的`manifest.metadataVersion`仍为2，包格式1/2与正文摘要不变。门槛不是业务文档，不随导出包复制，也不会自动启用到另一个库或FILE目录。跨库迁移时须在目标单独部署并启用门槛，原快照确认与能力声明不能省略。
 
-版本2下即使已导入到期凭据，也不会自动提升版本；启用是显式部署决定，不通过读取或普通导入隐式改表。当前只有一项持久能力，无自动任务、降级、删除或全版本混跑承诺；FILE门槛见[独立合同](file-reader-floor.md)。新版集群及非集群共享库已有周期性门槛自查；未接入检查的旧程序仍须由部署方停止，既有容量、FE、跨主机及ENV/VAL事项保留。
+版本2下即使已导入新格式文档，也不会自动提升版本；启用是显式部署决定，不通过读取或普通导入隐式改表。没有自动任务、降级、删除或全版本混跑承诺；FILE门槛见[独立合同](file-reader-floor.md)。新版集群及非集群共享库已有周期性门槛自查；未接入检查的旧程序仍须由部署方停止，既有容量、FE、跨主机及ENV/VAL事项保留。
 
 ## 验证入口
 

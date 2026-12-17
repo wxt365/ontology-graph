@@ -84,6 +84,14 @@ graph:
         max-neighbors: ${GRAPH_SHORTEST_MAX_NEIGHBORS:100000}
         batch-size: ${GRAPH_SHORTEST_BATCH_SIZE:512}
         timeout-ms: ${GRAPH_SHORTEST_TIMEOUT_MS:5000}
+    reachability:
+        # 多起点影响范围；起点上限按去重前计，邻接上限按整层跨类型/方向/批次累计。
+        # 超预算整条失败，不以截断结果表示完整范围。
+        max-sources: ${GRAPH_REACHABILITY_MAX_SOURCES:128}
+        max-visited: ${GRAPH_REACHABILITY_MAX_VISITED:100000}
+        max-neighbors: ${GRAPH_REACHABILITY_MAX_NEIGHBORS:100000}
+        batch-size: ${GRAPH_REACHABILITY_BATCH_SIZE:512}
+        timeout-ms: ${GRAPH_REACHABILITY_TIMEOUT_MS:5000}
     bolt:
         enabled: ${GRAPH_BOLT_ENABLED:true}
         address: ${GRAPH_BOLT_ADDRESS:127.0.0.1}

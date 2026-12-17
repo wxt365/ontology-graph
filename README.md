@@ -117,6 +117,7 @@ RETURN p
 | --- | --- |
 | 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/usage/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
 | [有界变长路径、深层路径](docs/usage/variable-path.md)或[列表量词](docs/usage/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
+| [多起点影响范围](docs/usage/multi-source-reachability.md) | 多源BFS返回范围、最近距离及稳定来源；工作台支持多选起点、结果导出、保存查询及看板复用 |
 | [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
 当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。此前修复产物进一步通过SF1一小时混合协议验收，完成2,114,177次正确查询，成功吞吐约587.24次/秒、繁忙比例0.22%、未知错误为0；Bolt连接回收和多FE取消缺陷已修复，历史通信/超时按当前未复现关闭并保留原始失败，断连管线异常随后完成修复及619项普通、64项真实Doris回归；最新产物一小时测试按用户要求中止，未形成新的完整长稳结论；结果范围及后续生产验收要求见[功能范围](docs/project/project-status.md)和[已知问题](docs/project/known-issues.md)。
@@ -125,9 +126,11 @@ RETURN p
 
 [完整文档索引与目录说明](docs/README.md)
 
+- **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [图算法价值与实施候选](docs/architecture/graph-algorithm-scope.md#评估结论) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
 - **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
-- **部署与运维** · [配置文件](src/main/resources/application.yml) · [认证](docs/usage/http-authentication.md) · [资源限制](docs/usage/resource-budgets.md) · [监控](docs/usage/execution-observation.md) · [共享元数据](docs/usage/shared-metadata.md)
+- **图分析模板** · [入度、出度、不同邻居及关系分布](docs/usage/graph-analytics.md) · [可运行示例](examples/graph-analytics/README.md)
+- **部署与运维** · [配置文件](src/main/resources/application.yml) · [并发与连接池配置](docs/usage/resource-budgets.md#连接线程与查询并发) · [认证](docs/usage/http-authentication.md) · [资源限制](docs/usage/resource-budgets.md) · [监控](docs/usage/execution-observation.md) · [共享元数据](docs/usage/shared-metadata.md)
 
 ## 参与开发
 

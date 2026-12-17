@@ -323,6 +323,11 @@ class GraphErrors {
         return failure(409, "QUERY_CANCELLED", "服务端查询已取消，请读取执行状态确认资源结束情况");
     }
 
+    @ExceptionHandler(org.ontograph.exploration.ElementLookup.NotFound.class)
+    ResponseEntity<ErrorBody> elementNotFound(org.ontograph.exploration.ElementLookup.NotFound error) {
+        return failure(404, "ELEMENT_NOT_FOUND", error.getMessage());
+    }
+
     @ExceptionHandler(MetadataFailure.class)
     ResponseEntity<ErrorBody> metadata(MetadataFailure error) {
         int status = switch (error.reason()) {

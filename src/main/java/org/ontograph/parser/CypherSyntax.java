@@ -46,6 +46,17 @@ public final class CypherSyntax {
             throw new IllegalArgumentException("cypher 最多允许 " + MAX_CYPHER_LENGTH + " 个字符");
     }
 
+    /** 只对CALL入口构建过程语法树；普通MATCH继续由原编译器解析，避免重复解析。 */
+    public static CypherParser.ProcedureQueryContext procedure(String cypher) {
+        validateText(cypher);
+        var lexer = new CypherLexer(CharStreams.fromString(cypher));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(ERRORS);
+        var first = lexer.nextToken();
+        if (!"CALL".equalsIgnoreCase(first.getText())) return null;
+        return parse(cypher).statement().procedureQuery();
+    }
+
     public static Parsed parse(String cypher) {
         validateText(cypher);
         var lexer = new CypherLexer(CharStreams.fromString(cypher));

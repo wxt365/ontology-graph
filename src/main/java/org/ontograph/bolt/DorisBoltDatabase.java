@@ -22,8 +22,6 @@ import org.neo4j.kernel.impl.query.QueryExecutionConfiguration;
 import org.neo4j.kernel.impl.query.QueryExecutionKernelException;
 import org.neo4j.kernel.impl.query.QuerySubscriber;
 import org.neo4j.values.AnyValue;
-import org.neo4j.values.storable.Value;
-import org.neo4j.values.virtual.ListValue;
 import org.neo4j.values.virtual.MapValue;
 
 import org.ontograph.executor.QueryFailure;
@@ -102,18 +100,7 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 }
                 reserved = true;
                 lease = metrics.reserve();
-                var parameters = new LinkedHashMap<String,Object>();
-                arguments.foreach((name, value) -> {
-                    if (value instanceof ListValue list) {
-                        var values = new ArrayList<Object>();
-                        for (var item : list) {
-                            if (!(item instanceof Value scalar)) throw new IllegalArgumentException("IN 参数不接受嵌套列表或映射");
-                            values.add(scalar.asObjectCopy());
-                        }
-                        parameters.put(name, values);
-                    } else if (value instanceof Value scalar) parameters.put(name, scalar.asObjectCopy());
-                    else throw new IllegalArgumentException("查询参数只接受数值、字符串或 IN 列表");
-                });
+                var parameters = BoltQueryParameters.decode(arguments);
                 var result = service.query(published, cypher, parameters, cancellation);
                 cancellation.check();
                 var execution = new Execution(result, subscriber, cancellation, lease);
@@ -124,6 +111,16 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 if (kind == QueryFailure.Kind.CANCELLED)
                     throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Transaction.Terminated, "查询已取消", error));
                 if (error instanceof BoltFailure failure) throw QueryExecutionKernelException.wrapError(failure);
+                if (error instanceof org.ontograph.exploration.ElementLookup.NotFound)
+                    throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Statement.EntityNotFound, error.getMessage(), error));
+                if (error instanceof MetadataFailure metadata) {
+                    var status = switch (metadata.reason()) {
+                        case GRAPH_NOT_FOUND, VERSION_NOT_FOUND -> Status.Database.DatabaseNotFound;
+                        case STORE_BUSY, STORE_UNAVAILABLE, STORE_FROZEN -> Status.General.DatabaseUnavailable;
+                        case VERSION_CONFLICT -> Status.Statement.ExecutionFailed;
+                    };
+                    throw QueryExecutionKernelException.wrapError(new BoltFailure(status, metadata.getMessage(), metadata));
+                }
                 var failure = switch (kind) {
                     case INVALID -> new BoltFailure(Status.Statement.ArgumentError, error.getMessage(), error);
                     case BUSY -> new BoltFailure(Status.General.DatabaseUnavailable, error.getMessage(), error);

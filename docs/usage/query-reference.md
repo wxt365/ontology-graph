@@ -92,3 +92,7 @@ RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END AS distance
 单个固定模式的4～8跳链，在首端或尾端内联等值条件覆盖该顶点全部原生身份键列、全部顶点标签明确、各段为单一明确关系类型且不含列表量词时，由Doris一次完成连接。普通非身份属性条件（如name）不视为唯一锚点。超过遍历最大跳数或超过8跳时仍走Frontier，不自动放宽上限。
 
 该策略的诊断为`mode=sql`、`reason=ANCHORED_FIXED_SQL`。沿用`graph.traversal.timeout-ms`总执行期限及普通SQL期限中的较小值，并执行结果行数和字节预算；没有Java逐层状态，Frontier的种子、状态和邻接数量预算不适用于这条SQL。Doris内部中间连接规模也不等于JDBC返回行数，需结合源端资源治理。图值、方向、平行边和路径用边不重复等语义沿用普通固定路径SQL。
+
+## 多起点影响范围过程
+
+`CALL algo.reachability($options)`使用独立的options对象，返回可达身份、最近跳数及一个稳定来源。受限语法、映射版本、输入/结果合同、预算和REST/Bolt示例见[多起点影响范围](multi-source-reachability.md)。普通MATCH的标量/列表参数合同不变；过程不支持组合RETURN、YIELD或LIMIT。

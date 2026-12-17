@@ -1,6 +1,87 @@
 # 运行配置与元数据边界
 
-本轮保持原默认数值，将执行和传输预算接入配置，将持久文档边界集中定义并补齐读写检查。它们不限制Doris源表规模，也不代表已经通过容量测试。
+本文集中说明连接、线程、查询并发、传输及持久文档的资源边界。部署配置及环境变量见[application.yml](../../src/main/resources/application.yml)；配置允许的范围不代表已经验证的容量，也不限制Doris源表规模。
+
+## 连接线程与查询并发
+
+以下配置作用于单个服务实例，修改后重启生效；多实例之间不共用这些额度。表中的范围来自当前配置校验，并非推荐部署规模。
+
+| 项目 | 配置项 | 环境变量 | 默认值 | 范围 |
+| --- | --- | --- | ---: | --- |
+| Bolt最大连接数 | `graph.bolt.max-connections` | `GRAPH_BOLT_MAX_CONNECTIONS` | 32 | 1～1024 |
+| Bolt工作线程数 | `graph.bolt.worker-threads` | `GRAPH_BOLT_WORKER_THREADS` | 8 | 1～256 |
+| 查询执行额度 | `graph.max-concurrent-queries` | `GRAPH_MAX_CONCURRENT_QUERIES` | 8 | 1～1024 |
+| 查询等待位置 | `graph.query-admission.max-queued` | `GRAPH_QUERY_MAX_QUEUED` | 8 | 0～1024 |
+| 查询准入等待期限 | `graph.query-admission.wait-timeout-ms` | `GRAPH_QUERY_QUEUE_WAIT_MS` | 50毫秒 | 0～1000毫秒 |
+| Bolt结果额度 | `graph.bolt.max-buffered-results` | `GRAPH_BOLT_MAX_BUFFERED_RESULTS` | 8 | 1～1024 |
+
+**Bolt最大连接数**限制同时驻留的TCP连接，包括空闲和未认证连接。一个连接不持续独占一个工作线程；驱动也可能维护多条连接，因此连接数不等于用户数或驱动对象数。
+
+**Bolt工作线程数**限制处理Bolt任务的工作线程，包括握手、RUN、PULL等，仅作用于Bolt。当前采用同步执行：Bolt查询在编译、借连接和执行期间占用工作线程；REST使用HTTP请求线程。官方Bolt工作池不设置等待队列，线程无法分配时返回`Neo.TransientError.Request.NoThreadsAvailable`并关闭对应连接。
+
+**查询执行额度**是跨协议共享的并发许可，不创建额外线程池。REST、Bolt及共用执行资源的发布、校验、目录和质量检查等操作使用同一额度。普通查询从编译、借Doris连接、执行、结果归一化直到归还连接，持续占用一个额度；变长路径内多条SQL共用这次额度。Bolt查询通常同时占用一个工作线程和一个查询额度；查询结束后，客户端继续拉取结果不再占查询执行额度。
+
+**查询等待位置**用于执行额度满时排队等候，不增加执行容量。默认最多8个请求各等待50毫秒，有额度释放即可继续；等待位置已满或期限到达则返回繁忙，组件不自动重试。等待期间不解析Cypher或借Doris连接，但仍占用请求线程等资源。排队数或等待期限任一为0即关闭等待。此队列位于业务准入阶段，不能替Bolt工作线程池排队；Bolt请求可能在取得业务额度前就被协议层拒绝。
+
+**Bolt结果额度**限制已取得结果位置的RUN，包括正在执行、编码以及等待客户端消费的结果。查询已结束而结果尚未消费完时，仍占结果额度；它与查询执行额度、每查询行数/字节预算分别生效。未认证握手不占结果额度。完整协议限制见[Bolt配置](service-reference.md#bolt-配置)。
+
+### Doris连接池
+
+REST和Bolt访问Doris共用HikariCP。以下参数同样修改后重启生效；此处的数据源池与[共享元数据库连接池](shared-metadata.md)分别配置。
+
+| 项目 | 配置项 | 环境变量 | 默认值 |
+| --- | --- | --- | ---: |
+| 最大JDBC连接数 | `spring.datasource.hikari.maximum-pool-size` | `GRAPH_DORIS_POOL_MAX_SIZE` | 8 |
+| 最小空闲连接数 | `spring.datasource.hikari.minimum-idle` | `GRAPH_DORIS_POOL_MIN_IDLE` | 1 |
+| 等待借连接的期限 | `spring.datasource.hikari.connection-timeout` | `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS` | 3000毫秒 |
+
+连接池限制实际数据库连接，查询执行额度还覆盖编译及结果整理，因此二者职责不同。查询额度大于连接池时，部分已准入请求可能等待JDBC连接。50毫秒准入等待、3000毫秒借连接等待、SQL执行期限及JDBC网络期限分别计算，不能相互替代；SQL及结果预算见[查询结果与SQL执行预算](query-result-limits.md)，网络期限见[服务接入](service-reference.md#连接池与并发)。
+
+### 默认组合与调整
+
+默认使用32个Bolt连接、8个Bolt工作线程、8个共享查询额度、8个等待位置及8个Doris连接。这是当前控制资源占用的初始组合，不是由公式推导的最优值，也不是已经验证的最大容量。等待位置设为8，是为8个执行额度提供一倍的短时缓冲；50毫秒用于短时间交接额度，无法吸收长期过载。
+
+例如已有5个REST查询和3个Bolt查询占用全部8个执行额度，新查询只能在有界等待后取得额度，或收到繁忙拒绝。即使Bolt工作线程尚有空闲，也不能绕过共享额度。执行8个、等待8个只描述业务准入状态，不能理解为系统最多只能建立16条连接。
+
+调整前先确认瓶颈：连接已满需结合驱动池与空闲连接检查；协议工作线程繁忙需检查Bolt任务占用；查询额度繁忙需比较执行耗时、成功吞吐及Doris负载。短时突发可评估适当增加等待位置，持续过载时加长队列主要增加等待，不能直接提高吞吐。增加线程、执行额度、结果额度或JDBC连接数时，应同时核对CPU、结果内存、Doris承载能力及尾延迟；单独增大连接数不会自动增加执行能力，也不要求这些参数始终相等。
+
+以下为当前默认组合的配置示例，可在外部Spring配置文件中覆盖；使用环境变量时按上表设置，无须修改JAR内文件：
+
+```yaml
+graph:
+    max-concurrent-queries: 8
+    query-admission:
+        max-queued: 8
+        wait-timeout-ms: 50
+    bolt:
+        max-connections: 32
+        worker-threads: 8
+        max-buffered-results: 8
+spring:
+    datasource:
+        hikari:
+            maximum-pool-size: 8
+            minimum-idle: 1
+            connection-timeout: 3000
+```
+
+准入顺序、错误语义及指标解释见[查询准入与执行作用域](query-admission.md)。测试客户端数是施加的负载，不是连接配置上限；当前已验证范围以[项目状态](../project/project-status.md)为准。
+
+## 多起点影响范围预算
+
+`CALL algo.reachability($options)`复用共享执行额度、Doris连接及查询结果字节预算，另有独立`graph.reachability`配置：
+
+| 配置项 | 环境变量 | 默认值 | 范围 |
+| --- | --- | ---: | --- |
+| `max-sources` | `GRAPH_REACHABILITY_MAX_SOURCES` | 128 | 1～1000，且受公共列表上限约束 |
+| `max-visited` | `GRAPH_REACHABILITY_MAX_VISITED` | 100000 | 1～1000000 |
+| `max-neighbors` | `GRAPH_REACHABILITY_MAX_NEIGHBORS` | 100000 | 1～1000000，每层跨全部类型/方向/批次累计 |
+| `batch-size` | `GRAPH_REACHABILITY_BATCH_SIZE` | 512 | 1～512 |
+| `timeout-ms` | `GRAPH_REACHABILITY_TIMEOUT_MS` | 5000毫秒 | 100～60000毫秒 |
+
+这些配置修改后重启生效，不修改两点最短路径的预算。起点数在去重前检查；最大跳数为请求范围。完整结果超过公共行数上限或任一算法/字节预算时整条失败，不以截断成功响应替代完整范围。期限从取得共享额度后开始，解析、元数据、起点、分层SQL、排序及输出共用，不为每层重置。计数和错误说明见[使用合同](multi-source-reachability.md)。
+
+## 查询与传输预算
 
 | 项目 | 默认值 | 调整入口 | 生效方式 |
 |---|---|---|---|
@@ -30,6 +111,8 @@ HTTP大小支持Spring DataSize的B/KB/MB等单位，范围1～2147483646字节�
 层明细配置接受0～2147483647；0不保留逐层记录，仍执行遍历、累计工作量、记录失败层序号和omittedLayers。此项与运维列表最多跟踪128个活跃查询是两个独立预算。调大层明细数量应结合账本容量及并发估算保留成本。
 
 前端配置示例位于`frontend/.env.example`。可复制为本地Vite环境文件，或在`mvn package`/前端构建时导出对应环境变量。两个期限均接受1～3600000的整数毫秒；开发启动和构建阶段校验，非法值直接失败。浏览器等待超时不会自动取消、重试或重放服务端查询。调大服务端执行期限时还需核对JDBC socket和集群代理期限。
+
+## 持久文档与迁移边界
 
 持久文档及迁移边界集中在`org.ontograph.metadata.storage.MetadataSizeLimits`：
 

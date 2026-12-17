@@ -66,12 +66,15 @@ public final class FileReaderFloor {
             MetadataMaintenance.requireFrozen(MetadataMaintenance.fileStatus(root), token);
             FileQueryExpiration.requireSettled(root);
             var current = read(root);
-            if (current.enabled()) {
+            if (current.requiredCapabilities().contains(capability)) {
                 // 上次原子替换已完成而目录同步响应未知时，重读后补做同步，不改写要求。
                 force(root);
                 return new Enabled(current, true);
             }
-            var required = List.of(capability);
+            // 多种合同可同时存在，增加要求时保留既有能力，不将旧标记误当作本次已启用。
+            var required = new ArrayList<>(current.requiredCapabilities());
+            required.add(capability);
+            required.sort(String::compareTo);
             MetadataDocuments.writeAtomically(root.resolve(MARKER), JSON.writeValueAsBytes(new Requirement(1, required)));
             return new Enabled(read(root), false);
         }

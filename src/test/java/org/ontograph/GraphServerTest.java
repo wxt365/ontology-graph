@@ -876,20 +876,16 @@ class GraphServerTest {
 
     public static void withDatabase(DatabaseTest test) throws Exception {
         String base = System.getenv("DORIS_TEST_URL");
-        String name = "graph_api_" + UUID.randomUUID().toString().replace("-", "");
-        try (var db = DriverManager.getConnection(base, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
+        try (var database = DorisTestDatabase.create(base, "graph_api");
+             var db = DriverManager.getConnection(base, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
              var setup = db.createStatement()) {
-            setup.execute("CREATE DATABASE " + name);
-            try {
-                setup.execute("USE " + name);
-                int options = base.indexOf('?');
-                String address = options < 0 ? base : base.substring(0, options);
-                String url = address.substring(0, address.lastIndexOf('/') + 1) + name
-                        + (options < 0 ? "" : base.substring(options));
-                test.run(url, setup);
-            } finally {
-                setup.execute("DROP DATABASE " + name);
-            }
+            String name = database.name();
+            setup.execute("USE " + name);
+            int options = base.indexOf('?');
+            String address = options < 0 ? base : base.substring(0, options);
+            String url = address.substring(0, address.lastIndexOf('/') + 1) + name
+                    + (options < 0 ? "" : base.substring(options));
+            test.run(url, setup);
         }
     }
 }

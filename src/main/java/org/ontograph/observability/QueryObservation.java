@@ -17,7 +17,7 @@ import org.ontograph.service.GraphService;
  * 请求级执行观测，显式随取消上下文传递，不依赖工作线程或 ThreadLocal。
  */
 public final class QueryObservation {
-    public enum Mode {UNKNOWN, SQL, FRONTIER, SHORTEST}
+    public enum Mode {UNKNOWN, SQL, FRONTIER, SHORTEST, REACHABILITY}
 
     public enum Stage {COMPILE, ACQUIRE, EXECUTE, NORMALIZE, RELEASE}
 
@@ -86,6 +86,14 @@ public final class QueryObservation {
                       : !path.listRules().isEmpty() ? "LIST_PREDICATE" : "DEEP_FIXED_PATTERN"
                     : execution instanceof ShortestPath ? "SHORTEST_HOPS"
                       : execution instanceof FixedPathSql ? "ANCHORED_FIXED_SQL" : "FIXED_UP_TO_THREE_SEGMENTS";
+        }
+    }
+
+    /** 固定模式和理由，不把起点或关系名作为指标标签。 */
+    public synchronized void reachability() {
+        if (metrics != null) {
+            mode = Mode.REACHABILITY;
+            reason = "MULTI_SOURCE_REACHABILITY";
         }
     }
 

@@ -51,7 +51,7 @@ class GraphServiceAssemblyTest {
                             "graph.query.max-result-rows=3", "graph.query.max-row-bytes=64B",
                             "graph.query.max-result-bytes=256B", "graph.query.timeout-seconds=37",
                             "graph.query.max-list-values=2", "graph.query.max-final-parameters=1",
-                            "graph.query.max-final-cells=7")
+                            "graph.query.max-final-cells=7", "graph.reachability.max-sources=2")
                     .run(context -> {
                         assertNull(context.getStartupFailure());
                         assertEquals(1, GraphService.class.getConstructors().length);
@@ -106,6 +106,14 @@ class GraphServiceAssemblyTest {
                         assertEquals(1, budgetFailure.limit().maximum());
                         verify(source, times(3)).getConnection();
                         verify(seedRows).close();
+                        assertEquals(2, context.getBean(org.ontograph.executor.frontier.ReachabilityLimits.class).maxSources());
+                        var options = Map.of("mappingVersion", 1, "sources", java.util.Collections.nCopies(3, Map.of("elementId", "invalid")),
+                                "direction", "OUT", "maxHops", 0);
+                        var sourcesFailure = assertThrows(IllegalArgumentException.class,
+                                () -> context.getBean(GraphService.class).query(published,
+                                        "CALL algo.reachability($options)", Map.of("options", options)));
+                        assertTrue(sourcesFailure.getMessage().contains("去重前最多2项"));
+                        verify(source, times(3)).getConnection();
                     });
         } finally { registry.close(); }
     }

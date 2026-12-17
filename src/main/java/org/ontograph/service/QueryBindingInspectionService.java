@@ -8,6 +8,7 @@ import javax.sql.DataSource;
 
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
+import org.ontograph.executor.frontier.ReachabilityLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.executor.sql.Query;
 import org.ontograph.metadata.MappingStore;
@@ -15,11 +16,13 @@ import org.ontograph.metadata.Schema;
 import org.ontograph.observability.MetadataMetrics.Operation;
 import org.ontograph.parser.CypherSyntax;
 import org.ontograph.planner.Compiler;
+import org.ontograph.planner.ReachabilityProcedure;
 import org.ontograph.service.GraphService.PublishedSchema;
 import org.ontograph.workbench.DraftInspection;
 import org.ontograph.workbench.LogicalModel;
 import org.ontograph.workbench.PublicationReview;
 import org.ontograph.workbench.QueryAssets;
+import org.ontograph.workbench.ReachabilityAssets;
 import org.ontograph.workbench.WorkbenchDocuments;
 
 /** 查询绑定与发布影响的源端分析；只编译和检查列，不执行业务查询或保存工作台文档。 */
@@ -30,6 +33,7 @@ final class QueryBindingInspectionService {
     private final TraversalLimits traversalLimits;
     private final ShortestPathLimits shortestLimits;
     private final QueryResultLimits resultLimits;
+    private final ReachabilityLimits reachabilityLimits;
 
     QueryBindingInspectionService(DataSource dataSource, Semaphore querySlots, DorisMetadataExecution metadataExecution,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits) {
@@ -39,12 +43,19 @@ final class QueryBindingInspectionService {
 
     QueryBindingInspectionService(DataSource dataSource, QueryAdmission querySlots, DorisMetadataExecution metadataExecution,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits) {
+        this(dataSource, querySlots, metadataExecution, traversalLimits, shortestLimits, resultLimits, ReachabilityLimits.DEFAULT);
+    }
+
+    QueryBindingInspectionService(DataSource dataSource, QueryAdmission querySlots, DorisMetadataExecution metadataExecution,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            ReachabilityLimits reachabilityLimits) {
         this.dataSource = dataSource;
         this.querySlots = querySlots;
         this.metadataExecution = metadataExecution;
         this.traversalLimits = traversalLimits;
         this.shortestLimits = shortestLimits;
         this.resultLimits = java.util.Objects.requireNonNull(resultLimits, "结果行数配置不能为空");
+        this.reachabilityLimits = java.util.Objects.requireNonNull(reachabilityLimits, "影响范围配置不能为空");
     }
 
     /** 一次执行额度和连接完成完整影响分析；物理表元数据在本次报告内共享，不跨请求缓存。 */
@@ -63,10 +74,11 @@ final class QueryBindingInspectionService {
                     throw new java.sql.SQLTimeoutException("发布影响分析预算已耗尽");
                 before.put(query.key(),
                         current == null ? new PublicationReview.Assessment(null, "图尚未发布")
-                                : reviewQuery(current.schema(), current.version(), query, db, cache, deadline,
+                                : reviewQuery(current.graph(), current.schema(), current.version(), query, db, cache, deadline,
                                         activeCancellation));
                 after.put(query.key(), !validation.valid() ? new PublicationReview.Assessment(null, "候选模型未通过完整校验")
-                        : reviewQuery(candidate.schema(), 0, query, db, cache, deadline, activeCancellation));
+                        : reviewQuery(current == null ? "default" : current.graph(), candidate.schema(), 0,
+                                query, db, cache, deadline, activeCancellation));
             }
             return new PublicationReview.Analysis(validation,
                     validation.valid() ? GraphPublicationService.reviewTypes(candidate.schema(), cache) : Map.of(),
@@ -74,12 +86,12 @@ final class QueryBindingInspectionService {
         });
     }
 
-    private PublicationReview.Assessment reviewQuery(Schema schema, long version, PublicationReview.Inspection query,
+    private PublicationReview.Assessment reviewQuery(String graph, Schema schema, long version, PublicationReview.Inspection query,
             java.sql.Connection db, Map<String, Map<String, String>> cache, long deadline,
             QueryCancellation cancellation) throws SQLException {
         try {
-            var analysis = Compiler.analyze(schema, query.cypher(), query.parameters(), resultLimits.probeRows(),
-                    traversalLimits, shortestLimits, resultLimits.maxListValues());
+            // 候选发布只比较依赖；不把尚未提交的版本写入用户保存的options。
+            var analysis = analyze(graph, schema, query.cypher(), query.parameters(), null);
             if (query.declaration() != null)
                 QueryAssets.names(query.declaration(), analysis.parameters());
             var bindings = analysis.bindings();
@@ -107,8 +119,7 @@ final class QueryBindingInspectionService {
         // 此入口先编译后借连接，额度必须覆盖编译，不能改用先借连接的短元数据作用域。
         querySlots.acquire(cancellation);
         try {
-            var analysis = Compiler.analyze(published.schema(), content.cypher(), parameters, resultLimits.probeRows(),
-                    traversalLimits, shortestLimits, resultLimits.maxListValues());
+            var analysis = analyze(published.graph(), published.schema(), content.cypher(), parameters, published.version());
             cancellation.check();
             QueryAssets.names(content, analysis.parameters());
             var bindings = analysis.bindings();
@@ -129,6 +140,26 @@ final class QueryBindingInspectionService {
         } finally {
             querySlots.release();
         }
+    }
+
+    private record AssetAnalysis(Schema bindings, java.util.Set<String> parameters) {
+    }
+
+    /** 过程与MATCH共用绑定检查作用域，过程只分析映射，不执行种子或邻接SQL。 */
+    private AssetAnalysis analyze(String graph, Schema schema, String cypher, Map<String, Object> parameters,
+                                  Long expectedVersion) {
+        var syntax = CypherSyntax.parse(cypher);
+        var call = syntax.statement().procedureQuery();
+        if (call != null) {
+            var options = ReachabilityProcedure.parse(call, parameters, reachabilityLimits,
+                    resultLimits.maxListValues(), resultLimits.executionLimits());
+            if (expectedVersion != null && options.mappingVersion() != expectedVersion)
+                throw new IllegalArgumentException("影响范围options.mappingVersion与当前映射不同，请显式更新参数并核对口径");
+            return new AssetAnalysis(ReachabilityAssets.bindings(graph, schema, options), syntax.parameters());
+        }
+        var analysis = Compiler.analyze(schema, cypher, parameters, resultLimits.probeRows(),
+                traversalLimits, shortestLimits, resultLimits.maxListValues());
+        return new AssetAnalysis(analysis.bindings(), analysis.parameters());
     }
 
     private static Map<String, Schema.Mapping> assetMappings(Map<String, Schema.Mapping> values) {

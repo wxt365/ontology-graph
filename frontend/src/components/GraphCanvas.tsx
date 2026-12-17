@@ -14,6 +14,11 @@ type Props = {
   onPosition?: (id: string, x: number, y: number) => void;
   renderDetails?: (value: unknown) => ReactNode;
   manageCanvas?: boolean;
+  sourceSelection?: {
+    active: boolean;
+    ids: string[];
+    onToggle: (elementId: string) => void;
+  };
 };
 export function GraphCanvas({
   elements,
@@ -23,11 +28,12 @@ export function GraphCanvas({
   disabled = false,
   renderDetails,
   manageCanvas = false,
+  sourceSelection,
 }: Props) {
   const container = useRef<HTMLDivElement>(null),
     instance = useRef<Core | null>(null);
-  const callbacks = useRef({ onPosition, onPositions });
-  callbacks.current = { onPosition, onPositions };
+  const callbacks = useRef({ onPosition, onPositions, sourceSelection });
+  callbacks.current = { onPosition, onPositions, sourceSelection };
   const [selected, setSelected] = useState<unknown>(null);
   const [layoutName, setLayoutName] = useState<
       "circle" | "grid" | "breadthfirst"
@@ -115,10 +121,21 @@ export function GraphCanvas({
             "target-arrow-color": "#126e65",
           },
         },
+        {
+          selector: "node.impact-source",
+          style: { "border-width": 5, "border-color": "#126e65" },
+        },
       ],
     });
     instance.current = cy;
     cy.on("tap", "node,edge", (event) => {
+      const selection = callbacks.current.sourceSelection;
+      if (selection?.active) {
+        const id = event.target.data("value")?.elementId;
+        if (event.target.isNode() && typeof id === "string")
+          selection.onToggle(id);
+        return;
+      }
       setSelected(event.target.data("value"));
       setPinned(event.target.isNode() && event.target.locked());
     });
@@ -173,6 +190,13 @@ export function GraphCanvas({
       cy.fit(undefined, 48);
     }
   }, [elements, model, manageCanvas]);
+  // 起点高亮独立于单元素详情选择，批次更新后仍按完整身份恢复。
+  useEffect(() => {
+    const ids = new Set(sourceSelection?.ids ?? []);
+    instance.current?.nodes().forEach((node) => {
+      node.toggleClass("impact-source", ids.has(node.data("value")?.elementId));
+    });
+  }, [sourceSelection?.ids, elements]);
   return (
     <>
       {renderDetails && elements.length > 0 && (

@@ -22,6 +22,18 @@ Doris全组中的连接故障代理夹具要求单个FE根连接，例如`jdbc:m
 
 容量和持续负载使用[独立性能入口](performance-acceptance.md)串行执行，本检查入口不执行这些专项。FE重启/切换和跨主机演练须具备相应环境与授权。报告中的productionAcceptance仅说明报告范围，不代表独立专项的判定。
 
+多起点工作台验收可选择以下三组，执行前按上述要求准备现有Doris、浏览器及已打包服务：
+
+```sh
+python3 tools/check.py --groups browser --browser-cases reachability,paths,cypher-editor --report target/check-reachability-browser.json
+```
+
+`reachability`使用真实Doris验证画布选择、双起点范围、最近来源并列选择、零跳、冻结参数导出、映射版本冲突及固定CALL补全；同时回归原路径探索和编辑器。分页用例转发真实成功请求后替换为201行，只验证每页100行渲染；迟到响应隔离与预留后停止使用受控请求时序，不作为大图算法正确性、在途Doris SQL取消或容量证据。单独运行`frontend`下的`npm run test:reachability`须自行准备独立服务、Modern夹具及`WORKBENCH_E2E_URL/USER/PASSWORD`；脚本会创建测试图，不能在业务服务运行。
+
+算法资产/看板复用使用`--browser-cases reachability-assets,reachability,query-assets,dashboards`，或在相同独立服务中运行`npm run test:reachability-assets`。新增脚本以真实Doris验证实际执行参数转资产、专用参数生成、固定修订执行、看板保存/刷新与页面重开，以及版本变化后暂停并保留旧结果；不使用算法响应替身来证明该链路。
+
+后端`ReachabilityAssetsTest`、`ReachabilityAssetInspectionTest`覆盖专用结构、默认值/整体覆盖、精确版本与不可变快照、拓扑依赖、借连接前拒绝、存储重开、快照读取能力及多能力CLI确认。`FileReaderFloorTest`验证追加能力不丢失原要求；`MetadataMigrationCapabilitiesTest`覆盖多能力确认的空项、重复和未知值。真实`ReachabilityAssetsDorisTest`使用随机库检查资产与卡片执行、参数/版本拒绝、显式口径确认、同版本源列类型漂移及服务重开，不执行FE/BE操作。
+
 需要保留target中的数据集或历史验收证据时，不运行包含clean的package组；先用`mvn -DskipTests package`构建，再按需选择其他检查组。持续负载运行期间不重新构建被测产物。
 
 检查组同时记录 `seconds`（原单调时钟耗时）、`wallSeconds`（墙钟耗时）及 `clockGapSeconds`（后者减前者）；失败组也保留这些字段。主机休眠或校时可能使两类耗时不同，差值不能单独区分休眠、校时或调度原因，也不改变检查成功/失败规则。旧报告没有的新字段不补造。
@@ -31,6 +43,21 @@ macOS本地验收可使用 `caffeinate -i python3 tools/check.py ...`，仅在�
 新增`FrontierFinalBudgetDorisTest`随Doris组执行，核对空关系的精确单元格预算与真实空聚合。
 
 
+## 图聚合分析模板
+
+模板及示例DDL位于`examples/graph-analytics/`，静态预期为[graph-analytics-cases.json](graph-analytics-cases.json)。以下检查不新增或操作Doris进程：
+
+```sh
+python3 -m unittest tools/test_graph_analytics.py
+mvn -Dtest=GraphAnalyticsTemplatesTest test
+# 配置DORIS_TEST_URL、GRAPH_USER、GRAPH_PASSWORD，账号需有随机测试库创建/删除权限：
+mvn -Dtest=GraphAnalyticsDorisTest test
+```
+
+`GraphAnalyticsTemplatesTest`核对六份实际模板都能编译为单条Doris SQL、返回列和空参数声明一致。Python合同覆盖独立身份集合参考与静态预期、补零、版本冲突、截断、缺少结果、重复/未知身份、冲突计数及客户端数量上限；随普通组的tools测试执行。
+
+`GraphAnalyticsDorisTest`仅在随机库装入DDL，启动临时认证HTTP服务，执行真实报告脚本并按静态预期逐字段核对；六份模板另验证查询资产保存和固定修订执行。随后仅清空该随机库的示例表，验证无边图和空图；finally关闭服务并删除本次测试库。生成的报告保留在`target/graph-analytics-reports/`。源端扫描量、LDBC容量、复合键新增专项及一小时稳定性不在该用例的证据范围。
+
 ## 发布与取消的偶发超时现场
 
 复验VAL-001～005时，可在Maven测试参数中增加`-Dontograph.test.diagnostics=true`。当前基础GraphServerTest遍历、草稿审查和异构遍历夹具的HTTP调用会在等待5秒时采集一次连接池、活跃元数据阶段及包含虚拟线程的jcmd线程栈；HTTP 5xx或I/O失败时也尝试采集。结果输出到临时目录`ontograph-http-diagnostic-*`，测试日志保留目录和本次诊断标识，不记录请求正文、认证头或源端SQL。未设置该开关时沿用原调用。
@@ -38,3 +65,13 @@ macOS本地验收可使用 `caffeinate -i python3 tools/check.py ...`，仅在�
 采集不重发请求、不改变原15秒HTTP期限，jcmd最多等待2秒且同一JVM最多一个采集进程。失败后同步采集可能增加测试收尾时间，不能将其当作业务接口耗时；诊断异常不替换原请求结果或错误。Hikari数值有缓存周期，单次活动连接非零不直接认定为泄漏。关闭取消的3秒确认断言和原有失败时账本/线程栈记录继续保留。
 
 重复验证应预先确定轮数、串行执行并保存每轮XML，不把失败轮次覆盖成最后一次成功。macOS可在接通电源时用命令作用域的`caffeinate -is`请求防休眠，不修改持久电源设置；遇到墙钟/单调时钟差异仍需核对电源日志。复验通过不等于历史根因已修复；按“当前未复现”结项时，须记录关闭依据和重新打开条件，原失败报告保持不变。
+
+## 随机测试库的清理与异常保留
+
+`GraphServerTest.withDatabase`与官方Bolt真实Doris用例使用测试专用的`DorisTestDatabase`所有权作用域。它只为本次生成的随机库执行CREATE/DROP，创建、业务/监控、清理连接分别管理；原业务连接失效后，清理仍使用独立连接。作用域放在最外层try-with-resources，保证先关闭业务资源再删除库。
+
+原用例失败时保持原异常为主异常，后续清理失败保留为suppressed，不以“Statement已关闭”覆盖原始证据；原用例成功而DROP失败时仍判定验收失败。清理不自动重试，也不扫描或删除其他历史测试库。CREATE未确认成功时不把库当作已取得所有权；CREATE已成功而创建连接关闭失败时，仍尝试一次独立清理，并保留两类异常。
+
+[DorisTestDatabaseTest](../../src/test/java/org/ontograph/DorisTestDatabaseTest.java)以受控连接验证失效业务连接、原始断言/SQL异常、清理失败、CREATE失败及创建后关闭失败。它验证测试夹具的可靠性，不作为Doris通信或查询超时根因已修复的证据。
+
+慢HTTP现场另包含现有脱敏活跃查询快照：执行阶段、语句指纹、SQL尝试/调用/JDBC读取计数、前沿及累计工作量，不含SQL正文和参数。以Maven显式`-Dontograph.test.diagnostics=true`启用，并核对测试JVM实际收到该属性；仅在MAVEN_OPTS中设置不能证明fork测试JVM已启用。

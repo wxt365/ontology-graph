@@ -23,6 +23,8 @@
     "test:element-lookup": "node e2e/element-lookup.mjs",
     "test:neighbors": "node e2e/neighbors.mjs",
     "test:paths": "node e2e/paths.mjs",
+    "test:reachability": "node e2e/reachability.mjs",
+    "test:reachability-assets": "node e2e/reachability-assets.mjs",
     "test:logical-model": "node e2e/logical-model.mjs",
     "test:draft-reconciliation": "node e2e/draft-reconciliation.mjs",
     "test:read-boundaries": "node e2e/read-boundaries.mjs",

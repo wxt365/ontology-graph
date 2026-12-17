@@ -6,15 +6,24 @@ import {
 } from "../model/exploration.mjs";
 import { randomId } from "../model/ids.mjs";
 import { pretty } from "../model/client";
-import type { Result, Version, ExecutionSource, CanvasBatch } from "../model/types";
+import type {
+  Result,
+  Version,
+  ExecutionSource,
+  CanvasBatch,
+} from "../model/types";
 import { GraphCanvas } from "./GraphCanvas";
 import { VertexInspector } from "./VertexInspector";
+import { ReachabilityExplorer } from "./ReachabilityExplorer";
+import { toggleReachabilitySource } from "../model/reachability.mjs";
+import type { ReachabilitySource } from "../model/reachability.mjs";
 import { PathExplorer, type PathEndpoint } from "./PathExplorer";
 
 export type CanvasContext = {
   graph: string;
   version: Version;
   source?: ExecutionSource;
+  onQuery?: (cypher: string, parameters: Record<string, unknown>) => void;
 };
 export type { CanvasBatch } from "../model/types";
 export type AddBatch = (
@@ -70,6 +79,10 @@ function ExplorationCanvas({
     [hidden, setHidden] = useState<string[]>([]);
   const [start, setStart] = useState<PathEndpoint | null>(null),
     [finish, setFinish] = useState<PathEndpoint | null>(null);
+  const [sources, setSources] = useState<ReachabilitySource[]>([]);
+  const [selectingSources, setSelectingSources] = useState(false);
+  const [impactOpen, setImpactOpen] = useState(false),
+    [impactBusy, setImpactBusy] = useState(false);
   const epoch = useRef(0),
     current = useRef(batches);
   current.current = batches;
@@ -97,7 +110,35 @@ function ExplorationCanvas({
     if (resetHidden) setHidden([]);
     setStart(null);
     setFinish(null);
+    setSources([]);
+    setSelectingSources(false);
+    setImpactOpen(false);
+    setImpactBusy(false);
   }
+  const vertices = graph.elements.flatMap((item) => {
+    const value = item.data.value;
+    if (
+      item.data.source != null ||
+      !value ||
+      typeof value !== "object" ||
+      !("elementId" in value) ||
+      typeof value.elementId !== "string"
+    )
+      return [];
+    const labels =
+      "labels" in value && Array.isArray(value.labels)
+        ? value.labels.filter(
+            (label): label is string => typeof label === "string",
+          )
+        : [];
+    return [
+      {
+        elementId: value.elementId,
+        labels,
+        title: item.data.label ?? value.elementId,
+      },
+    ];
+  });
   return (
     <>
       <div className="subtle" aria-label="探索画布统计">
@@ -116,10 +157,38 @@ function ExplorationCanvas({
         <button disabled={!hidden.length} onClick={() => setHidden([])}>
           显示隐藏元素（{hidden.length}）
         </button>
+        <button
+          disabled={impactBusy}
+          aria-pressed={selectingSources}
+          onClick={() => setSelectingSources((value) => !value)}
+        >
+          {selectingSources ? "完成起点选择" : "选择影响起点"}
+        </button>
+        <button
+          onClick={() => {
+            setSelectingSources(false);
+            setImpactOpen(true);
+          }}
+        >
+          多起点影响范围（{sources.length}）{impactBusy ? " · 执行中" : ""}
+        </button>
       </div>
+      {selectingSources && (
+        <p role="status">
+          点击画布节点加入或移出起点，绿色外圈表示已选；选完后打开多起点影响范围
+        </p>
+      )}
       <GraphCanvas
         elements={graph.elements}
         manageCanvas
+        sourceSelection={{
+          active: selectingSources && !impactBusy,
+          ids: sources.map((source) => source.elementId),
+          onToggle: (id) => {
+            if (!impactBusy)
+              setSources((values) => toggleReachabilitySource(values, id));
+          },
+        }}
         renderDetails={(value) => {
           const element = value as {
             elementId?: string;
@@ -155,6 +224,20 @@ function ExplorationCanvas({
               </button>
               {element.type !== "edge" && (
                 <div className="actions">
+                  <button
+                    disabled={impactBusy}
+                    onClick={() =>
+                      setSources((values) =>
+                        toggleReachabilitySource(values, element.elementId!),
+                      )
+                    }
+                  >
+                    {sources.some(
+                      (source) => source.elementId === element.elementId,
+                    )
+                      ? "移出影响起点"
+                      : "加入影响起点"}
+                  </button>
                   <button
                     onClick={() =>
                       setStart({
@@ -203,15 +286,42 @@ function ExplorationCanvas({
           )
           .flatMap((item) => {
             const value = item.data.value;
-            if (!value || typeof value !== "object" || !("elementId" in value) || typeof value.elementId !== "string") return [];
-            const labels = "labels" in value && Array.isArray(value.labels) ? value.labels : [];
-            return [{ elementId: value.elementId, label: typeof labels[0] === "string" ? labels[0] : "", title: item.data.label ?? "" }];
+            if (
+              !value ||
+              typeof value !== "object" ||
+              !("elementId" in value) ||
+              typeof value.elementId !== "string"
+            )
+              return [];
+            const labels =
+              "labels" in value && Array.isArray(value.labels)
+                ? value.labels
+                : [];
+            return [
+              {
+                elementId: value.elementId,
+                label: typeof labels[0] === "string" ? labels[0] : "",
+                title: item.data.label ?? "",
+              },
+            ];
           })}
         start={start}
         finish={finish}
         onStart={setStart}
         onFinish={setFinish}
         onBatch={add}
+      />
+      <ReachabilityExplorer
+        key={`reachability-${epoch.current}`}
+        graph={context.graph}
+        version={context.version}
+        vertices={vertices}
+        sources={sources}
+        open={impactOpen}
+        onClose={() => setImpactOpen(false)}
+        onSources={setSources}
+        onBusy={setImpactBusy}
+        onQuery={context.onQuery}
       />
       <details className="panel" aria-label="画布批次">
         <summary>画布批次与来源（{batches.length}）</summary>

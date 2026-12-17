@@ -1,0 +1,44 @@
+[
+  {
+    "id": "vertices",
+    "name": "完整顶点清单（含零度节点）",
+    "cypher": "MATCH (a) RETURN DISTINCT a AS vertex",
+    "parameters": {},
+    "columns": ["vertex"]
+  },
+  {
+    "id": "outgoing",
+    "name": "出度与不同出邻居",
+    "cypher": "MATCH (a)-[r:knows|uses]->(b) RETURN a AS vertex,count(DISTINCT r) AS edges,count(DISTINCT b) AS neighbors",
+    "parameters": {},
+    "columns": ["vertex", "edges", "neighbors"]
+  },
+  {
+    "id": "incoming",
+    "name": "入度与不同入邻居",
+    "cypher": "MATCH (a)<-[r:knows|uses]-(b) RETURN a AS vertex,count(DISTINCT r) AS edges,count(DISTINCT b) AS neighbors",
+    "parameters": {},
+    "columns": ["vertex", "edges", "neighbors"]
+  },
+  {
+    "id": "incident",
+    "name": "无向关联边与不同邻居",
+    "cypher": "MATCH (a)-[r:knows|uses]-(b) RETURN a AS vertex,count(DISTINCT r) AS edges,count(DISTINCT b) AS neighbors",
+    "parameters": {},
+    "columns": ["vertex", "edges", "neighbors"]
+  },
+  {
+    "id": "knows",
+    "name": "knows关系分布",
+    "cypher": "MATCH (a)-[r:knows]->(b) RETURN count(DISTINCT r) AS edges,count(DISTINCT a) AS sources,count(DISTINCT b) AS targets",
+    "parameters": {},
+    "columns": ["edges", "sources", "targets"]
+  },
+  {
+    "id": "uses",
+    "name": "uses关系分布",
+    "cypher": "MATCH (a)-[r:uses]->(b) RETURN count(DISTINCT r) AS edges,count(DISTINCT a) AS sources,count(DISTINCT b) AS targets",
+    "parameters": {},
+    "columns": ["edges", "sources", "targets"]
+  }
+]

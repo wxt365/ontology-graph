@@ -23,6 +23,7 @@ import org.ontograph.api.vo.response.SchemaVersionsResponse;
 import org.ontograph.cluster.InstanceIdentity;
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
+import org.ontograph.executor.frontier.ReachabilityLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.exploration.NeighborExpansion;
 import org.ontograph.metadata.DorisCatalog;
@@ -44,7 +45,8 @@ import org.ontograph.workbench.WorkbenchDocuments;
  * 已发布映射是查询依据，工作台未发布草稿不会自动生效。
  */
 @Service
-@EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, QueryResultLimits.class, QueryAdmissionLimits.class })
+@EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, ReachabilityLimits.class,
+        QueryResultLimits.class, QueryAdmissionLimits.class })
 public class GraphService {
     private final MappingStore mappings;
     private final DataSource dataSource;
@@ -64,25 +66,34 @@ public class GraphService {
                 resultLimits, storage, identity, QueryAdmissionLimits.IMMEDIATE);
     }
 
+    GraphService(ObjectMapper json, @Value("${graph.state-dir}") Path state, DataSource dataSource,
+            @Value("${graph.max-concurrent-queries:8}") int maxConcurrentQueries, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits) throws IOException {
+        this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
+                storage, identity, admissionLimits, ReachabilityLimits.DEFAULT);
+    }
+
     @Autowired
     public GraphService(ObjectMapper json, @Value("${graph.state-dir}") Path state, DataSource dataSource,
             @Value("${graph.max-concurrent-queries:8}") int maxConcurrentQueries, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
-            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits) throws IOException {
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
+            ReachabilityLimits reachabilityLimits) throws IOException {
         if (maxConcurrentQueries < 1 || maxConcurrentQueries > 1024)
             throw new IllegalArgumentException("graph.max-concurrent-queries 必须在 1 到 1024 之间");
         this.dataSource = dataSource;
         // 所有领域共用一个额度，不能把连接池上限当成整个请求的并发上限。
         var querySlots = new QueryAdmission(new Semaphore(maxConcurrentQueries, true), admissionLimits);
         execution = new DorisQueryExecution(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits,
-                identity == null ? null : identity.id());
+                identity == null ? null : identity.id(), reachabilityLimits);
         metadataExecution = new DorisMetadataExecution(dataSource, querySlots, metrics.metadata());
         mappings = new MappingStore(state, json, storage == null ? null : storage.database());
         publications = new GraphPublicationService(mappings, metadataExecution);
         quality = new GraphQualityService(metadataExecution, execution);
         exploration = new GraphExplorationService(mappings, execution, shortestLimits);
         bindings = new QueryBindingInspectionService(dataSource, querySlots, metadataExecution, traversalLimits,
-                shortestLimits, resultLimits);
+                shortestLimits, resultLimits, reachabilityLimits);
     }
 
     public @PostConstruct void verifyDoris() throws SQLException {

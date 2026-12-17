@@ -170,7 +170,13 @@ export type VersionModel = {
   content: Draft;
 };
 export type QueryParameter = {
-  type: "STRING" | "INTEGER" | "DECIMAL" | "STRING_LIST" | "NUMBER_LIST";
+  type:
+    | "STRING"
+    | "INTEGER"
+    | "DECIMAL"
+    | "STRING_LIST"
+    | "NUMBER_LIST"
+    | "REACHABILITY_OPTIONS";
   required: boolean;
   defaultJson?: string | null;
 };
@@ -396,4 +402,7 @@ export type QueryExecutionSummary = {
   profiledStatements: Version;
   profileStatus: string;
 };
-export type ExecutionSummaryData = { execution: ExecutionStatus; query: QueryExecutionSummary | null };
+export type ExecutionSummaryData = {
+  execution: ExecutionStatus;
+  query: QueryExecutionSummary | null;
+};

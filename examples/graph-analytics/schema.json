@@ -1,0 +1,10 @@
+{
+  "vertices": {
+    "person": {"table":"analytics_people","id":"person_id","properties":{"name":"name"}},
+    "artifact": {"table":"analytics_artifacts","id":"artifact_id","properties":{"name":"name"}}
+  },
+  "edges": {
+    "knows": {"table":"analytics_knows","id":"edge_id","from":"person","to":"person","src":"source_id","dst":"target_id","properties":{}},
+    "uses": {"table":"analytics_uses","id":"edge_id","from":"person","to":"artifact","src":"source_id","dst":"target_id","properties":{}}
+  }
+}

@@ -6,7 +6,8 @@ import jakarta.validation.constraints.Size;
 import java.util.Map;
 
 /**
- * HTTP 查询输入。参数支持数值、字符串及仅用于 IN 的一维列表，由编译器校验类型和规模。
+ * HTTP查询输入。普通MATCH只接受数值、字符串及IN一维列表；
+ * 固定CALL过程的options对象由独立参数合同校验，不放宽普通查询参数。
  */
 public record QueryRequest(
         @NotBlank(message = "不能为空")

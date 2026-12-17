@@ -14,7 +14,7 @@ python3 tools/metadata_migration.py --jar "$JAR" \
 python3 tools/metadata_migration.py --jar "$JAR" file-reader-floor-status "$STATE"
 ```
 
-启用必须在已存在的真实状态目录中进行，持有原维护互斥并确认同TOKEN冻结；根符号链接、错误TOKEN、未知能力、其他维护所有者及未完成到期恢复标记均拒绝。未知或损坏的已有门槛不能被enable覆盖。只有`query-history-expiration-v1`受支持。
+启用必须在已存在的真实状态目录中进行，持有原维护互斥并确认同TOKEN冻结；根符号链接、错误TOKEN、未知能力、其他维护所有者及未完成到期恢复标记均拒绝。未知或损坏的已有门槛不能被enable覆盖。支持`query-history-expiration-v1`及`reachability-assets-v1`，每次添加一项。可在同一冻结窗口将示例末项替换为`reachability-assets-v1`再次执行，新增要求按字符串排序并保留已有能力；已有其他能力不能被误报为本次已启用。
 
 门槛写入根目录的`.metadata-reader-floor`，内容为`format=1`和非空、无重复的`requiredCapabilities`列表。文件先同步，再同目录原子替换并同步目录；它不修改业务文档、版本、查询正文或冻结TOKEN。重复同要求返回`reused=true`，不重写标记并补做目录同步。响应未知时用原参数重新核对，不据失败推断尚未落盘。
 

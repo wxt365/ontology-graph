@@ -37,6 +37,19 @@ class FileReaderFloorTest {
     }
 
     @Test
+    void enable_additionalCapabilityPreservesPreviousRequirementAndIdempotency() throws Exception {
+        MetadataMaintenance.freezeFile(root, TOKEN);
+        FileReaderFloor.enable(root, TOKEN, CAPABILITY);
+        String algorithm = org.ontograph.workbench.ReachabilityAssets.CAPABILITY;
+        var added = FileReaderFloor.enable(root, TOKEN, algorithm);
+        assertFalse(added.reused());
+        assertEquals(List.of(CAPABILITY, algorithm), added.floor().requiredCapabilities());
+        assertTrue(FileReaderFloor.enable(root, TOKEN, algorithm).reused());
+        assertTrue(FileReaderFloor.enable(root, TOKEN, CAPABILITY).reused());
+        assertEquals(added.floor(), FileReaderFloor.status(root));
+    }
+
+    @Test
     void status_absentMarkerKeepsLegacyContract_andDoesNotCreateState() throws Exception {
         assertEquals(new FileReaderFloor.Status(false, 1, List.of()), FileReaderFloor.status(root));
         FileReaderFloor.verify(root.resolve("not-created"));

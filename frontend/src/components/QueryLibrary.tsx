@@ -4,6 +4,7 @@ import { parse } from "lossless-json";
 import { api, ApiError, pretty, resource } from "../model/client";
 import { randomId } from "../model/ids.mjs";
 import { sameJson } from "../model/equality.mjs";
+import { reachabilityDefinitions } from "../model/reachability.mjs";
 import type {
   Published,
   QueryAsset,
@@ -81,13 +82,22 @@ export function QueryLibrary({
   useEffect(() => {
     setInspection(null);
   }, [input, asset]);
-  const { items, nextAfter: after, loading: listBusy, list: listing } =
-    usePagedList<QuerySummary>(
-      graph,
-      (cursor) => api(resource(graph,
-        `queries?limit=20${cursor ? "&after=" + encodeURIComponent(cursor) : ""}`)),
-      (item) => item.id,
-    );
+  const {
+    items,
+    nextAfter: after,
+    loading: listBusy,
+    list: listing,
+  } = usePagedList<QuerySummary>(
+    graph,
+    (cursor) =>
+      api(
+        resource(
+          graph,
+          `queries?limit=20${cursor ? "&after=" + encodeURIComponent(cursor) : ""}`,
+        ),
+      ),
+    (item) => item.id,
+  );
   useEffect(() => {
     void listing().catch((e) => setError(e.message));
   }, [graph]);
@@ -378,10 +388,34 @@ export function QueryLibrary({
           />
         </label>
         <p className="subtle">
-          类型：STRING、INTEGER、DECIMAL、STRING_LIST、NUMBER_LIST。每项声明
-          type、required；defaultJson 为可选 JSON 值原文。默认值不覆盖本次输入
+          类型：STRING、INTEGER、DECIMAL、STRING_LIST、NUMBER_LIST、REACHABILITY_OPTIONS。每项声明
+          type、required；defaultJson
+          为JSON值原文，影响范围必须设置完整默认值。默认值不覆盖本次输入
         </p>
         <div className="actions">
+          <button
+            hidden={!/^\s*CALL\b/i.test(input.cypher)}
+            onClick={() => {
+              try {
+                const value = parse(input.parameters);
+                if (!value || typeof value !== "object" || Array.isArray(value))
+                  throw new Error("查询参数必须为JSON对象");
+                setDefinitions(
+                  pretty(
+                    reachabilityDefinitions(
+                      input.cypher,
+                      value as Record<string, unknown>,
+                    ),
+                  ),
+                );
+                setError("");
+              } catch (failure) {
+                setError((failure as Error).message);
+              }
+            }}
+          >
+            从当前参数生成影响范围定义
+          </button>
           <button
             disabled={!name.trim() || saveAttempt != null}
             onClick={() => void save(false)}

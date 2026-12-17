@@ -12,6 +12,7 @@ import org.ontograph.metadata.MappingStore;
 import org.ontograph.metadata.Schema;
 import org.ontograph.workbench.MetadataSnapshotValidator;
 import org.ontograph.workbench.QueryHistoryMaintenance;
+import org.ontograph.workbench.ReachabilityAssets;
 
 import static org.ontograph.metadata.storage.MetadataSizeLimits.*;
 
@@ -347,18 +348,28 @@ public final class MetadataSnapshots {
             total += entry.getValue().length;
             entries.add(new Entry(entry.getKey(), MetadataDocuments.graphKey(entry.getKey()), entry.getValue().length, hash(entry.getValue())));
         }
-        boolean expired = false;
+        var required = new TreeSet<String>();
         for (var entry : values.entrySet()) {
-            if (entry.getKey().startsWith(".workbench/query-history/")) {
+            String key = entry.getKey();
+            if (key.startsWith(".workbench/query-history/") || key.startsWith(".workbench/queries/")) {
                 var node = JSON.readTree(entry.getValue());
                 if (node != null && node.has("expired")) {
-                    expired = true;
-                    break;
+                    required.add(QueryHistoryMaintenance.CAPABILITY);
+                }
+                for (var parameter : node.path("value").path("content").path("parameters"))
+                    if ("REACHABILITY_OPTIONS".equals(parameter.path("type").asText()))
+                        required.add(ReachabilityAssets.CAPABILITY);
+            } else if (key.startsWith(".workbench/dashboards/") || key.startsWith(".workbench/boards/")) {
+                var node = JSON.readTree(entry.getValue());
+                for (var card : node.path("content").path("cards")) {
+                    var parameters = JSON.readTree(card.path("parameters").asText());
+                    for (var value : parameters)
+                        if (value.isObject()) required.add(ReachabilityAssets.CAPABILITY);
                 }
             }
         }
-        return new Manifest(expired ? 2 : 1, 2, Instant.now().toString(), total, hash(JSON.writeValueAsBytes(entries)),
-                List.copyOf(entries), expired ? List.of(QueryHistoryMaintenance.CAPABILITY) : List.of());
+        return new Manifest(required.isEmpty() ? 1 : 2, 2, Instant.now().toString(), total, hash(JSON.writeValueAsBytes(entries)),
+                List.copyOf(entries), List.copyOf(required));
     }
 
     static Report report(SortedMap<String, byte[]> values) throws IOException {

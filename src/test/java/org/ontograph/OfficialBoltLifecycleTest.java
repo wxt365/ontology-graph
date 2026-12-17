@@ -194,86 +194,82 @@ class OfficialBoltLifecycleTest {
     @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named = "DORIS_TEST_URL", matches = ".+")
     void officialProtocol_realDoris_executesOurCompilerAndGraphService() throws Exception {
         String base = System.getenv("DORIS_TEST_URL");
-        String name = "official_bolt_" + UUID.randomUUID().toString().replace("-", "");
-        try (var connection = java.sql.DriverManager.getConnection(base, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
+        try (var database = DorisTestDatabase.create(base, "official_bolt");
+             var connection = java.sql.DriverManager.getConnection(base, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
              var setup = connection.createStatement()) {
-            setup.execute("CREATE DATABASE " + name);
-            try {
-                setup.execute("USE " + name);
-                for (String sql : java.nio.file.Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
-                    if (!sql.isBlank()) setup.execute(sql);
-                int options = base.indexOf('?');
-                String address = options < 0 ? base : base.substring(0, options);
-                String url = address.substring(0, address.lastIndexOf('/') + 1) + name
-                        + (options < 0 ? "" : base.substring(options));
-                Path state = java.nio.file.Files.createTempDirectory("ontograph-official-bolt-state-");
-                try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
-                    pool.setJdbcUrl(url);
-                    pool.setUsername(System.getenv("GRAPH_USER"));
-                    pool.setPassword(System.getenv("GRAPH_PASSWORD"));
-                    pool.setMaximumPoolSize(1);
-                    pool.addDataSourceProperty("connectTimeout", "3000");
-                    pool.addDataSourceProperty("socketTimeout", "10000");
-                    var service = GraphServiceFixture.create(new com.fasterxml.jackson.databind.ObjectMapper(), state, pool, 2, new QueryMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), 0));
-                    service.verifyDoris();
-                    service.publish("modern", Schema.load(Path.of("examples/modern/schema.json")));
-                    withServer(service, session -> {
-                        var rows = session.run("MATCH (:person {name:$name})-[:knows]->(n:person) RETURN n.name AS friend ORDER BY n.name",
-                                Map.of("name", "marko")).list(row -> row.get("friend").asString());
-                        assertEquals(List.of("josh", "vadas"), rows);
-                        var record = session.run("MATCH p=(a:person {name:'vadas'})<-[r:knows]-(b:person) RETURN a,r,b,p").single();
-                        assertEquals("marko", record.get("b").asNode().get("name").asString());
-                        assertEquals(record.get("b").asNode().elementId(), record.get("r").asRelationship().startNodeElementId());
-                        assertEquals(record.get("a").asNode().elementId(), record.get("p").asPath().start().elementId());
-                        assertThrows(ClientException.class, () -> session.run("CREATE (n)").consume());
-                        assertEquals(4L, session.run("MATCH (n:person) RETURN count(n) AS total").single().get("total").asLong());
-                    });
-                    setup.execute("CREATE VIEW slow_people AS SELECT person_id, full_name, age + CAST(SLEEP(15) AS INT) AS age FROM people");
-                    var original = Schema.load(Path.of("examples/modern/schema.json"));
-                    var vertices = new LinkedHashMap<>(original.vertices());
-                    var person = vertices.get("person");
-                    vertices.put("person", new Schema.Mapping("slow_people", person.id(), null, null, null, null, person.properties()));
-                    service.publish("modern", new Schema(vertices, original.edges()));
-                    withEndpoint(service, (port, official) -> {
-                        for (boolean reset : List.of(true, false)) {
-                            try (var client = new org.ontograph.bolt.RawBoltClient(port)) {
-                                client.run("MATCH (n:person {name:'marko'}) RETURN n.age");
-                                assertTrue(waitForDoris(setup.getConnection(), "slow_people", true), "慢查询未开始");
-                                if (reset) {
-                                    client.reset();
-                                    int responses = 0;
-                                    while (client.receive() != 0x70) assertTrue(++responses <= 3);
-                                    client.run("MATCH (n:person) RETURN count(n) AS total");
-                                    assertEquals(0x70, client.receive());
-                                    client.pull();
-                                    assertEquals(0x71, client.receive());
-                                    assertEquals(0x70, client.receive());
-                                }
-                            }
-                            assertTrue(waitForDoris(setup.getConnection(), "slow_people", false), "取消后慢查询仍在执行");
-                            // maxPoolSize=1，成功再次借用同一个池证明清理完成且连接可继续工作。
-                            try (var db = pool.getConnection(); var statement = db.createStatement(); var rows = statement.executeQuery("SELECT 1")) {
-                                assertTrue(rows.next());
-                                assertEquals(1, rows.getInt(1));
-                            }
-                        }
+            String name = database.name();
+            setup.execute("USE " + name);
+            for (String sql : java.nio.file.Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
+                if (!sql.isBlank()) setup.execute(sql);
+            int options = base.indexOf('?');
+            String address = options < 0 ? base : base.substring(0, options);
+            String url = address.substring(0, address.lastIndexOf('/') + 1) + name
+                    + (options < 0 ? "" : base.substring(options));
+            Path state = java.nio.file.Files.createTempDirectory("ontograph-official-bolt-state-");
+            try (var pool = new com.zaxxer.hikari.HikariDataSource()) {
+                pool.setJdbcUrl(url);
+                pool.setUsername(System.getenv("GRAPH_USER"));
+                pool.setPassword(System.getenv("GRAPH_PASSWORD"));
+                pool.setMaximumPoolSize(1);
+                pool.addDataSourceProperty("connectTimeout", "3000");
+                pool.addDataSourceProperty("socketTimeout", "10000");
+                var service = GraphServiceFixture.create(new com.fasterxml.jackson.databind.ObjectMapper(), state, pool, 2, new QueryMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), 0));
+                service.verifyDoris();
+                service.publish("modern", Schema.load(Path.of("examples/modern/schema.json")));
+                withServer(service, session -> {
+                    var rows = session.run("MATCH (:person {name:$name})-[:knows]->(n:person) RETURN n.name AS friend ORDER BY n.name",
+                            Map.of("name", "marko")).list(row -> row.get("friend").asString());
+                    assertEquals(List.of("josh", "vadas"), rows);
+                    var record = session.run("MATCH p=(a:person {name:'vadas'})<-[r:knows]-(b:person) RETURN a,r,b,p").single();
+                    assertEquals("marko", record.get("b").asNode().get("name").asString());
+                    assertEquals(record.get("b").asNode().elementId(), record.get("r").asRelationship().startNodeElementId());
+                    assertEquals(record.get("a").asNode().elementId(), record.get("p").asPath().start().elementId());
+                    assertThrows(ClientException.class, () -> session.run("CREATE (n)").consume());
+                    assertEquals(4L, session.run("MATCH (n:person) RETURN count(n) AS total").single().get("total").asLong());
+                });
+                setup.execute("CREATE VIEW slow_people AS SELECT person_id, full_name, age + CAST(SLEEP(15) AS INT) AS age FROM people");
+                var original = Schema.load(Path.of("examples/modern/schema.json"));
+                var vertices = new LinkedHashMap<>(original.vertices());
+                var person = vertices.get("person");
+                vertices.put("person", new Schema.Mapping("slow_people", person.id(), null, null, null, null, person.properties()));
+                service.publish("modern", new Schema(vertices, original.edges()));
+                withEndpoint(service, (port, official) -> {
+                    for (boolean reset : List.of(true, false)) {
                         try (var client = new org.ontograph.bolt.RawBoltClient(port)) {
                             client.run("MATCH (n:person {name:'marko'}) RETURN n.age");
-                            assertTrue(waitForDoris(setup.getConnection(), "slow_people", true));
-                            official.stop();
-                            assertTrue(waitForDoris(setup.getConnection(), "slow_people", false), "停机后慢查询仍在执行");
+                            assertTrue(waitForDoris(setup.getConnection(), "slow_people", true), "慢查询未开始");
+                            if (reset) {
+                                client.reset();
+                                int responses = 0;
+                                while (client.receive() != 0x70) assertTrue(++responses <= 3);
+                                client.run("MATCH (n:person) RETURN count(n) AS total");
+                                assertEquals(0x70, client.receive());
+                                client.pull();
+                                assertEquals(0x71, client.receive());
+                                assertEquals(0x70, client.receive());
+                            }
                         }
-                    });
-                    assertEquals(0, pool.getHikariPoolMXBean().getActiveConnections());
-                } finally {
-                    // 本用例独立创建的状态目录已包含历史与锁文件，只清理本目录，不跟随符号链接。
-                    try (var files = java.nio.file.Files.walk(state)) {
-                        for (var path : files.sorted(Comparator.reverseOrder()).toList())
-                            java.nio.file.Files.deleteIfExists(path);
+                        assertTrue(waitForDoris(setup.getConnection(), "slow_people", false), "取消后慢查询仍在执行");
+                        // maxPoolSize=1，成功再次借用同一个池证明清理完成且连接可继续工作。
+                        try (var db = pool.getConnection(); var statement = db.createStatement(); var rows = statement.executeQuery("SELECT 1")) {
+                            assertTrue(rows.next());
+                            assertEquals(1, rows.getInt(1));
+                        }
                     }
-                }
+                    try (var client = new org.ontograph.bolt.RawBoltClient(port)) {
+                        client.run("MATCH (n:person {name:'marko'}) RETURN n.age");
+                        assertTrue(waitForDoris(setup.getConnection(), "slow_people", true));
+                        official.stop();
+                        assertTrue(waitForDoris(setup.getConnection(), "slow_people", false), "停机后慢查询仍在执行");
+                    }
+                });
+                assertEquals(0, pool.getHikariPoolMXBean().getActiveConnections());
             } finally {
-                setup.execute("DROP DATABASE " + name);
+                // 本用例独立创建的状态目录已包含历史与锁文件，只清理本目录，不跟随符号链接。
+                try (var files = java.nio.file.Files.walk(state)) {
+                    for (var path : files.sorted(Comparator.reverseOrder()).toList())
+                        java.nio.file.Files.deleteIfExists(path);
+                }
             }
         }
     }

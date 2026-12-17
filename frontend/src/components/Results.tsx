@@ -62,10 +62,12 @@ export function Results({
   result,
   mapping,
   source,
+  onQuery,
 }: {
   result: Result;
   mapping?: unknown;
   source?: ExecutionSource;
+  onQuery?: (cypher: string, parameters: Record<string, unknown>) => void;
 }) {
   const [view, setView] = useState("table");
   const [graphOpened, setGraphOpened] = useState(false);
@@ -112,7 +114,12 @@ export function Results({
             result={result}
             context={
               source
-                ? { graph: source.graph, version: result.version, source }
+                ? {
+                    graph: source.graph,
+                    version: result.version,
+                    source,
+                    onQuery,
+                  }
                 : undefined
             }
           />

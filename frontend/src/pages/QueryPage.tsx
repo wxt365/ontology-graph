@@ -253,6 +253,18 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
             result={result}
             mapping={mapping}
             source={source ?? undefined}
+            onQuery={(cypher, values) => {
+              if (
+                busy ||
+                assetBusy ||
+                !window.confirm(
+                  "将本次影响范围的实际执行参数载入查询编辑器？当前查询编辑将被替换，原结果仍保留。",
+                )
+              )
+                return;
+              onChange({ cypher, parameters: pretty(values) });
+              setDrawer("library");
+            }}
           />
         ) : (
           <div className="panel empty">

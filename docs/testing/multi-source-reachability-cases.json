@@ -1,0 +1,526 @@
+{
+  "status": "IMPLEMENTED_FUNCTIONAL_REGRESSION",
+  "description": "ref仅供测试定位，API必须使用按主标签和原生ID编码的规范elementId；只针对静态图。 每种关系固定端点标签，原LINK逻辑集合拆为LINK_SP/PP/PW/WP/WW。",
+  "vertices": [
+    {
+      "ref": "s1",
+      "label": "Supplier",
+      "id": "A"
+    },
+    {
+      "ref": "s2",
+      "label": "Supplier",
+      "id": "B"
+    },
+    {
+      "ref": "a",
+      "label": "Project",
+      "id": "P1"
+    },
+    {
+      "ref": "b",
+      "label": "Project",
+      "id": "P2"
+    },
+    {
+      "ref": "c",
+      "label": "Project",
+      "id": "P3"
+    },
+    {
+      "ref": "warehouse",
+      "label": "Warehouse",
+      "id": "W1"
+    },
+    {
+      "ref": "tie",
+      "label": "Warehouse",
+      "id": "W2"
+    },
+    {
+      "ref": "sameId",
+      "label": "Warehouse",
+      "id": "A"
+    },
+    {
+      "ref": "isolated",
+      "label": "Warehouse",
+      "id": "I"
+    }
+  ],
+  "edges": [
+    {
+      "id": "r1",
+      "type": "LINK_SP",
+      "source": "s1",
+      "target": "a"
+    },
+    {
+      "id": "r2",
+      "type": "LINK_PW",
+      "source": "a",
+      "target": "warehouse"
+    },
+    {
+      "id": "r3",
+      "type": "LINK_SP",
+      "source": "s2",
+      "target": "b"
+    },
+    {
+      "id": "r4",
+      "type": "LINK_PP",
+      "source": "b",
+      "target": "c"
+    },
+    {
+      "id": "r5",
+      "type": "LINK_PW",
+      "source": "c",
+      "target": "warehouse"
+    },
+    {
+      "id": "r6",
+      "type": "LINK_PW",
+      "source": "a",
+      "target": "tie"
+    },
+    {
+      "id": "r7",
+      "type": "LINK_PW",
+      "source": "b",
+      "target": "tie"
+    },
+    {
+      "id": "parallel",
+      "type": "LINK_PW",
+      "source": "a",
+      "target": "warehouse"
+    },
+    {
+      "id": "self",
+      "type": "LINK_WW",
+      "source": "warehouse",
+      "target": "warehouse"
+    },
+    {
+      "id": "cycle",
+      "type": "LINK_WP",
+      "source": "warehouse",
+      "target": "a"
+    },
+    {
+      "id": "same-value-different-label",
+      "type": "AUX",
+      "source": "s1",
+      "target": "sameId"
+    },
+    {
+      "id": "dangling",
+      "type": "LINK_PW",
+      "source": "a",
+      "target": "missing"
+    }
+  ],
+  "expectedRowsColumns": [
+    "vertexRef",
+    "distance",
+    "sourceRef"
+  ],
+  "expectedRowsOrder": "结果集比较；API行序须另按distance和实际elementId比较，不能按ref排序。",
+  "cases": [
+    {
+      "id": "out-two-hops",
+      "sources": [
+        "s1",
+        "s2"
+      ],
+      "sourceOrder": [
+        "s1",
+        "s2"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 2,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "s2",
+          0,
+          "s2"
+        ],
+        [
+          "a",
+          1,
+          "s1"
+        ],
+        [
+          "b",
+          1,
+          "s2"
+        ],
+        [
+          "c",
+          2,
+          "s2"
+        ],
+        [
+          "warehouse",
+          2,
+          "s1"
+        ],
+        [
+          "tie",
+          2,
+          "s1"
+        ]
+      ]
+    },
+    {
+      "id": "out-three-hops-shorter-source-wins",
+      "sources": [
+        "s2",
+        "s1"
+      ],
+      "sourceOrder": [
+        "s1",
+        "s2"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 3,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "s2",
+          0,
+          "s2"
+        ],
+        [
+          "a",
+          1,
+          "s1"
+        ],
+        [
+          "b",
+          1,
+          "s2"
+        ],
+        [
+          "c",
+          2,
+          "s2"
+        ],
+        [
+          "warehouse",
+          2,
+          "s1"
+        ],
+        [
+          "tie",
+          2,
+          "s1"
+        ]
+      ]
+    },
+    {
+      "id": "zero-hop-deduplicate-after-validation",
+      "sources": [
+        "s2",
+        "s1",
+        "s1"
+      ],
+      "sourceOrder": [
+        "s1",
+        "s2"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 0,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "s2",
+          0,
+          "s2"
+        ]
+      ]
+    },
+    {
+      "id": "incoming-ignores-outgoing-cycle",
+      "sources": [
+        "warehouse"
+      ],
+      "sourceOrder": [
+        "warehouse"
+      ],
+      "direction": "IN",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 2,
+      "expectedRows": [
+        [
+          "warehouse",
+          0,
+          "warehouse"
+        ],
+        [
+          "a",
+          1,
+          "warehouse"
+        ],
+        [
+          "c",
+          1,
+          "warehouse"
+        ],
+        [
+          "s1",
+          2,
+          "warehouse"
+        ],
+        [
+          "b",
+          2,
+          "warehouse"
+        ]
+      ]
+    },
+    {
+      "id": "both-directions",
+      "sources": [
+        "s1",
+        "s2"
+      ],
+      "sourceOrder": [
+        "s1",
+        "s2"
+      ],
+      "direction": "BOTH",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 2,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "s2",
+          0,
+          "s2"
+        ],
+        [
+          "a",
+          1,
+          "s1"
+        ],
+        [
+          "b",
+          1,
+          "s2"
+        ],
+        [
+          "c",
+          2,
+          "s2"
+        ],
+        [
+          "warehouse",
+          2,
+          "s1"
+        ],
+        [
+          "tie",
+          2,
+          "s1"
+        ]
+      ]
+    },
+    {
+      "id": "all-types-keeps-same-id-different-label",
+      "sources": [
+        "s1",
+        "s2"
+      ],
+      "sourceOrder": [
+        "s1",
+        "s2"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [],
+      "maxHops": 1,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "s2",
+          0,
+          "s2"
+        ],
+        [
+          "a",
+          1,
+          "s1"
+        ],
+        [
+          "sameId",
+          1,
+          "s1"
+        ],
+        [
+          "b",
+          1,
+          "s2"
+        ]
+      ]
+    },
+    {
+      "id": "isolated-source-is-not-missing",
+      "sources": [
+        "isolated"
+      ],
+      "sourceOrder": [
+        "isolated"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 4,
+      "expectedRows": [
+        [
+          "isolated",
+          0,
+          "isolated"
+        ]
+      ]
+    },
+    {
+      "id": "nearer-source-beats-smaller-source-order",
+      "sources": [
+        "s1",
+        "b"
+      ],
+      "sourceOrder": [
+        "b",
+        "s1"
+      ],
+      "direction": "OUT",
+      "relationshipTypes": [
+        "LINK_SP",
+        "LINK_PW",
+        "LINK_PP",
+        "LINK_WW",
+        "LINK_WP"
+      ],
+      "maxHops": 3,
+      "expectedRows": [
+        [
+          "s1",
+          0,
+          "s1"
+        ],
+        [
+          "b",
+          0,
+          "b"
+        ],
+        [
+          "a",
+          1,
+          "s1"
+        ],
+        [
+          "c",
+          1,
+          "b"
+        ],
+        [
+          "tie",
+          1,
+          "b"
+        ],
+        [
+          "warehouse",
+          2,
+          "b"
+        ]
+      ]
+    }
+  ],
+  "relationshipMappings": {
+    "LINK_SP": {
+      "from": "Supplier",
+      "to": "Project"
+    },
+    "LINK_PW": {
+      "from": "Project",
+      "to": "Warehouse"
+    },
+    "LINK_PP": {
+      "from": "Project",
+      "to": "Project"
+    },
+    "LINK_WW": {
+      "from": "Warehouse",
+      "to": "Warehouse"
+    },
+    "LINK_WP": {
+      "from": "Warehouse",
+      "to": "Project"
+    },
+    "AUX": {
+      "from": "Supplier",
+      "to": "Warehouse"
+    }
+  }
+}

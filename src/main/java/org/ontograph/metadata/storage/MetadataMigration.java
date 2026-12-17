@@ -52,12 +52,12 @@ public final class MetadataMigration {
                     case "db-import-confirmed" -> {
                         count(args, 5);
                         yield MetadataSnapshots.importDatabase(database, Path.of(args[1]), args[2],
-                                new MetadataSnapshots.ImportApproval(args[3], java.util.Set.of(args[4])));
+                                new MetadataSnapshots.ImportApproval(args[3], capabilities(args[4])));
                     }
                     case "db-query-expiration-apply" -> {
                         count(args, 6);
                         yield MetadataSnapshots.expireDatabase(database, Path.of(args[1]), Path.of(args[2]),
-                                args[3], args[4], java.util.Set.of(args[5]));
+                                args[3], args[4], capabilities(args[5]));
                     }
                     case "db-query-expiration-review" -> {
                         count(args, 5);
@@ -99,12 +99,12 @@ public final class MetadataMigration {
             case "file-import-confirmed" -> {
                 count(args, 6);
                 yield MetadataSnapshots.importFile(Path.of(args[1]), Path.of(args[2]), args[3],
-                        new MetadataSnapshots.ImportApproval(args[4], java.util.Set.of(args[5])));
+                        new MetadataSnapshots.ImportApproval(args[4], capabilities(args[5])));
             }
             case "file-query-expiration-apply" -> {
                 count(args, 7);
                 yield MetadataSnapshots.expireFile(Path.of(args[1]), Path.of(args[2]), Path.of(args[3]),
-                        args[4], args[5], java.util.Set.of(args[6]));
+                        args[4], args[5], capabilities(args[6]));
             }
             case "file-query-expiration-review" -> {
                 count(args, 6);
@@ -147,6 +147,17 @@ public final class MetadataMigration {
         if (result instanceof ExpirationRecovery.Review review && !review.assessment().resumable()) {
             throw new IllegalStateException("到期维护状态存在冲突，请保持冻结并核对原计划");
         }
+    }
+
+    /** 确认命令仍使用一个参数位置，以逗号分隔多项能力；不接受空项、重复项或未知要求。 */
+    static java.util.Set<String> capabilities(String source) {
+        if (source == null || source.length() > 8192) throw new IllegalArgumentException("读取能力确认不合法");
+        var result = new java.util.TreeSet<String>();
+        for (String capability : source.split(",", -1)) {
+            MetadataReaderFloor.validateCapability(capability);
+            if (!result.add(capability)) throw new IllegalArgumentException("读取能力确认不能重复");
+        }
+        return java.util.Set.copyOf(result);
     }
 
     private static MetadataStorage.Properties properties() {

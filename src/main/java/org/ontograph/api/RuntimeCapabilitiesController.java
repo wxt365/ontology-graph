@@ -7,6 +7,7 @@ import org.ontograph.cluster.ClusterProperties;
 import org.ontograph.cluster.InstanceIdentity;
 import org.ontograph.cluster.WorkAdmission;
 import org.ontograph.workbench.QueryHistoryMaintenance;
+import org.ontograph.workbench.ReachabilityAssets;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,7 +37,7 @@ public final class RuntimeCapabilitiesController {
         var result = new RuntimeCapabilitiesResponse(1, identity.id(), cluster.enabled(),
                 cluster.enabled() ? cluster.node() : null,
                 cluster.enabled() ? cluster.peers().keySet().stream().sorted().toList() : List.of(), admission.state(),
-                List.of(QueryHistoryMaintenance.CAPABILITY));
+                List.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY));
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(result);
     }
 }

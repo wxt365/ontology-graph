@@ -13,7 +13,7 @@
 | clustered、node | 是否启用集群及本节点配置名称；单节点模式node为null |
 | configuredNodes | 本程序配置的集群节点名称集合，单节点模式为空；不公开地址或连接配置 |
 | state | 本地准入状态，可能为STARTING、READY、DRAINING、UNAVAILABLE或STOPPING |
-| readerCapabilities | 当前代码支持的读取能力，现为query-history-expiration-v1 |
+| readerCapabilities | 当前代码支持的读取能力：query-history-expiration-v1、reachability-assets-v1 |
 
 接口在排空时仍直达本进程，不按执行标识转发，也不为探测恢复接流。返回200仅表示能力描述可读取；state不是独立Doris健康检查，也不证明此进程指向正确的数据状态。
 

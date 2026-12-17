@@ -8,12 +8,13 @@ import java.util.Set;
 import java.util.SortedMap;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
+import org.ontograph.workbench.ReachabilityAssets;
 
 /**
  * 导入边界的显式确认；声明由部署方提供，不冒充对运行节点版本的检测。
  */
 final class SnapshotImport {
-    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY);
+    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY);
 
     private SnapshotImport() {
     }
@@ -31,7 +32,7 @@ final class SnapshotImport {
         var manifest = MetadataSnapshots.manifest(values);
         if (approval == null) {
             if (!manifest.requiredCapabilities().isEmpty()) {
-                throw new IOException("含到期凭据的快照需要确认目标读取能力及快照摘要，请先执行import-review");
+                throw new IOException("含新格式文档的快照需要确认目标读取能力及快照摘要，请先执行import-review");
             }
             return;
         }

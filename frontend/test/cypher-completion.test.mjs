@@ -148,3 +148,19 @@ test("超长文档停止语义补全，原型同名属性及候选上限安全�
   assert.equal(result.options.length, 100);
   assert.ok(labels(result).includes("__proto__"));
 });
+
+test("固定CALL补全只提供已实现过程及已知参数，不建议组合RETURN", () => {
+  assert.ok(labels(complete("CA")).includes("CALL"));
+  assert.deepEqual(labels(complete("CALL ", true)), ["algo.reachability"]);
+  assert.equal(
+    complete("CALL alg").options[0].apply,
+    "algo.reachability($options)",
+  );
+  assert.deepEqual(labels(complete("call ALGO.rea")), ["reachability"]);
+  assert.deepEqual(
+    labels(complete("CALL algo.reachability($opt", false, ["options"])),
+    ["$options"],
+  );
+  assert.equal(complete("CALL algo.reachability($options) ", true), null);
+  assert.equal(complete("CALL unknown.", true), null);
+});

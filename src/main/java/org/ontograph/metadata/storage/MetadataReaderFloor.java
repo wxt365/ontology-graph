@@ -7,12 +7,13 @@ import java.util.List;
 import java.util.Set;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
+import org.ontograph.workbench.ReachabilityAssets;
 
 /**
  * 共享库的持久读取要求。只在显式维护命令中提升，启动验证不自动修改版本或能力。
  */
 public final class MetadataReaderFloor {
-    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY);
+    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY);
 
     private MetadataReaderFloor() {
     }

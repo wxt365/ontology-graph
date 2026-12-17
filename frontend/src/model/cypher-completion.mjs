@@ -7,6 +7,7 @@
 // 仅列出当前Cypher.g4支持的只读语法；补全不是语法验证，不承诺候选在任意位置都可执行。
 export const cypherKeywords = [
   "MATCH",
+  "CALL",
   "WHERE",
   "RETURN",
   "DISTINCT",
@@ -144,9 +145,13 @@ function patterns(values) {
       const kind =
         word === "(" &&
         clause === "MATCH" &&
-        ["MATCH", "-", "->", "<-", ",", "="].includes(previous?.toUpperCase() ?? "")
+        ["MATCH", "-", "->", "<-", ",", "="].includes(
+          previous?.toUpperCase() ?? "",
+        )
           ? "vertices"
-          : word === "[" && clause === "MATCH" && ["-", "<-"].includes(previous ?? "")
+          : word === "[" &&
+              clause === "MATCH" &&
+              ["-", "<-"].includes(previous ?? "")
             ? "edges"
             : word === "{" && ["vertices", "edges"].includes(frame?.kind ?? "")
               ? "properties"
@@ -159,7 +164,9 @@ function patterns(values) {
         parent: frame,
         quantified:
           word === "(" &&
-          ["ALL", "ANY", "NONE", "SINGLE"].includes(previous?.toUpperCase() ?? ""),
+          ["ALL", "ANY", "NONE", "SINGLE"].includes(
+            previous?.toUpperCase() ?? "",
+          ),
         local: null,
       });
       continue;
@@ -224,7 +231,7 @@ export function cypherCompletions(
     return null;
   const before = text.slice(0, position);
   if (tokens(before).blocked) return null;
-  const word = (/[\p{L}\p{N}_]*$/u.exec(before)?.[0] ?? "");
+  const word = /[\p{L}\p{N}_]*$/u.exec(before)?.[0] ?? "";
   const from = position - word.length,
     parsed = tokens(text.slice(0, from));
   const values = parsed.values,
@@ -246,7 +253,8 @@ export function cypherCompletions(
   }
   /** @param {Binding|undefined} binding @returns {Candidate[]} */
   function properties(binding) {
-    if (!binding || (binding.kind !== "vertices" && binding.kind !== "edges")) return [];
+    if (!binding || (binding.kind !== "vertices" && binding.kind !== "edges"))
+      return [];
     const items = catalog?.[binding.kind] ?? [],
       merged = new Map(/** @type {[string,Candidate][]} */ ([]));
     for (const item of items) {
@@ -260,7 +268,31 @@ export function cypherCompletions(
     }
     return [...merged.values()];
   }
-  if (last === "$" && values.at(-1)?.end === from) {
+  const procedure = values[0]?.text.toUpperCase() === "CALL";
+  if (procedure && values.length === 1) {
+    candidates = [
+      {
+        label: "algo.reachability",
+        type: "function",
+        apply: "algo.reachability($options)",
+        detail: "多起点影响范围 · 需要options对象参数",
+      },
+    ];
+  } else if (
+    procedure &&
+    values.length === 3 &&
+    values[1]?.text.toLowerCase() === "algo" &&
+    last === "."
+  ) {
+    candidates = [
+      {
+        label: "reachability",
+        type: "function",
+        apply: "reachability($options)",
+        detail: "完整范围、最近距离及稳定来源",
+      },
+    ];
+  } else if (last === "$" && values.at(-1)?.end === from) {
     start = from - 1;
     candidates = [...new Set(parameterNames)]
       .filter((name) => identifier.test(name))
@@ -270,6 +302,9 @@ export function cypherCompletions(
         detail: "查询参数",
         search: name,
       }));
+  } else if (procedure) {
+    // 固定过程不能组合RETURN/YIELD/LIMIT，完成调用后不提示普通MATCH关键字。
+    candidates = [];
   } else if (
     last === "." &&
     values.at(-2) &&
@@ -281,7 +316,8 @@ export function cypherCompletions(
       ? []
       : properties(variables.get(variable));
   } else if (
-    frame && (frame.kind === "vertices" || frame.kind === "edges") &&
+    frame &&
+    (frame.kind === "vertices" || frame.kind === "edges") &&
     (last === ":" || (frame.kind === "edges" && last === "|"))
   ) {
     candidates = (catalog?.[frame.kind] ?? []).map((item) =>
@@ -329,6 +365,7 @@ export function cypherCompletions(
     .sort((a, b) => a.label.localeCompare(b.label))
     .slice(0, 100)
     .map(({ search, ...value }) => value);
-  const to = position + (/^[\p{L}\p{N}_]*/u.exec(text.slice(position))?.[0].length ?? 0);
+  const to =
+    position + (/^[\p{L}\p{N}_]*/u.exec(text.slice(position))?.[0].length ?? 0);
   return options.length ? { from: start, to, options, filter: false } : null;
 }

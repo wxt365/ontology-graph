@@ -34,6 +34,7 @@ git diff --cached --name-status
 | --- | --- |
 | 了解架构和功能规划 | [总体设计](architecture/ontology_graph_bridge.md)、[研发规划](architecture/implementation-plan.md) |
 | 部署并接入服务 | [服务接入与监控](usage/service-reference.md)、[认证](usage/http-authentication.md) |
+| 查找连接、线程、查询并发和等待配置 | [并发与资源配置](usage/resource-budgets.md#连接线程与查询并发)、[查询准入](usage/query-admission.md) |
 | 建立映射并使用工作台 | [从表建立映射](usage/source-mapping-builder.md)、[工作台说明](usage/workbench.md) |
 | 编写和执行查询 | [Cypher参考](usage/query-reference.md)、[执行摘要](usage/query-execution-summary.md) |
 | 维护和恢复数据 | [元数据迁移](usage/metadata-migration.md)、[历史保留](usage/metadata-retention.md) |
@@ -46,11 +47,12 @@ git diff --cached --name-status
 - [编译器职责与行为合同](architecture/compiler-structure.md)
 - [Doris扫描原生投影去重](architecture/doris-scan-projections.md)
 - [前端会话与工作流](architecture/frontend-workflows.md)
-- [图算法对标与候选范围](architecture/graph-algorithm-scope.md)
+- [图算法对标、价值评估与候选范围](architecture/graph-algorithm-scope.md)
 - [图服务门面与领域协作者](architecture/graph-service-structure.md)
 - [图工作台设计](architecture/graph-workbench-design.md)
 - [功能完成情况与研发顺序](architecture/implementation-plan.md)
 - [元数据存储职责](architecture/metadata-storage-structure.md)
+- [多起点影响范围详细设计](architecture/multi-source-reachability.md)
 - [Ontology-Graph-Bridge（本体图查询与推理服务）架构与落地设计方案](architecture/ontology_graph_bridge.md)
 - [阶段 2 跨主机高可用开发设计](architecture/phase-2-ha.md)
 - [Doris 图查询执行策略与加速设计](architecture/query-acceleration.md)
@@ -67,6 +69,7 @@ git diff --cached --name-status
 - [冻结元数据库的查询历史到期维护](usage/database-query-expiration.md)
 - [草稿并发对照、合并候选与另存副本](usage/draft-reconciliation.md)
 - [草稿校验、样例预览与数据质量](usage/draft-review.md)
+- [度数、邻居数与关系分布](usage/graph-analytics.md)
 - [实例节点身份定位与属性加载](usage/element-lookup.md)
 - [执行观测与活跃查询诊断](usage/execution-observation.md)
 - [到期维护的只读恢复检查](usage/expiration-recovery-review.md)
@@ -86,6 +89,7 @@ git diff --cached --name-status
 - [多模式与共享变量：当前实现合同](usage/multi-pattern.md)
 - [邻居分页与画布批次](usage/neighbor-exploration.md)
 - [从画布查询两点最短路径](usage/path-exploration.md)
+- [多起点影响范围](usage/multi-source-reachability.md)
 - [发布差异与资产影响确认](usage/publication-review.md)
 - [查询准入与执行作用域](usage/query-admission.md)
 - [查询资产、参数与不可变修订](usage/query-assets.md)
@@ -112,6 +116,8 @@ git diff --cached --name-status
 - [统一检查入口](testing/checks.md)
 - [慢客户端与 Doris 连接故障验收](testing/fault-injection-acceptance.md)
 - [LDBC SNB Interactive v1 只读验收方案](testing/ldbc-snb-v1-acceptance.md)
+- [多起点影响范围静态夹具](testing/multi-source-reachability-cases.json)
+- [图聚合分析静态计数夹具](testing/graph-analytics-cases.json)
 - [阶段 1 MVP 功能验收矩阵](testing/mvp-acceptance.md)
 - [单机性能验收](testing/performance-acceptance.md)
 - [持续并发与连接复用验收](testing/sustained-load-acceptance.md)

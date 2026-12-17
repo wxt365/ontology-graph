@@ -217,7 +217,18 @@ public final class WorkbenchDocuments {
                     var entry = entries.next();
                     Schema.ident(entry.getKey());
                     var value = entry.getValue();
-                    if (value.isArray()) {
+                    if (value.isObject()) {
+                        require(parameters.size() == 1, "影响范围卡片必须且只能包含一个options参数");
+                        ReachabilityAssets.validateValue(QueryAssets.mapper(json).convertValue(value, Object.class));
+                        if (!card.bound()) {
+                            var call = org.ontograph.parser.CypherSyntax.parse(card.cypher).statement().procedureQuery();
+                            require(call != null && "algo".equalsIgnoreCase(call.namespace.getText())
+                                    && "reachability".equalsIgnoreCase(call.procedure.getText())
+                                    && call.argument.getText().substring(1).equals(entry.getKey()),
+                                    "对象参数仅用于独立的algo.reachability过程");
+                        }
+                        values++;
+                    } else if (value.isArray()) {
                         // 文档保留4096个总值的结构预算；运行时再按当前配置检查单个IN列表。
                         // 运行配置调低不能让已有看板变成不可读取的损坏文档。
                         values += value.size();

@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.ontograph.observability.QueryMetrics;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 
 /** 真实Doris验收的可选慢请求现场采集；不更改HTTP期限、不重发请求、不读取业务SQL或凭据。 */
@@ -86,6 +87,8 @@ public final class DorisRequestDiagnostics {
                             "stage", gauge.getId().getTag("stage"), "active", gauge.value()));
             }
             sample.put("metadataActiveStages", gauges);
+            // 已有脱敏快照只含阶段、指纹和计数，不输出查询正文、参数或源端凭据。
+            sample.put("activeQueries", server.getBean(QueryMetrics.class).activeQueries());
             new ObjectMapper().writeValue(directory.resolve("sample.json").toFile(), sample);
             System.err.println("Doris验收现场 requestId=" + requestId + " reason=" + reason + " directory=" + directory);
             // Thread.dump_to_file包含虚拟线程；两秒内未完成则停止诊断，不延长被测请求的HTTP期限。

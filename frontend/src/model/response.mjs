@@ -72,7 +72,7 @@ const queryContent = shape({
   cypher: text,
   parameters: record(
     shape({
-      type: member(["STRING", "INTEGER", "DECIMAL", "STRING_LIST", "NUMBER_LIST"]),
+      type: member(["STRING", "INTEGER", "DECIMAL", "STRING_LIST", "NUMBER_LIST", "REACHABILITY_OPTIONS"]),
       required: bool,
       defaultJson: optional(text),
     }),
