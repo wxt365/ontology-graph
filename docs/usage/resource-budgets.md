@@ -31,15 +31,17 @@ REST和Bolt访问Doris共用HikariCP。以下参数同样修改后重启生效�
 
 | 项目 | 配置项 | 环境变量 | 默认值 |
 | --- | --- | --- | ---: |
-| 最大JDBC连接数 | `spring.datasource.hikari.maximum-pool-size` | `GRAPH_DORIS_POOL_MAX_SIZE` | 8 |
+| 业务池最大JDBC连接数 | `spring.datasource.hikari.maximum-pool-size` | `GRAPH_DORIS_POOL_MAX_SIZE` | 8 |
 | 最小空闲连接数 | `spring.datasource.hikari.minimum-idle` | `GRAPH_DORIS_POOL_MIN_IDLE` | 1 |
 | 等待借连接的期限 | `spring.datasource.hikari.connection-timeout` | `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS` | 3000毫秒 |
+
+健康检查使用独立的`ontograph-doris-health`池，固定最多1个连接，仅供启动、集群心跳及运维健康探针使用。它复用业务池的端点、账号、驱动属性、网络与借用超时，身份校验SQL仍为5秒；业务查询不能使用此池。默认每实例最多8个业务连接加1个健康连接，共9个常规池连接，另须计算驱动取消等临时连接及元数据库连接。`GRAPH_DORIS_POOL_MAX_SIZE`不包含这个健康连接。两个池分别提供带pool标签的Hikari指标，关闭实例时分别释放。
 
 连接池限制实际数据库连接，查询执行额度还覆盖编译及结果整理，因此二者职责不同。查询额度大于连接池时，部分已准入请求可能等待JDBC连接。50毫秒准入等待、3000毫秒借连接等待、SQL执行期限及JDBC网络期限分别计算，不能相互替代；SQL及结果预算见[查询结果与SQL执行预算](query-result-limits.md)，网络期限见[服务接入](service-reference.md#连接池与并发)。
 
 ### 默认组合与调整
 
-默认使用32个Bolt连接、8个Bolt工作线程、8个共享查询额度、8个等待位置及8个Doris连接。这是当前控制资源占用的初始组合，不是由公式推导的最优值，也不是已经验证的最大容量。等待位置设为8，是为8个执行额度提供一倍的短时缓冲；50毫秒用于短时间交接额度，无法吸收长期过载。
+默认使用32个Bolt连接、8个Bolt工作线程、8个共享查询额度、8个等待位置及8个Doris业务连接，另有1个健康连接。这是当前控制资源占用的初始组合，不是由公式推导的最优值，也不是已经验证的最大容量。等待位置设为8，是为8个执行额度提供一倍的短时缓冲；50毫秒用于短时间交接额度，无法吸收长期过载。
 
 例如已有5个REST查询和3个Bolt查询占用全部8个执行额度，新查询只能在有界等待后取得额度，或收到繁忙拒绝。即使Bolt工作线程尚有空闲，也不能绕过共享额度。执行8个、等待8个只描述业务准入状态，不能理解为系统最多只能建立16条连接。
 
@@ -89,6 +91,8 @@ spring:
 | Frontier候选及列表单元格 | 131072 | `graph.query.max-final-cells` / `GRAPH_QUERY_MAX_FINAL_CELLS` | 服务重启 |
 | HTTP业务JSON请求体 | 1 MiB | `graph.http.request.max-body-bytes` / `GRAPH_HTTP_MAX_BODY_BYTES` | 服务重启 |
 | 单次查询保留的层明细 | 128 | `graph.diagnostics.max-detail-layers` / `GRAPH_DIAGNOSTICS_MAX_DETAIL_LAYERS` | 服务重启 |
+| 单次查询保留的SQL明细 | 128 | `graph.diagnostics.max-detail-statements` / `GRAPH_DIAGNOSTICS_MAX_DETAIL_STATEMENTS` | 服务重启 |
+| 摘要SQL源端关联注释 | false | `graph.diagnostics.sql-correlation-enabled` / `GRAPH_DIAGNOSTICS_SQL_CORRELATION_ENABLED` | 服务重启 |
 | 浏览器普通请求等待 | 75000毫秒 | `VITE_REQUEST_TIMEOUT_MS` | 重新打包前端 |
 | 浏览器控制请求等待 | 10000毫秒 | `VITE_CONTROL_TIMEOUT_MS` | 重新打包前端 |
 
@@ -102,6 +106,8 @@ graph:
             max-body-bytes: 1MB
     diagnostics:
         max-detail-layers: 128
+        max-detail-statements: 128
+        sql-correlation-enabled: false
 ```
 
 绑定值与单元格分别使用正整数，保留溢出探测空间。候选键、量词列表及原查询/量词参数共用绑定值预算，不能分别取得额外额度。单元格限制的是生成SQL的投影展开规模，包含NULL、字面量列和空关系的类型占位分支；空候选/空列表仍按该分支的投影列数计数，共享列表来源只登记一次。空聚合仍提交Doris以保留COUNT=0/null语义。计数使用long累计并在加法前检查剩余额度。查询结果字节数、路径数量和遍历总期限仍分别生效。

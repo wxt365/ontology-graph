@@ -1,6 +1,6 @@
 # 统一检查入口
 
-Java 21、Node 22.12+、Python 3为执行环境。先在frontend运行`npm ci --no-audit --no-fund`。所有Maven检查必须串行，运行中的验收服务使用独立只读jar，不运行target中会被构建覆盖的文件。
+Java 21、Node 22.12+、Python 3.11+为执行环境。LDBC工具使用扩展ISO日期解析，不能用macOS系统Python 3.9替代；检查入口和工具测试应使用同一Python解释器。先在frontend运行`npm ci --no-audit --no-fund`。所有Maven检查必须串行，运行中的验收服务使用独立只读jar，不运行target中会被构建覆盖的文件。
 
 ```sh
 python3 tools/check.py
@@ -21,6 +21,8 @@ Doris全组中的连接故障代理夹具要求单个FE根连接，例如`jdbc:m
 浏览器组必须先构建package，另外提供`JAVA_HOME`以及上述Doris参数，Doris URL必须为`jdbc:mysql://host:port/`根连接。需要Playwright及Chromium；可通过`WORKBENCH_PLAYWRIGHT_MODULE`、`WORKBENCH_CHROMIUM_PATH`指定已安装路径，MySQL驱动可用`WORKBENCH_JDBC_DRIVER_JAR`指定（默认从被测可执行jar中提取，确保与服务驱动一致）。脚本复制最终jar到临时只读文件，随机HTTP/运维端口、随机独立Doris库、FILE状态与随机HTTP账号，安装modern/探索/MVP样例，在finally停止进程并删除本次随机库和状态。全部e2e脚本逐个执行；`--browser-cases execution-recovery,workflow-sessions`可选择确定性异常时序。执行恢复、会话队列及图选择菜单的脚本拦截业务API，因此分别记录为浏览器替身证据，其他实际业务脚本连接隔离服务和Doris。日志位于`target/check-browser-service.log`。
 
 容量和持续负载使用[独立性能入口](performance-acceptance.md)串行执行，本检查入口不执行这些专项。FE重启/切换和跨主机演练须具备相应环境与授权。报告中的productionAcceptance仅说明报告范围，不代表独立专项的判定。
+
+阶段二剩余四项使用[高可用验收矩阵](phase-2-ha-acceptance.md)，逐项记录跨主机故障、N−1容量、入口/元数据库主备和具体版本升级回退。没有独立主机时可先运行文档中的隔离Docker模拟，但不得把同宿主容器证据记为跨物理主机验收。新增工具自检为`python3 -m unittest discover -s tools -p 'test_phase2_*.py'`，包含统计/回环HTTP及Docker资源隔离替身，不启动真实故障或持续负载。
 
 多起点工作台验收可选择以下三组，执行前按上述要求准备现有Doris、浏览器及已打包服务：
 

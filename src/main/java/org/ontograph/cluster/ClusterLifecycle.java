@@ -135,15 +135,21 @@ public final class ClusterLifecycle {
     }
 
     private void requireHealthy() {
+        long started = System.nanoTime();
         try {
             metadata.readerFloor();
         } catch (Exception error) {
+            LOG.warn("集群健康校验失败 dependency=METADATA_READER type={} elapsedMs={}",
+                    error.getClass().getSimpleName(), (System.nanoTime() - started) / 1000000);
             throw new ClusterFailure(503, "CLUSTER_READER_NOT_READY",
                     "元数据库读取要求不可确认或不受当前程序支持，实例不能接收新工作");
         }
+        started = System.nanoTime();
         try {
             graphs.verifyDoris();
         } catch (Exception error) {
+            LOG.warn("集群健康校验失败 dependency=DORIS type={} elapsedMs={}",
+                    error.getClass().getSimpleName(), (System.nanoTime() - started) / 1000000);
             throw new ClusterFailure(503, "CLUSTER_NOT_READY", "Doris暂不可用，实例不能接收新工作");
         }
         if (boltProperties.isEnabled() && !bolt.isRunning())
@@ -156,6 +162,8 @@ public final class ClusterLifecycle {
     void heartbeat() {
         if (!updates.tryLock()) return;
         long token;
+        long observedStart = System.nanoTime();
+        String stage = "HEALTH";
         try {
             synchronized (stateLock) {
                 if (!registered || closed || stopping) return;
@@ -179,23 +187,30 @@ public final class ClusterLifecycle {
                 next = draining ? WorkAdmission.State.DRAINING
                         : healthy ? WorkAdmission.State.READY : WorkAdmission.State.UNAVAILABLE;
             }
+            stage = "MEMBER_RENEW";
             repository.heartbeat(properties.node(), identity.id(), next.name(), properties.leaseMs());
             synchronized (stateLock) {
                 if (!current(token)) return;
                 admission.renewAt(next, properties.leaseMs(), started, wall);
             }
+            long elapsedMs = (System.nanoTime() - started) / 1000000;
+            if (elapsedMs >= properties.leaseMs())
+                LOG.warn("集群续租响应已超过原租约 elapsedMs={} leaseMs={}", elapsedMs, properties.leaseMs());
+            stage = "EXECUTION_REFRESH";
             repository.refresh(identity.id(), executions.trackedLeases().stream()
                     .map(value -> new ClusterRepository.Lease(value.subject(), value.graph(), value.id())).toList(), properties.recoveryMs());
             synchronized (stateLock) {
                 if (!current(token)) return;
             }
+            stage = "CLEANUP";
             repository.cleanup();
         } catch (Exception error) {
             synchronized (stateLock) {
                 if (closed || stopping) return;
                 admission.unavailable();
             }
-            LOG.warn("集群心跳或执行归属续期失败；停止接收新工作并保留原执行观察");
+            LOG.warn("集群心跳或执行归属续期失败 stage={} type={} elapsedMs={}；停止接收新工作并保留原执行观察",
+                    stage, error.getClass().getSimpleName(), (System.nanoTime() - observedStart) / 1000000);
         } finally {
             updates.unlock();
         }

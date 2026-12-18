@@ -10,7 +10,11 @@ public class LdbcDorisData {
 
     public static void main(String[] args) throws Exception {
         String action = args[0], database = args[1];
-        if (!database.matches("graph_perf_[a-f0-9]{32}"))
+        boolean ownedExisting = Set.of("install-owned", "check", "analyze", "query").contains(action) && args.length >= 3
+                && database.matches("graph_ui_[a-f0-9]{32}")
+                && Files.readString(Path.of(args[args.length - 1])).equals(database);
+        boolean installOwned = ownedExisting && action.equals("install-owned");
+        if (!database.matches("graph_perf_[a-f0-9]{32}") && !ownedExisting)
             throw new IllegalArgumentException("只允许随机验收库");
         var properties = new Properties();
         properties.setProperty("user", System.getenv("GRAPH_USER"));
@@ -25,8 +29,9 @@ public class LdbcDorisData {
                 System.out.println("{\"dropped\":true}");
                 return;
             }
-            if (action.equals("create")) {
-                statement.execute("CREATE DATABASE " + database);
+            if (action.equals("create") || installOwned) {
+                // Docker验收只在已有所有权标记的随机库安装表，不接管或删除其他库。
+                if (!installOwned) statement.execute("CREATE DATABASE " + database);
                 statement.execute("USE " + database);
                 String tail = " BUCKETS 4 PROPERTIES ('replication_num'='1')";
                 statement.execute("CREATE TABLE snb_person (id BIGINT NOT NULL,first_name VARCHAR(128),last_name VARCHAR(128),"

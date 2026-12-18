@@ -10,7 +10,7 @@
 
 连接数、Bolt工作线程、共享查询额度、等待队列与连接池的区别、配置项、环境变量及调整关系，统一见[并发配置说明](resource-budgets.md#连接线程与查询并发)。
 
-REST 和 Bolt 访问 Doris 共用 HikariCP。连接池参数位于 `src/main/resources/application.yml`，使用 `spring.datasource.hikari.*` 配置。可用环境变量调整 `GRAPH_DORIS_POOL_MAX_SIZE`（默认 8）、`GRAPH_DORIS_POOL_MIN_IDLE`（默认 1）和 `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS`（默认 3000 毫秒）。借用连接超时与查询执行超时分别计算。Connector/J 另配置 `GRAPH_DORIS_CONNECT_TIMEOUT_MS`（默认 3000）及 `GRAPH_DORIS_SOCKET_TIMEOUT_MS`（默认 60000），用于实际网络连接/读取期限，URL 中的同名配置也需一致核对。`graph.max-concurrent-queries` / `GRAPH_MAX_CONCURRENT_QUERIES` 控制两种协议共用的并发查询执行额度（默认 8），满额时 REST 返回 `503 QUERY_BUSY`，Bolt 返回临时不可用错误。
+REST 和 Bolt 访问 Doris 共用 HikariCP 业务池。连接池参数位于 `src/main/resources/application.yml`，使用 `spring.datasource.hikari.*` 配置。可用环境变量调整 `GRAPH_DORIS_POOL_MAX_SIZE`（默认 8）、`GRAPH_DORIS_POOL_MIN_IDLE`（默认 1）和 `GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS`（默认 3000 毫秒）。健康检查另有独立的最多1个连接，默认每实例常规池连接总上限为9，完整预算见[资源说明](resource-budgets.md#doris连接池)。借用连接超时与查询执行超时分别计算。Connector/J 另配置 `GRAPH_DORIS_CONNECT_TIMEOUT_MS`（默认 3000）及 `GRAPH_DORIS_SOCKET_TIMEOUT_MS`（默认 60000），用于实际网络连接/读取期限，URL 中的同名配置也需一致核对。`graph.max-concurrent-queries` / `GRAPH_MAX_CONCURRENT_QUERIES` 控制两种协议共用的并发查询执行额度（默认 8），满额时 REST 返回 `503 QUERY_BUSY`，Bolt 返回临时不可用错误。
 
 ### Doris 集群入口
 

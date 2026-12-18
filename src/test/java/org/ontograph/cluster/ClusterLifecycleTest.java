@@ -43,6 +43,7 @@ class ClusterLifecycleTest {
                 Map.of("node-a", URI.create("http://127.0.0.1:18080"), "node-b", URI.create("http://127.0.0.1:18081")),
                 10000, 30000, 3600000, 1000, 60000, 8);
         final WorkAdmission admission = new WorkAdmission(properties);
+        final GraphService graphs = mock(GraphService.class);
         final ClusterLifecycle lifecycle;
         final ApplicationReadyEvent readyEvent;
         final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
@@ -114,7 +115,6 @@ class ClusterLifecycleTest {
             var field = MetadataStorage.class.getDeclaredField("database");
             field.setAccessible(true);
             field.set(storage, new MetadataDatabase(source, MetadataDatabase.Dialect.POSTGRESQL, 5));
-            var graphs = mock(GraphService.class);
             doAnswer(call -> {
                 if (blockHealth.get()) {
                     healthEntered.countDown();
@@ -148,6 +148,34 @@ class ClusterLifecycleTest {
             release.countDown();
             lifecycle.close();
             workers.close();
+        }
+    }
+
+    @Test
+    void heartbeat_dorisFailure_logsSafeDependencyAndKeepsFailClosedUntilVerifiedRecovery() throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ClusterLifecycle.class);
+        var logs = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        logs.start();
+        logger.addAppender(logs);
+        try (var f = new Fixture()) {
+            doThrow(new SQLTransientConnectionException("private-password-and-url", "08001"))
+                    .when(f.graphs).verifyDoris();
+            f.lifecycle.heartbeat();
+            assertFalse(f.admission.accepting());
+            assertEquals(WorkAdmission.State.UNAVAILABLE, f.admission.state());
+            assertEquals("UNAVAILABLE", f.storedState.get());
+            assertEquals(1, logs.list.size());
+            var event = logs.list.getFirst();
+            assertTrue(event.getFormattedMessage().contains("dependency=DORIS type=SQLTransientConnectionException"));
+            assertFalse(event.getFormattedMessage().contains("private-password-and-url"));
+            assertNull(event.getThrowableProxy());
+            doNothing().when(f.graphs).verifyDoris();
+            f.lifecycle.heartbeat();
+            assertTrue(f.admission.accepting());
+            assertEquals("READY", f.storedState.get());
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
         }
     }
 

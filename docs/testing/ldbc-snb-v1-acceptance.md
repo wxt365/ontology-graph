@@ -80,7 +80,7 @@ git -C ldbc_snb_interactive_v1_impls checkout --detach 11db98cc2ba14c33492f6c0c3
 
 ## 8. 可执行的规模验收工具
 
-[ldbc_acceptance.py](../../tools/ldbc_acceptance.py) 已实现当前只读子集的全分片导入、独立结果校验及有界混合负载。它与原小样本 JUnit 入口独立，不修改原固定数量断言。需要 Java 21、Python 3.10+、已构建的最终 JAR 和固定提交的查询模板。下载 `.tar.zst` 数据还需要 zstd。
+[ldbc_acceptance.py](../../tools/ldbc_acceptance.py) 已实现当前只读子集的全分片导入、独立结果校验及有界混合负载。它与原小样本 JUnit 入口独立，不修改原固定数量断言。需要 Java 21、Python 3.11+、已构建的最终 JAR 和固定提交的查询模板。下载 `.tar.zst` 数据还需要 zstd。
 
 选择官方 `CsvMergeForeign-StringDateFormatter` 格式，将解压后含 `dynamic/` 和 `static/` 的目录传给 `--data`。工具处理当前映射所需的 person、place、post、comment、person_knows_person 全部分片，未导入的其他 LDBC 类型不计为覆盖。SF 比例因子由调用者指定，必须与实际数据包一致。
 

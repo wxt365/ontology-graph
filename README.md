@@ -120,13 +120,16 @@ RETURN p
 | [多起点影响范围](docs/usage/multi-source-reachability.md) | 多源BFS返回范围、最近距离及稳定来源；工作台支持多选起点、结果导出、保存查询及看板复用 |
 | [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
-当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。当前产物已在独立Doris集群完成SF1五类只读正确性与容量采样，以及16客户端一小时REST/Bolt混合负载。此前修复产物进一步通过SF1一小时混合协议验收，完成2,114,177次正确查询，成功吞吐约587.24次/秒、繁忙比例0.22%、未知错误为0；Bolt连接回收和多FE取消缺陷已修复，历史通信/超时按当前未复现关闭并保留原始失败，断连管线异常随后完成修复及619项普通、64项真实Doris回归；最新产物一小时测试按用户要求中止，未形成新的完整长稳结论；结果范围及后续生产验收要求见[功能范围](docs/project/project-status.md)和[已知问题](docs/project/known-issues.md)。
+当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入、显式事务或加权最短路。多次 SQL 查询之间没有统一快照。
+
+阶段二研发与本轮指定的本机Docker模拟验收已完成，覆盖节点故障恢复、入口切换、PostgreSQL同步主备重建回切及固定新旧版本升级/回退。最终产物通过SF1五类只读查询的单实例、三实例与N−1三个60秒窗口，非预期错误为0；本轮未运行一小时测试。物理跨主机和生产SLO仍须按目标部署验收，完整结果与历史长稳范围见[功能范围](docs/project/project-status.md#阶段二本轮交付结论)和[已知问题](docs/project/known-issues.md)。
 
 ## 文档
 
 [完整文档索引与目录说明](docs/README.md)
 
-- **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [图算法价值与实施候选](docs/architecture/graph-algorithm-scope.md#评估结论) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
+- **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [阶段三图算法规划](docs/architecture/graph-algorithm-scope.md) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
+- **阶段二验收** · [跨主机、N−1容量、主备切换与版本升级回退](docs/testing/phase-2-ha-acceptance.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
 - **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
 - **图分析模板** · [入度、出度、不同邻居及关系分布](docs/usage/graph-analytics.md) · [可运行示例](examples/graph-analytics/README.md)
@@ -136,7 +139,7 @@ RETURN p
 
 欢迎在 [Issues](https://github.com/wxt365/ontology-graph/issues) 报告问题，也欢迎提交 Pull Request。报告查询问题时，请附上 Doris 版本、脱敏后的最小映射、Cypher、预期结果和实际结果。
 
-[后端](docs/architecture/backend-packages.md)使用 Java 21 和 Spring Boot，[工作台](frontend/)使用 React 和 TypeScript。安装 Python 3 后，可在仓库根目录运行不依赖 Doris 的基础检查。
+[后端](docs/architecture/backend-packages.md)使用 Java 21 和 Spring Boot，[工作台](frontend/)使用 React 和 TypeScript。安装 Python 3.11 或以上版本后，可在仓库根目录运行不依赖 Doris 的基础检查。
 
 ```sh
 (cd frontend && npm ci --no-audit --no-fund)

@@ -158,7 +158,7 @@ public final class QueryCancellation {
         return new QuerySummary(0, "unknown", "NOT_SELECTED", outcome, "preparation", elapsed,
                 java.util.Map.of("preparation", elapsed), null, diagnosticAttempts(), diagnosticExecutions(), diagnosticRows(),
                 java.util.Map.of(), java.util.List.of(), 0, code == null ? null : new QuerySummary.Failure(code, "preparation", null, null),
-                null, null, null, 0, "NOT_COLLECTED");
+                null, null, null, 0, "NOT_COLLECTED", java.util.List.of(), 0, null);
     }
 
     public void finishDiagnostics(String outcome, String code) {

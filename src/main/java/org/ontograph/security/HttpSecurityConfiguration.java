@@ -2,6 +2,7 @@ package org.ontograph.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
 import org.springframework.boot.actuate.autoconfigure.security.servlet.EndpointRequest;
 import org.springframework.boot.actuate.autoconfigure.web.server.ManagementServerProperties;
 import org.springframework.boot.actuate.endpoint.web.WebServerNamespace;
@@ -30,6 +31,7 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationCo
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.web.context.support.WebApplicationContextUtils;
+import org.springframework.web.filter.CompositeFilter;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -148,10 +150,12 @@ public class HttpSecurityConfiguration {
     }
 
     @Bean
-    FilterRegistrationBean<StandaloneReaderFilter> readerFilterRegistration(ObjectProvider<StandaloneReaderFilter> reader) {
+    FilterRegistrationBean<Filter> readerFilterRegistration(ObjectProvider<StandaloneReaderFilter> reader) {
         // 不用ConditionalOnBean依赖扫描顺序；MVC切片或集群模式可以没有此过滤器。
-        var registration = new FilterRegistrationBean<StandaloneReaderFilter>();
-        reader.ifAvailable(registration::setFilter);
+        var filter = reader.getIfAvailable();
+        // 容器在判断enabled之前读取过滤器描述；缺席时使用空组合过滤器，注册仍保持禁用。
+        // 不能返回null：Boot按声明类型收集初始化器时会将NullBean判为类型不匹配。
+        var registration = new FilterRegistrationBean<Filter>(filter == null ? new CompositeFilter() : filter);
         registration.setEnabled(false);
         return registration;
     }

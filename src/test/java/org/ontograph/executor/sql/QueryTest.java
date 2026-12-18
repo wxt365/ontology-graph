@@ -37,6 +37,48 @@ class QueryTest {
         new Query.ResultBudget(policy).addRow(List.of("中文", 1L));
     }
 
+    @Test void budget_integralValues_preserveExactDecimalBoundaries() {
+        for (long value : new long[]{Long.MIN_VALUE, Long.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE, 0})
+            assertNumberBudget(value);
+        for (long power = 1; ; power *= 10) {
+            for (long value : new long[]{power - 1, power, power + 1, -power + 1, -power, -power - 1})
+                assertNumberBudget(value);
+            if (power > Long.MAX_VALUE / 10) break;
+        }
+        var random = new java.util.Random(4901);
+        for (int i = 0; i < 1_000; i++) {
+            assertNumberBudget(random.nextLong());
+            assertNumberBudget(random.nextInt());
+            assertNumberBudget((short) random.nextInt());
+            assertNumberBudget((byte) random.nextInt());
+        }
+    }
+
+    @Test void budget_otherNumberTypes_preserveTheirOwnRepresentation() {
+        for (Number value : List.<Number>of(new java.math.BigInteger("170141183460469231731687303715884105727"),
+                new java.math.BigDecimal("1.0000E+100"), new java.math.BigDecimal("-0.00000100"),
+                0.0, -0.0, 1.0e100, Float.MIN_VALUE, Float.NaN, Double.POSITIVE_INFINITY,
+                new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE))) {
+            assertNumberBudget(value);
+        }
+    }
+
+    private static void assertNumberBudget(Number value) {
+        // 独立使用原十进制表示核对公开预算边界，覆盖恰好通过、少1字节和累计超限。
+        int size = value.toString().length() + 3;
+        new Query.ResultBudget(new Query.ExecutionLimits(30, size, size)).addRow(List.of(value));
+        var row = assertThrows(Query.ResultLimit.class,
+                () -> new Query.ResultBudget(new Query.ExecutionLimits(30, size - 1, size)).addRow(List.of(value)),
+                () -> "数值边界计数不符：" + value);
+        assertEquals("ROW_BYTES", row.limit().constraint());
+        assertEquals(size, row.limit().observed());
+        var budget = new Query.ResultBudget(new Query.ExecutionLimits(30, size, 2L * size - 1));
+        budget.addRow(List.of(value));
+        var total = assertThrows(Query.ResultLimit.class, () -> budget.addRow(List.of(value)));
+        assertEquals("RESULT_BYTES", total.limit().constraint());
+        assertEquals(2L * size, total.limit().observed());
+    }
+
     @Test
     void execute_bigInteger_usesExactDecimalBindingWithoutChangingOtherParameters() throws Exception {
         var db = mock(Connection.class);

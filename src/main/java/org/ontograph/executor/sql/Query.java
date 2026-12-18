@@ -103,6 +103,8 @@ public final class Query {
      * 按标量的 JSON 表示估算负载，限制累积结果；不代表 JDBC 驱动的峰值内存上限。
      */
     public static final class ResultBudget {
+        /** 整数计数每轮移除4个十进制位，避免逐个值创建临时字符串。 */
+        private static final long DECIMAL_CHUNK = 10_000L;
         private final ExecutionLimits limits;
         private long bytes;
 
@@ -191,9 +193,25 @@ public final class Query {
                 return size;
             }
             if (value instanceof byte[] binary) return 2 + ((binary.length + 2L) / 3) * 4;
+            if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte)
+                return integerBytes(((Number) value).longValue());
             if (value instanceof Number number) return number.toString().length();
             // 日期的最终字符串在 GraphService 中规范化，此处给出足够的预留量。
             return 64;
+        }
+
+        private static long integerBytes(long value) {
+            // 在负数域计数，Long.MIN_VALUE也可直接处理，不对最小负数取绝对值。
+            long remaining = value > 0 ? -value : value;
+            long size = value < 0 ? 2 : 1; // 至少1位数字，负数另计符号。
+            while (remaining <= -DECIMAL_CHUNK) {
+                remaining /= DECIMAL_CHUNK;
+                size += 4;
+            }
+            if (remaining <= -1_000) size += 3;
+            else if (remaining <= -100) size += 2;
+            else if (remaining <= -10) size++;
+            return size;
         }
     }
 
@@ -255,16 +273,21 @@ public final class Query {
         if (timeoutSeconds < 1) throw new IllegalArgumentException("SQL执行期限必须为正整数秒");
         Objects.requireNonNull(limits, "执行预算不能为空");
         try (var call = cancellation.statement()) {
-            var rows = executeStatement(db, plan, timeoutSeconds, cancellation, call, limits);
-            call.success();
-            return rows;
+            try {
+                var rows = executeStatement(db, plan, timeoutSeconds, cancellation, call, limits);
+                call.success();
+                return rows;
+            } catch (SQLException | RuntimeException error) {
+                call.failed(error);
+                throw error;
+            }
         }
     }
 
     private static List<List<Object>> executeStatement(Connection db, Compiler.Plan plan, int timeoutSeconds,
             QueryCancellation cancellation, QueryObservation.StatementCall call, ExecutionLimits limits) throws SQLException {
         // 这里只关闭语句和结果集，连接由调用方管理，使多阶段查询可以复用它。
-        var stmt = db.prepareStatement(plan.sql());
+        var stmt = db.prepareStatement(call.diagnosticSql(plan.sql(), timeoutSeconds));
         try (var closedStatement = cancellation.closing(stmt)) {
             stmt.setQueryTimeout(timeoutSeconds);
             // Doris 使用 Connector/J 的逐行读取模式，避免先在驱动中缓存全部结果。

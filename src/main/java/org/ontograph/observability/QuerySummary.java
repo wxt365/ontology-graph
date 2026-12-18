@@ -11,11 +11,13 @@ public record QuerySummary(long schemaVersion, String mode, String reason, Strin
                            long sqlAttempts, long sqlExecutions, long jdbcRows, Map<String, Long> work,
                            List<Layer> layers, long omittedLayers, Failure failure, Long returnedRows,
                            Boolean resultTruncated,
-                           Long dorisScannedRows, int profiledStatements, String profileStatus) {
+                           Long dorisScannedRows, int profiledStatements, String profileStatus,
+                           List<Statement> statements, long omittedStatements, String requestId) {
     public QuerySummary {
         stageMs = Map.copyOf(stageMs);
         work = Map.copyOf(work);
         layers = List.copyOf(layers);
+        statements = List.copyOf(statements);
     }
 
     /**
@@ -26,6 +28,14 @@ public record QuerySummary(long schemaVersion, String mode, String reason, Strin
     }
 
     public record Failure(String code, String stage, Long layer, Limit limit) {
+    }
+
+    /**
+     * 单条Doris语句的脱敏执行摘要；不保存SQL、参数、表名、查询ID或异常正文。
+     */
+    public record Statement(long sequence, Long layer, long elapsedMs, long jdbcRows,
+                            int timeoutSeconds, boolean executed, boolean success, String failureCode,
+                            boolean sourceCorrelated) {
     }
 
     /**

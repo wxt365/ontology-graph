@@ -53,6 +53,10 @@ graph:
     diagnostics:
         # 每次查询保留的层明细，默认128；0只保留汇总。不会限制实际遍历层数。
         max-detail-layers: ${GRAPH_DIAGNOSTICS_MAX_DETAIL_LAYERS:128}
+        # 显式执行摘要最多保留的逐条SQL明细；0仅保留累计数，不改变SQL执行/超时预算。
+        max-detail-statements: ${GRAPH_DIAGNOSTICS_MAX_DETAIL_STATEMENTS:128}
+        # 专项诊断时显式开启，只给已启用执行摘要的通用SQL附加脱敏关联注释；可能影响源端缓存键。
+        sql-correlation-enabled: ${GRAPH_DIAGNOSTICS_SQL_CORRELATION_ENABLED:false}
     # 仅记录执行服务耗时、状态与语句指纹，不记录 Cypher 原文或参数；0 关闭慢查询日志。
     slow-query-threshold-ms: ${GRAPH_SLOW_QUERY_THRESHOLD_MS:1000}
     http:
@@ -151,6 +155,7 @@ spring:
             connection-timeout: ${GRAPH_DORIS_POOL_CONNECTION_TIMEOUT_MS:3000}
             idle-timeout: ${GRAPH_DORIS_POOL_IDLE_TIMEOUT_MS:600000}
             max-lifetime: ${GRAPH_DORIS_POOL_MAX_LIFETIME_MS:1800000}
+            # 仅限制业务池；健康探针另有独立的最多1个连接，实例常规总上限为此值+1。
             maximum-pool-size: ${GRAPH_DORIS_POOL_MAX_SIZE:8}
             minimum-idle: ${GRAPH_DORIS_POOL_MIN_IDLE:1}
             pool-name: ontograph-doris

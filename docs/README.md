@@ -47,7 +47,7 @@ git diff --cached --name-status
 - [编译器职责与行为合同](architecture/compiler-structure.md)
 - [Doris扫描原生投影去重](architecture/doris-scan-projections.md)
 - [前端会话与工作流](architecture/frontend-workflows.md)
-- [图算法对标、价值评估与候选范围](architecture/graph-algorithm-scope.md)
+- [阶段三：图算法与关系分析](architecture/graph-algorithm-scope.md)
 - [图服务门面与领域协作者](architecture/graph-service-structure.md)
 - [图工作台设计](architecture/graph-workbench-design.md)
 - [功能完成情况与研发顺序](architecture/implementation-plan.md)
@@ -119,6 +119,7 @@ git diff --cached --name-status
 - [多起点影响范围静态夹具](testing/multi-source-reachability-cases.json)
 - [图聚合分析静态计数夹具](testing/graph-analytics-cases.json)
 - [阶段 1 MVP 功能验收矩阵](testing/mvp-acceptance.md)
+- [阶段二高可用验收矩阵](testing/phase-2-ha-acceptance.md)
 - [单机性能验收](testing/performance-acceptance.md)
 - [持续并发与连接复用验收](testing/sustained-load-acceptance.md)
 

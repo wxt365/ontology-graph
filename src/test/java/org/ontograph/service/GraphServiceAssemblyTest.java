@@ -13,6 +13,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,21 +33,39 @@ class GraphServiceAssemblyTest {
     @TempDir Path root;
 
     @Test void spring_singleConstructorBindsStorageLimitsAndLifecycle_withoutTestFactory() throws Exception {
-        var source = mock(DataSource.class);
+        var source = new HikariDataSource();
+        var delegate = mock(DataSource.class);
+        when(delegate.getLoginTimeout()).thenReturn(1);
         var connection = mock(Connection.class);
+        var healthConnection = mock(Connection.class);
+        source.setPoolName("test-assembly-business");
+        source.setDataSource(delegate);
+        source.setMaximumPoolSize(1);
+        source.setMinimumIdle(0);
+        source.setConnectionTimeout(250);
+        source.setValidationTimeout(250);
+        for (var db : List.of(connection, healthConnection)) {
+            when(db.isValid(anyInt())).thenReturn(true);
+            when(db.getAutoCommit()).thenReturn(true);
+            when(db.getTransactionIsolation()).thenReturn(Connection.TRANSACTION_READ_COMMITTED);
+        }
         var statement = mock(Statement.class);
         var rows = mock(ResultSet.class);
-        when(source.getConnection()).thenReturn(connection);
-        when(connection.createStatement()).thenReturn(statement);
+        // 健康池先启动，业务池在首个查询才借连接；两个真实Hikari池使用不同的受控JDBC连接。
+        when(delegate.getConnection()).thenReturn(healthConnection, connection);
+        when(healthConnection.createStatement()).thenReturn(statement);
         when(statement.executeQuery("SELECT @@version_comment, DATABASE()")).thenReturn(rows);
         when(rows.next()).thenReturn(true);
         when(rows.getString(1)).thenReturn("Apache Doris test fixture");
         when(rows.getString(2)).thenReturn("example");
         var registry = new SimpleMeterRegistry();
+        source.setMetricsTrackerFactory(new MicrometerMetricsTrackerFactory(registry));
         try {
-            new ApplicationContextRunner().withUserConfiguration(GraphService.class, MetadataStorage.class)
+            new ApplicationContextRunner().withUserConfiguration(GraphService.class, MetadataStorage.class,
+                            DorisHealthConnections.class)
                     .withBean(ObjectMapper.class, ObjectMapper::new)
                     .withBean(DataSource.class, () -> source)
+                    .withBean(MeterRegistry.class, () -> registry)
                     .withBean(QueryMetrics.class, () -> new QueryMetrics(registry, 0))
                     .withBean(InstanceIdentity.class, InstanceIdentity::new)
                     .withPropertyValues("graph.state-dir=" + root, "graph.max-concurrent-queries=1",
@@ -53,13 +74,17 @@ class GraphServiceAssemblyTest {
                             "graph.query.max-list-values=2", "graph.query.max-final-parameters=1",
                             "graph.query.max-final-cells=7", "graph.reachability.max-sources=2")
                     .run(context -> {
-                        assertNull(context.getStartupFailure());
+                        if (context.getStartupFailure() != null)
+                            fail("Spring装配失败", context.getStartupFailure());
                         assertEquals(1, GraphService.class.getConstructors().length);
                         assertTrue(context.getBean(GraphService.class).schema("absent").isEmpty());
                         assertTrue(Files.isDirectory(root));
-                        verify(source, times(1)).getConnection();
+                        assertFalse(source.isRunning(), "启动校验不能初始化业务池");
+                        assertEquals(1, context.getBeansOfType(DataSource.class).size());
                         verify(statement).setQueryTimeout(5);
-                        verify(connection).close();
+                        var health = (HikariDataSource) context.getBean(DorisHealthConnections.class).source();
+                        assertEquals(0, health.getHikariPoolMXBean().getActiveConnections());
+                        assertEquals(1, health.getMaximumPoolSize());
                         assertEquals(3, context.getBean(QueryResultLimits.class).maxResultRows());
                         assertEquals(64, context.getBean(QueryResultLimits.class).maxRowBytes().toBytes());
                         // 同一正式门面使用绑定值编译和截断，不只验证配置Bean本身。
@@ -81,7 +106,7 @@ class GraphServiceAssemblyTest {
                         assertTrue(page.truncated());
                         verify(query).setQueryTimeout(37);
                         verify(connection).prepareStatement(argThat(sql -> sql.endsWith("LIMIT 4")));
-                        verify(connection, times(2)).close();
+                        assertEquals(0, source.getHikariPoolMXBean().getActiveConnections());
                         var error = assertThrows(IllegalArgumentException.class,
                                 () -> context.getBean(GraphService.class).query(published,
                                         "MATCH (n:person) WHERE n.name IN $names RETURN n.name",
@@ -92,7 +117,7 @@ class GraphServiceAssemblyTest {
                         assertEquals("IN 列表最多允许 2 个值", assertThrows(IllegalArgumentException.class,
                                 () -> context.getBean(GraphService.class).validateAsset(published, content,
                                         Map.of("names", List.of("a", "b", "c")))).getMessage());
-                        verify(source, times(2)).getConnection();
+                        assertEquals(1, acquisitions(registry));
                         // 正式门面必须把配置传到Frontier，超限后不能再执行最终回填SQL。
                         var seedRows = mock(ResultSet.class);
                         when(query.executeQuery()).thenReturn(seedRows);
@@ -104,7 +129,7 @@ class GraphServiceAssemblyTest {
                                         "MATCH (a:person)-[:knows*0]->(b:person) RETURN count(*)", Map.of()));
                         assertEquals("最终 SQL 绑定值", budgetFailure.limit().constraint());
                         assertEquals(1, budgetFailure.limit().maximum());
-                        verify(source, times(3)).getConnection();
+                        assertEquals(2, acquisitions(registry));
                         verify(seedRows).close();
                         assertEquals(2, context.getBean(org.ontograph.executor.frontier.ReachabilityLimits.class).maxSources());
                         var options = Map.of("mappingVersion", 1, "sources", java.util.Collections.nCopies(3, Map.of("elementId", "invalid")),
@@ -113,8 +138,12 @@ class GraphServiceAssemblyTest {
                                 () -> context.getBean(GraphService.class).query(published,
                                         "CALL algo.reachability($options)", Map.of("options", options)));
                         assertTrue(sourcesFailure.getMessage().contains("去重前最多2项"));
-                        verify(source, times(3)).getConnection();
+                        assertEquals(2, acquisitions(registry));
                     });
         } finally { registry.close(); }
+    }
+
+    private long acquisitions(MeterRegistry registry) {
+        return registry.get("hikaricp.connections.acquire").tag("pool", "test-assembly-business").timer().count();
     }
 }

@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.sql.GraphElements;
+import org.ontograph.executor.sql.DistanceScan;
 import org.ontograph.executor.sql.Query;
 import org.ontograph.executor.sql.TraversalSql;
 import org.ontograph.metadata.Schema;
@@ -133,9 +134,9 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
             var segment = new VariablePath.Segment(startLabel, finishLabel, relations, direction.name(), 0, maxHops, true);
             for (int depth = 0; depth < maxHops && !frontier.isEmpty(); depth++) {
                 check();
-                // 距离查询不需要保存前驱链。无向前沿已超过一个SQL批次时，从两端优先扩展较小前沿。
-                // 小前沿及路径对象仍沿用原搜索，避免为简单查询额外读取第二端邻接。
-                if (!trace && direction == Direction.BOTH && frontier.size() > limits.batchSize())
+                // 距离查询不需要保存前驱链。源端出现分支后，优先扩展两端中较小的前沿。
+                // 批量大小只控制SQL绑定数量，不能据此预测下一层分支；单链与路径对象仍沿用原搜索。
+                if (!trace && direction == Direction.BOTH && frontier.size() > 1)
                     return searchDistance(frontier, visited, target, visitedBudget, segment);
                 cancellation.observation().add(QueryObservation.Work.LAYERS, 1);
                 cancellation.observation().frontier(frontier.size());
@@ -229,7 +230,8 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
                 // depth记录两端已展开深度之和，与总跳数边界一致；sequence仍表示真实SQL读取顺序。
                 try (var layer = cancellation.observation().layer(0, leftDepth + rightDepth + 1, frontier.size(), true)) {
                     for (var group : groups.entrySet()) {
-                        for (var expansion : TraversalSql.expansions(schema, segment, group.getKey())) {
+                        var expansions = TraversalSql.expansions(schema, segment, group.getKey());
+                        for (var scan : DistanceScan.group(expansions)) {
                             var states = group.getValue();
                             for (int offset = 0; offset < states.size(); offset += limits.batchSize()) {
                                 check();
@@ -237,18 +239,19 @@ public record ShortestPath(Schema schema, String startLabel, String finishLabel,
                                 var parents = new HashSet<VertexKey>();
                                 batch.forEach(state -> parents.add(key(state.vertex)));
                                 var ids = batch.stream().map(state -> state.vertex.value()).toList();
-                                var rows = run(TraversalSql.neighbors(schema, expansion, ids, limits.maxNeighbors() - neighbors, true));
+                                var rows = run(scan.neighbors(schema, ids, limits.maxNeighbors() - neighbors));
                                 cancellation.observation().add(QueryObservation.Work.NEIGHBORS, rows.size());
                                 neighbors += rows.size();
                                 if (neighbors > limits.maxNeighbors()) throw limit("单层邻接记录", limits.maxNeighbors());
                                 for (var row : rows) {
                                     check();
                                     layerBudget.addRow(row);
-                                    if (row.size() != 3 || row.stream().anyMatch(value -> !(value instanceof String || value instanceof Number || value instanceof GraphKey.Tuple)))
+                                    if (row.size() != 2 || row.stream().anyMatch(value -> !(value instanceof String
+                                            || value instanceof Number || value instanceof GraphKey.Tuple)))
                                         throw new SQLException("Doris 返回了无效的最短路径邻接键");
                                     if (!parents.contains(new VertexKey(group.getKey(), GraphValue.sourceId(row.get(0)))))
                                         throw new SQLException("Doris 返回的邻接起点不属于当前前沿");
-                                    var vertex = new GraphElements.Id(expansion.to(), row.get(1));
+                                    var vertex = new GraphElements.Id(scan.target(), row.get(1));
                                     var vertexKey = key(vertex);
                                     if (own.putIfAbsent(vertexKey, depth) != null) continue;
                                     cancellation.observation().add(QueryObservation.Work.STATES, 1);

@@ -1,9 +1,11 @@
 # 功能完成情况与研发顺序
 
 
-更新日期：2026-12-16。对照[原始设计](ontology_graph_bridge.md)及当前源码整理。**阶段1 MVP及阶段2主要功能已接入，整体生产发布验收尚未完成**。首版17个工作台场景及查询服务证据见[MVP验收矩阵](../testing/mvp-acceptance.md)；跨主机/容量验收、历史保留治理及生产稳定性分别推进。
+更新日期：2026-12-18。对照[原始设计](ontology_graph_bridge.md)及当前源码整理。**阶段1 MVP首版已交付，阶段2研发与本轮指定的本机Docker模拟验收完成**。最终固定包的节点/入口/元数据库故障、版本混跑升级回退及SF1单实例/三实例/N−1短窗全部通过，见[交付结论](../project/project-status.md#阶段二本轮交付结论)。物理跨主机、生产SLO及未测组合仍需目标部署验收；首版工作台证据见[MVP验收矩阵](../testing/mvp-acceptance.md)。
 
 ## 有效范围与优先级
+
+阶段三统一承接图算法与关系分析，按 3A～3D 逐批推进和验收。3A 的多起点影响范围及聚合模板已有首版功能，继续补齐容量验证；3B～3D 先细化相应合同与验收范围。详见[阶段三规划](graph-algorithm-scope.md)。
 
 图算法的现有覆盖、价值评估及分批候选见[图算法对标与候选范围](graph-algorithm-scope.md#评估结论)。多起点影响范围和Doris聚合分析模板已完成首版功能，后续按需求推进非负权最短路径、限定候选的相似度或依赖判环；全图WCC、PageRank及社区算法以输入投影和异步作业设施为前提。多起点和聚合模板的实际完成范围见下文；其余仍为设计建议，实施排期另定。
 
@@ -19,7 +21,7 @@
 
 按已明确的项目方向，仅开发 Doris 上的 Vertex、Edge、Property 只读引擎，Java 包使用 `org.ontograph`，HTTP REST 与 Neo4j 驱动共享查询执行。不将早期文档中的本体 Action、租户模型或其他 MPP 数据库兼容纳入当前交付。缓存是待测量后决定的优化，不为补齐架构图而先增加一套缓存。
 
-核心功能随提交进行编译、语义和真实Doris定向验证。当前驱动升级产物已完成独立集群三入口恢复、SF1五类容量及16客户端一小时混合协议验证；当前未复现的历史项按相应状态关闭，再现时按原编号重开，详见[已知问题](../project/known-issues.md)。生产SLO、更大数据长稳、冷缓存及主动故障仍须另行验收，方法见[性能验收](../testing/performance-acceptance.md)。
+核心功能随提交进行编译、语义和真实Doris定向验证。历史驱动升级产物已完成独立集群三入口恢复、SF1五类容量及16客户端一小时混合协议验证；当前未复现的历史项按相应状态关闭，再现时按原编号重开，详见[已知问题](../project/known-issues.md)。生产SLO、更大数据长稳、冷缓存及主动故障仍须另行验收，方法见[性能验收](../testing/performance-acceptance.md)。
 
 模型设计与 Doris 映射、Query UI、Dashboard 的扩展方案已记录在[图工作台设计](graph-workbench-design.md)。方案包含 Ontology Playground 的复用和适配，并已补充模型语义、关系来源、草稿与发布生命周期、交互探索、查询资产及看板联动的首版功能规则，继续作为完整验收依据；阶段 1 映射编辑、Query UI 和看板已接通，实际范围及后续治理见[工作台实现合同](../usage/workbench.md)。
 
@@ -38,7 +40,7 @@
 | 数据质量 | 发布时结构/表列/类型检查；显式检查重复/空 ID、双端悬空、身份子集；范围/期限/样例/检查项预算及不完整报告 | 暂无扫描行数/字节硬限额、时序检查历史和大数据扫描验收（草稿已保存每修订最近一份报告） | P1 基础检查已接通 |
 | 服务治理 | 只读限制、独立 HTTP/Bolt 账号、无会话 REST Basic、匿名回环及独立运维边界、资源额度、超时取消、健康/分方式与阶段指标、遍历/JDBC/取消/Bolt 占用指标、活跃查询摘要、按执行标识回读的单次诊断/逐层工作量/预算失败定位、发布/质量等Doris资源作用域的操作/阶段指标及脱敏失败码 | 认证限速、发布完整生命周期/逐语句观测及跨协议链路关联等后续治理 | P1 基础观测与诊断已接通 |
 | 工作台 | 基础模型映射编辑、草稿/看板 CAS、不可变模型/幂等发布与恢复、模型历史、草稿校验/样例/质量报告、查询资产/参数定义/修订及执行前依赖检查、Doris 目录、真实 Query UI、实例图、默认概览、多看板及卡片固定查询修订/口径确认/候选升级、来源冻结结果导出、发布差异及资产影响确认、服务端执行标识及取消状态回读、顶点身份定位、属性批次、邻居分页及有界批次画布/来源追溯、身份端点最短路径交互、稳定UUID逻辑模型/未完成草稿/候选业务键/枚举及继承说明/完整属性表单、草稿三方差异合并/另存副本、历史双版本模型与映射对照、共享身份默认概览、[冻结快照保留评估](../usage/metadata-retention.md)、[查询到期读取合同](../usage/query-history-expiration.md)、[离线到期计划与构建](../usage/query-history-maintenance.md)、[共享库冻结到期应用](../usage/database-query-expiration.md)、[FILE冻结到期恢复](../usage/file-query-expiration.md)、[到期维护只读恢复检查](../usage/expiration-recovery-review.md) | 历史自动保留/旧程序强制隔离及更完整的配置冲突/异常恢复治理；首版合同外扩展见[实现合同](../usage/workbench.md) | 阶段 1 功能收口 |
-| 元数据与多副本 | PostgreSQL/MySQL共享事务、跨图协调；N节点可信入口、执行/游标归属、独立控制通道、Bolt排空、同地址代次隔离；持久写入冻结、摘要迁移包、原子幂等导入、[到期快照摘要与读取能力确认](../usage/snapshot-import-admission.md)、[运行实例读取能力预检](../usage/runtime-capabilities.md)、[共享库持久读取门槛](../usage/metadata-reader-floor.md)的启动/健康校验、[集群运行中门槛检查](../usage/cluster-reader-admission.md)、[非集群共享库读取准入](../usage/standalone-reader-admission.md)、[FILE持久读取门槛](../usage/file-reader-floor.md)及[运行准入](../usage/file-reader-admission.md)、反向迁移和结构版本拒绝；有界容量采样工具；见[存储](../usage/shared-metadata.md)、[路由](../usage/cluster-routing.md)、[迁移](../usage/metadata-migration.md) | 跨主机故障、具体新旧应用版本对的混跑/回退、N−1持续容量、入口/元数据库主备、历史保留治理 | P2主要功能已接入，生产验收继续 |
+| 元数据与多副本 | PostgreSQL/MySQL共享事务、跨图协调；N节点可信入口、执行/游标归属、独立控制通道、Bolt排空、同地址代次隔离；持久写入冻结、摘要迁移包、原子幂等导入、[到期快照摘要与读取能力确认](../usage/snapshot-import-admission.md)、[运行实例读取能力预检](../usage/runtime-capabilities.md)、[共享库持久读取门槛](../usage/metadata-reader-floor.md)的启动/健康校验、[集群运行中门槛检查](../usage/cluster-reader-admission.md)、[非集群共享库读取准入](../usage/standalone-reader-admission.md)、[FILE持久读取门槛](../usage/file-reader-floor.md)及[运行准入](../usage/file-reader-admission.md)、反向迁移和结构版本拒绝；有界容量采样工具；见[存储](../usage/shared-metadata.md)、[路由](../usage/cluster-routing.md)、[迁移](../usage/metadata-migration.md) | 本轮Docker模拟已覆盖节点故障、固定O/N混跑升级/回退、SF1三拓扑短窗及入口/PostgreSQL同步主备重建回切；物理跨主机、生产SLO、未测数据库/版本组合及运行中自动历史清理仍属后续治理 | P2研发与本轮模拟验收完成，生产边界单列 |
 
 上述优先级是研发顺序，不表示未完成项已经承诺支持。Neo4j 驱动接入也不代表支持全量 Neo4j/Cypher、显式事务或跨语句快照。
 

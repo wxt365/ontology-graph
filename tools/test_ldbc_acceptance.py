@@ -17,6 +17,36 @@ from ldbc_dataset import HEADERS, build_cases, normal_rows, prepare, timestamp, 
 
 
 class LdbcAcceptanceTest(unittest.TestCase):
+    def test_tracked_rejection_keeps_original_error_when_summary_is_reserved_or_unavailable(self):
+        case = dict(id='diagnostic', operation='IC13', group='fixture', cypher='RETURN 1',
+                    parameters={}, columns=['n'], rows=[[1]])
+        for response in ((200, b'{"execution":{"state":"RESERVED"},"query":null}'), OSError('private-detail')):
+            service = SimpleNamespace(api=12345, request=Mock(side_effect=[
+                (200, b'{"instanceId":"fixture"}'),
+                (503, b'{"code":"CLUSTER_PROXY_BUSY"}'), response]))
+            with self.subTest(response=type(response).__name__):
+                with self.assertRaises(QueryValidationFailure) as failed:
+                    execute(service, case, tracked=True)
+                self.assertEqual(failed.exception.record['httpStatus'], 503)
+                self.assertEqual(failed.exception.record['errorCode'], 'CLUSTER_PROXY_BUSY')
+                self.assertIsNone(failed.exception.record['summary'])
+                self.assertNotIn('private-detail', str(failed.exception.record))
+                self.assertEqual(sum(call.args[1] == 'POST' for call in service.request.call_args_list), 1)
+
+    def test_non_json_and_non_object_responses_keep_http_status_without_replay(self):
+        case = dict(id='entry-failure', operation='IS1', group='test', cypher='query', parameters={})
+        for status, body, code in [(503, b'<html>private-detail</html>', 'NON_JSON_RESPONSE'),
+                                   (502, b'', 'NON_JSON_RESPONSE'), (504, b'\xff', 'NON_JSON_RESPONSE'),
+                                   (200, b'null', 'INVALID_RESPONSE'), (200, b'[]', 'INVALID_RESPONSE')]:
+            with self.subTest(status=status, body=body):
+                service = SimpleNamespace(api=1234, request=Mock(return_value=(status, body)))
+                with self.assertRaises(QueryValidationFailure) as failed:
+                    execute(service, case)
+                self.assertEqual(failed.exception.record['httpStatus'], status)
+                self.assertEqual(failed.exception.record['errorCode'], code)
+                self.assertNotIn('private-detail', str(failed.exception.record))
+                service.request.assert_called_once()
+
     def fixture(self, root):
         for folder in ("dynamic", "static"):
             (root / folder).mkdir()

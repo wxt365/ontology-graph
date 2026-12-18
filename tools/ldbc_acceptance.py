@@ -175,24 +175,41 @@ def execute(service, case, tracked=False, connection=None):
     if connection is None:
         status, body = service.request(service.api, "POST", "/graphs/snb/query", payload, headers)
     else:
-        connection.request("POST", "/graphs/snb/query", json.dumps(payload), {"Content-Type": "application/json"})
+        connection.request("POST", "/graphs/snb/query", json.dumps(payload),
+                           {"Content-Type": "application/json"} | getattr(service, "request_headers", {}) | (headers or {}))
         response = connection.getresponse()
         status, body = response.status, response.read()
     elapsed = (time.monotonic() - started) * 1000
-    value = json.loads(body)
+    try:
+        value = json.loads(body)
+    except (ValueError, UnicodeError):
+        # 入口可能返回HTML或空正文；保留原HTTP状态，不让解码异常掩盖上游失败，也不回显正文。
+        value = {"code": "NON_JSON_RESPONSE"}
+    if not isinstance(value, dict):
+        value = {"code": "INVALID_RESPONSE"}
     if status == 503 and value.get("code") == "QUERY_BUSY":
         raise QueryBusy(elapsed)
     summary = None
-    if tracked:
-        observed, body = service.request(service.api, "GET", path + "/summary", headers=headers)
-        envelope = json.loads(body)
-        if observed != 200 or envelope.get("execution", {}).get("state") not in ("SUCCEEDED", "FAILED") or envelope.get("query") is None:
-            raise AssertionError("无法确认原查询的终态摘要")
-        summary = envelope["query"]
+    failure = None
     try:
         verify_response(status, value, case)
     except AssertionError:
-        raise QueryValidationFailure(case, status, value, elapsed, summary) from None
+        failure = QueryValidationFailure(case, status, value, elapsed, None)
+    if tracked:
+        try:
+            observed, body = service.request(service.api, "GET", path + "/summary", headers=headers)
+            envelope = json.loads(body)
+            if observed != 200 or envelope.get("execution", {}).get("state") not in ("SUCCEEDED", "FAILED") or envelope.get("query") is None:
+                raise AssertionError("无法确认原查询的终态摘要")
+            summary = envelope["query"]
+        except Exception:
+            # 请求可能在认领前已被拒绝，预留仍为RESERVED；辅助采集不能覆盖原HTTP错误或结果差异。
+            if failure is not None:
+                raise failure from None
+            raise
+    if failure is not None:
+        failure.record["summary"] = summary
+        raise failure from None
     return elapsed, summary
 
 

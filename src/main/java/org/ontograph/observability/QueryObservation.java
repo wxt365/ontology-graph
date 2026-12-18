@@ -51,6 +51,8 @@ public final class QueryObservation {
     private long backfillNanos;
     private boolean backfillMeasured;
     private QuerySummary.Failure failure;
+    private long statementSequence, omittedStatements;
+    private final java.util.List<QuerySummary.Statement> statements = new java.util.ArrayList<>();
 
     private QueryObservation() {
         metrics = null;
@@ -149,7 +151,7 @@ public final class QueryObservation {
                 backfillMeasured ? java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(backfillNanos) : null,
                 detailContext.diagnosticAttempts(), detailContext.diagnosticExecutions(), detailContext.diagnosticRows(), actualWork, layers.stream().map(LayerCall::snapshot).toList(),
                 Math.max(0, layerSequence - layers.size()), failureValue, result == null ? null : (long) result.rows().size(), result == null ? null : result.truncated(),
-                null, 0, "NOT_COLLECTED");
+                null, 0, "NOT_COLLECTED", statements, omittedStatements, requestId);
     }
 
     /**
@@ -253,6 +255,21 @@ public final class QueryObservation {
         return metrics == null && !context.diagnosticsEnabled() ? StatementCall.NONE : new StatementCall(this, context);
     }
 
+    private synchronized long statementSequence() {
+        return ++statementSequence;
+    }
+
+    private synchronized void statementClosed(long sequence, Long layer, long elapsedNanos, long rows,
+                                               int timeoutSeconds, boolean executed, boolean success, String failureCode,
+                                               boolean sourceCorrelated) {
+        if (!details) return;
+        var value = new QuerySummary.Statement(sequence, layer,
+                java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(Math.max(0, elapsedNanos)),
+                rows, timeoutSeconds, executed, success, failureCode, sourceCorrelated);
+        if (statements.size() < metrics.diagnosticLimits.maxDetailStatements()) statements.add(value);
+        else omittedStatements++;
+    }
+
     public CancellationCall cancellation() {
         return metrics == null ? CancellationCall.NONE : new CancellationCall(this);
     }
@@ -333,13 +350,19 @@ public final class QueryObservation {
         private final QueryObservation owner;
         private final QueryCancellation context;
         private final long started;
+        private final long sequence;
+        private final Long layer;
         private long rows;
-        private boolean success, closed;
+        private int timeoutSeconds;
+        private String failureCode;
+        private boolean executed, success, closed, sourceCorrelated;
 
         private StatementCall() {
             owner = null;
             context = null;
             started = 0;
+            sequence = 0;
+            layer = null;
         }
 
         public StatementCall(QueryObservation owner) {
@@ -350,6 +373,8 @@ public final class QueryObservation {
             this.owner = owner.metrics == null ? null : owner;
             this.context = context;
             started = this.owner == null ? 0 : owner.metrics.now();
+            sequence = this.owner == null || !owner.details ? 0 : owner.statementSequence();
+            layer = this.owner == null || !owner.details || owner.activeLayer == null ? null : owner.activeLayer.sequence;
             if (context != null) context.diagnosticAttempt();
             if (this.owner != null) {
                 owner.sqlAttempts.incrementAndGet();
@@ -361,9 +386,22 @@ public final class QueryObservation {
         public void executing() {
             if (context != null) context.diagnosticExecuting();
             if (owner != null) {
+                executed = true;
                 owner.sqlExecutions.incrementAndGet();
                 owner.metrics.sqlExecutions.increment();
             }
+        }
+
+        /** 仅诊断请求追加无业务信息的关联注释；不增加SQL往返或修改参数。 */
+        public String diagnosticSql(String sql, int timeoutSeconds) {
+            this.timeoutSeconds = timeoutSeconds;
+            sourceCorrelated = owner != null && owner.details && owner.metrics.diagnosticLimits.sqlCorrelationEnabled();
+            return sourceCorrelated ? "/*ontograph:" + owner.requestId + ":" + sequence + "*/ " + sql : sql;
+        }
+
+        public void failed(Throwable error) {
+            if (owner != null && owner.details)
+                failureCode = label(QueryMetrics.outcome(error, owner.cancelled.get()));
         }
 
         public void row() {
@@ -385,6 +423,9 @@ public final class QueryObservation {
             owner.sqlActive.decrementAndGet();
             owner.metrics.statementsActive.decrementAndGet();
             owner.metrics.recordStatement(success, rows, owner.metrics.now() - started);
+            if (owner.details)
+                owner.statementClosed(sequence, layer, owner.metrics.now() - started, rows,
+                        timeoutSeconds, executed, success, failureCode, sourceCorrelated);
         }
     }
 

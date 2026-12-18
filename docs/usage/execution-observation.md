@@ -102,7 +102,7 @@ curl http://127.0.0.1:8081/actuator/graphqueries
 
 同一内部 requestId 在摘要和该请求的慢查询日志中保持一致。慢日志额外记录 mode、SQL 尝试/调用/读取行数、前沿峰值、工作量及 stageMs，继续只输出语句指纹。当前未将 requestId 加入 REST 响应或 Bolt summary，也未接入分布式 tracing；它不是跨代理/HTTP 接入层的完整链路追踪。
 
-查询摘要不包含 Cypher、SQL、参数、图名、Doris 地址、账号、结果值或线程栈。认证、请求体读取、映射读取之前的等待不在 GraphService 查询观测范围内；HTTP 等待超时且摘要为空不能自动归因于 Doris。此前偶发超时 [VAL-001](../project/known-issues.md#val-001组合路径集成验证偶发-http-超时) 仍待定位，新增摘要只是后续取证入口。
+查询摘要不包含 Cypher、SQL、参数、图名、Doris 地址、账号、结果值或线程栈。认证、请求体读取、映射读取之前的等待不在 GraphService 查询观测范围内；HTTP 等待超时且摘要为空不能自动归因于 Doris。此前偶发超时 [VAL-001](../project/known-issues.md#val-001组合路径偶发http客户端超时) 仍待定位，新增摘要只是后续取证入口。
 
 ## Bolt 资源生命周期
 

@@ -36,6 +36,8 @@ Authorization: Basic ...
 | failure | 安全错误类别、失败阶段、失败层序号，以及由本地预算检查直接提供的结构化限制 |
 | returnedRows / resultTruncated | 仅查询服务成功生成结果时提供；不证明HTTP结果送达，取消确认继续看execution.state |
 | dorisScannedRows / profiledStatements / profileStatus | 本版扫描量为null、已关联Profile语句数为0、状态NOT_COLLECTED，不用JDBC行数填成扫描量 |
+| requestId | 查询服务生成的诊断UUID，用于关联源端审计；不是HTTP预留UUID、Doris QueryId或认证凭据；服务尚未开始时为null |
+| statements / omittedStatements | 已结束的逐条JDBC尝试及超出保留上限的数量；普通未开启摘要的查询不保留此明细 |
 
 执行方式理由区分：固定关系段合计不超过3段、身份键锚定的4～8跳单链、变长段、深固定模式、列表量词、按跳数最短路径，以及身份探索的直接读取/BFS。来自实际编译计划，不从Cypher字符串猜测。列表量词可以使固定模式使用Frontier，不能一概描述为固定短链SQL。
 
@@ -52,6 +54,14 @@ work.neighbors表示已交给执行器处理的完整邻接记录数，普通Fro
 失败保留截至退出时的工作量。结构化限制来自本地遍历、结果字节/深度或期限检查，不解析或复制异常文本。未明确采集的触发值使用null。Doris/JDBC自身返回的超时不推测为命中了某个本地配置值，也不复制源端错误原文、SQL或参数。层明细已经超出配置上限时，失败层序号和实际邻接累计值仍保留。
 
 结果字节限制的`maximum`取自本次实例配置，`observed`为检查发生时的估算值，单位为字节；响应错误信息同样包含这两个数值。普通SQL的JDBC执行期限可配置，驱动自身超时仍不猜测结构化触发值。配置及范围见[查询执行预算](query-result-limits.md)。
+
+## 逐条SQL与源端关联
+
+`statements`按尝试序号提供`sequence`、所属层`layer`（种子/层外为null）、`elapsedMs`、`jdbcRows`、传给JDBC的`timeoutSeconds`、是否注入源端关联注释的`sourceCorrelated`、是否已调用executeQuery的`executed`、`success`及脱敏`failureCode`。耗时覆盖prepare、绑定、执行、读取和资源关闭，是execute阶段的子项，不与总耗时重复累加；`jdbcRows`不等于源端扫描行数。仅已结束的尝试进入明细，活跃语句仍通过已有活跃摘要观察。未由通用SQL执行入口采集期限时为0，未采集错误分类时为null；不把它解释成关闭超时或无错误。
+
+明细默认最多128条，由`graph.diagnostics.max-detail-statements`（`GRAPH_DIAGNOSTICS_MAX_DETAIL_STATEMENTS`）配置，0仅关闭逐条保留，不改变累计数、业务预算或SQL关联注释。终态摘要冻结，后续读取不再访问Doris。前置元数据在进入查询服务前只有累计数，不能据`statements`假定覆盖全部前置SQL；省略数单独报告。
+
+源端关联开关`graph.diagnostics.sql-correlation-enabled`（`GRAPH_DIAGNOSTICS_SQL_CORRELATION_ENABLED`）默认false，包含工作台执行摘要的常规SQL也保持原样。仅在显式开启该配置并已启用执行摘要时，通用SQL入口发出的语句带`/*ontograph:{requestId}:{sequence}*/`注释，不含图、表列、参数或业务值；未开启摘要的SQL保持原样。注释只用于从既有Doris审计定位实际QueryId，不额外发送`last_query_id()`或Profile请求，不自动增加重试。摘要本身不包含SQL或Doris异常正文，也不声称已采集Profile。源端审计缺失或注释未被保留时关联状态仍未知，不能用相近时间或SQL次数猜测。注释可能影响源端缓存键，诊断请求不与普通容量样本混合。
 
 ## 页面与读取一致性
 

@@ -48,8 +48,9 @@ import org.ontograph.workbench.WorkbenchDocuments;
 @EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, ReachabilityLimits.class,
         QueryResultLimits.class, QueryAdmissionLimits.class })
 public class GraphService {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GraphService.class);
     private final MappingStore mappings;
-    private final DataSource dataSource;
+    private final DataSource healthDataSource;
     private final DorisQueryExecution execution;
     private final DorisMetadataExecution metadataExecution;
     private final GraphPublicationService publications;
@@ -79,10 +80,28 @@ public class GraphService {
             @Value("${graph.max-concurrent-queries:8}") int maxConcurrentQueries, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
+            ReachabilityLimits reachabilityLimits, DorisHealthConnections healthConnections) throws IOException {
+        this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
+                storage, identity, admissionLimits, reachabilityLimits, healthConnections.source());
+    }
+
+    GraphService(ObjectMapper json, Path state, DataSource dataSource,
+            int maxConcurrentQueries, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
             ReachabilityLimits reachabilityLimits) throws IOException {
+        this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
+                storage, identity, admissionLimits, reachabilityLimits, dataSource);
+    }
+
+    private GraphService(ObjectMapper json, Path state, DataSource dataSource,
+            int maxConcurrentQueries, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
+            ReachabilityLimits reachabilityLimits, DataSource healthDataSource) throws IOException {
         if (maxConcurrentQueries < 1 || maxConcurrentQueries > 1024)
             throw new IllegalArgumentException("graph.max-concurrent-queries 必须在 1 到 1024 之间");
-        this.dataSource = dataSource;
+        this.healthDataSource = healthDataSource;
         // 所有领域共用一个额度，不能把连接池上限当成整个请求的并发上限。
         var querySlots = new QueryAdmission(new Semaphore(maxConcurrentQueries, true), admissionLimits);
         execution = new DorisQueryExecution(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits,
@@ -98,18 +117,48 @@ public class GraphService {
 
     public @PostConstruct void verifyDoris() throws SQLException {
         // Doris 使用 MySQL 协议。通过服务端版本注释识别 Doris，并确认会话已选库。
-        try (var db = dataSource.getConnection(); var stmt = db.createStatement()) {
-            stmt.setQueryTimeout(5);
-            try (var rows = stmt.executeQuery("SELECT @@version_comment, DATABASE()")) {
-                if (!rows.next())
-                    throw new IllegalArgumentException("Doris 身份校验没有返回结果");
-                String version = rows.getString(1);
-                String database = rows.getString(2);
-                if (version == null || !version.toLowerCase(Locale.ROOT).contains("doris") || database == null
-                        || database.isBlank())
-                    throw new IllegalArgumentException("GRAPH_JDBC_URL 必须指向一个已选库的 Apache Doris 实例");
+        long started = System.nanoTime();
+        String stage = "ACQUIRE";
+        try (var db = healthDataSource.getConnection()) {
+            stage = "IDENTITY";
+            try (var stmt = db.createStatement()) {
+                stmt.setQueryTimeout(5);
+                try (var rows = stmt.executeQuery("SELECT @@version_comment, DATABASE()")) {
+                    if (!rows.next())
+                        throw new IllegalArgumentException("Doris 身份校验没有返回结果");
+                    String version = rows.getString(1);
+                    String database = rows.getString(2);
+                    if (version == null || !version.toLowerCase(Locale.ROOT).contains("doris") || database == null
+                            || database.isBlank())
+                        throw new IllegalArgumentException("GRAPH_JDBC_URL 必须指向一个已选库的 Apache Doris 实例");
+                }
             }
+            stage = "RELEASE";
+        } catch (SQLException | RuntimeException error) {
+            logDorisHealthFailure(stage, started, error);
+            throw error;
         }
+    }
+
+    private void logDorisHealthFailure(String stage, long started, Exception error) {
+        // 只记录白名单诊断字段；JDBC异常正文/堆栈可能带地址、账号及连接参数。
+        String sqlState = error instanceof SQLException sql ? sql.getSQLState() : null;
+        if (sqlState == null || !sqlState.matches("[A-Z0-9]{5}")) sqlState = "UNKNOWN";
+        int active = -1, idle = -1, pending = -1;
+        try {
+            if (healthDataSource instanceof com.zaxxer.hikari.HikariDataSource source && source.getHikariPoolMXBean() != null) {
+                var pool = source.getHikariPoolMXBean();
+                active = pool.getActiveConnections();
+                idle = pool.getIdleConnections();
+                pending = pool.getThreadsAwaitingConnection();
+            }
+        } catch (RuntimeException ignored) {
+            // 诊断自身失败不能覆盖原健康异常；-1表示未知，不冒充空闲。
+            active = idle = pending = -1;
+        }
+        LOG.warn("Doris健康校验失败 stage={} type={} sqlState={} elapsedMs={} poolActive={} poolIdle={} poolPending={}",
+                stage, error.getClass().getSimpleName(), sqlState, (System.nanoTime() - started) / 1000000,
+                active, idle, pending);
     }
 
     /** graph 仅供元素身份隔离使用，不改变映射发布和读取接口的 JSON 合同。 */
