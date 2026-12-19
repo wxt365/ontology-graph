@@ -43,13 +43,17 @@
 
 邻接/结果预算、129源非法、缺失起点及版本冲突五项反例与后续合法请求恢复均通过；普通及边界实例停止前，查询、借出/等待连接、Doris语句/取消和Bolt连接/缓冲归零。只读审计确认13个本轮本机随机库及其会话无残留；未重启或停止Doris。未采集Doris Profile，源端扫描量未知。这是单实例静态合成图短窗，不是SF1、跨主机、冷缓存、生产SLO或一小时稳定性证明。
 
-3B已完成[非负权最短路径详细设计](../architecture/weighted-shortest-path.md)：完整有界输入物化与权重校验后使用Dijkstra，精确累计并保留实际边；物化观察输入不等于源端时点快照。**尚未实现该过程接口**，不能调用设计中的`algo.weightedShortestPath`。
+3B已完成[非负权最短路径](../usage/weighted-shortest-path.md)功能开发：完整有界输入物化与权重校验后使用Dijkstra，精确累计并保留实际边；物化观察输入不等于源端时点快照。
 
 ### 3A功能开发收口
 
 阶段3A功能开发已完成：当前工作树定向Java测试22项通过；本机Docker Doris真实端到端Reachability 3项、聚合模板2项通过；阶段3A验收工具单测16项通过；前端专用Reachability和Cypher补全测试通过。覆盖`CALL algo.reachability($options)`的参数校验、层内多源BFS、最近距离/稳定来源、预算失败与恢复、REST/Bolt相同结果、六份Doris聚合模板、完整身份补零、查询资产/看板依赖检查及工作台多选交互。
 
 前端全量测试当前仍有与3A无关的本机工具链问题：canvas测试调用TypeScript无扩展入口时被Node拒绝，source-mapping测试在该Node测试进程中缺少Web Crypto；这些失败不涉及3A功能路径，已保留原始输出。3A功能收口不等同于容量收口；16客户端繁忙保护线仍由PERF-006单独跟踪。
+
+### 3B功能开发进展
+
+3B非负权最短路径首版已实现：固定过程`CALL algo.weightedShortestPath($options)`接入REST/Bolt共享执行，支持请求内完整顶点/边投影、全量非负权校验、精确BigDecimal Dijkstra、稳定前驱、平行边、IN/OUT/BOTH方向、不可达结果、输入摘要和`MATERIALIZED_OBSERVATION`说明。工作台查询资产增加`WEIGHTED_PATH_OPTIONS`及`weighted-path-assets-v1`读取能力，Cypher补全已注册过程。真实Doris测试覆盖REST与官方Bolt驱动、高成本直达与低成本多跳、平行边、不可达和不连通负权边，测试通过。详见[3B使用说明](../usage/weighted-shortest-path.md)。3B容量和大图短窗仍需独立补充。
 
 ## 阶段二本轮交付结论
 

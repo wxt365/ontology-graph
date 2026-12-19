@@ -96,6 +96,13 @@ graph:
         max-neighbors: ${GRAPH_REACHABILITY_MAX_NEIGHBORS:100000}
         batch-size: ${GRAPH_REACHABILITY_BATCH_SIZE:512}
         timeout-ms: ${GRAPH_REACHABILITY_TIMEOUT_MS:5000}
+    weighted-shortest-path:
+        # 3B请求内完整物化的顶点、边、队列、成本有效数字和总期限预算。
+        max-vertices: ${GRAPH_WEIGHTED_MAX_VERTICES:100000}
+        max-edges: ${GRAPH_WEIGHTED_MAX_EDGES:200000}
+        max-queue-entries: ${GRAPH_WEIGHTED_MAX_QUEUE_ENTRIES:200000}
+        max-cost-digits: ${GRAPH_WEIGHTED_MAX_COST_DIGITS:128}
+        timeout-ms: ${GRAPH_WEIGHTED_TIMEOUT_MS:10000}
     bolt:
         enabled: ${GRAPH_BOLT_ENABLED:true}
         address: ${GRAPH_BOLT_ADDRESS:127.0.0.1}

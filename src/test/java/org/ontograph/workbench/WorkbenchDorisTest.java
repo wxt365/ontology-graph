@@ -86,6 +86,14 @@ class WorkbenchDorisTest {
                 "--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.neo4j.Neo4jAutoConfiguration", "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }
 
+    public ServletWebServerApplicationContext startWithBolt(String url) {
+        return (ServletWebServerApplicationContext) SpringApplication.run(GraphServer.class, "--server.port=0", "--management.server.port=0",
+                "--graph.bolt.enabled=true", "--graph.bolt.port=0", "--graph.http.username=workbench", "--graph.http.password=test-password",
+                "--graph.state-dir=" + state, "--graph.jdbc-url=" + url,
+                "--spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.neo4j.Neo4jAutoConfiguration", "--spring.main.banner-mode=off",
+                "--logging.level.root=WARN", "--logging.level.org.ontograph.bolt=DEBUG");
+    }
+
     public JsonNode call(ServletWebServerApplicationContext server, String method, String path, String body, boolean authenticated, int status) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getWebServer().getPort() + path)).timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/json").method(method, method.equals("GET") ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));

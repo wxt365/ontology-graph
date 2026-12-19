@@ -19,6 +19,8 @@ import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.ReachabilityLimits;
 import org.ontograph.executor.frontier.MultiSourceReachability;
+import org.ontograph.executor.frontier.WeightedShortestPath;
+import org.ontograph.executor.frontier.WeightedShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.executor.sql.GraphElements;
 import org.ontograph.executor.sql.Query;
@@ -34,6 +36,7 @@ import org.ontograph.observability.QueryMetrics;
 import org.ontograph.observability.QueryObservation;
 import org.ontograph.parser.CypherSyntax;
 import org.ontograph.planner.Compiler;
+import org.ontograph.planner.WeightedShortestPathProcedure;
 import org.ontograph.service.GraphService.PublishedSchema;
 import org.ontograph.service.GraphService.Result;
 
@@ -51,6 +54,7 @@ final class DorisQueryExecution {
     private final TraversalLimits traversalLimits;
     private final ShortestPathLimits shortestLimits;
     private final ReachabilityLimits reachabilityLimits;
+    private final WeightedShortestPathLimits weightedLimits;
     private final QueryResultLimits resultLimits;
     private final Query.ExecutionLimits executionLimits;
     private final String instanceId;
@@ -71,7 +75,15 @@ final class DorisQueryExecution {
     DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             String instanceId, ReachabilityLimits reachabilityLimits) {
+        this(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits, instanceId,
+                reachabilityLimits, WeightedShortestPathLimits.DEFAULT);
+    }
+
+    DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            String instanceId, ReachabilityLimits reachabilityLimits, WeightedShortestPathLimits weightedLimits) {
         this.reachabilityLimits = java.util.Objects.requireNonNull(reachabilityLimits);
+        this.weightedLimits = java.util.Objects.requireNonNull(weightedLimits);
         this.dataSource = dataSource;
         this.querySlots = querySlots;
         this.metrics = metrics;
@@ -209,6 +221,7 @@ final class DorisQueryExecution {
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
             Compiler.ReadQuery compiled = null;
             ReachabilityExploration.Request reachability = null;
+            WeightedShortestPathProcedure.Options weighted = null;
             try (var phase = observation.phase(QueryObservation.Stage.COMPILE)) {
                 // 多取一行判断是否超过服务上限，调用方显式设置的较小LIMIT仍会生效。
                 var call = CypherSyntax.procedure(cypher);
@@ -216,6 +229,11 @@ final class DorisQueryExecution {
                     compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
                             traversalLimits, shortestLimits, resultLimits.maxListValues());
                     observation.mode(compiled.execution());
+                } else if (WeightedShortestPathProcedure.matches(call)) {
+                    observation.exploration(QueryObservation.Mode.SHORTEST);
+                    weighted = WeightedShortestPathProcedure.parse(call, arguments, resultLimits.maxListValues(), executionLimits);
+                    if (weighted.mappingVersion() != published.version())
+                        throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "加权最短路径请求的映射版本与本次发布版本不一致");
                 } else {
                     observation.reachability();
                     var options = ReachabilityProcedure.parse(call, arguments, reachabilityLimits,
@@ -234,6 +252,7 @@ final class DorisQueryExecution {
             }
             try (var owned = new ObservedConnection(connection, observation, cancellation)) {
                 cancellation.check();
+                if (weighted != null) return weighted(published, weighted, owned.value(), cancellation, observation, check);
                 if (reachability != null) return reachability(published, reachability, owned.value(), deadline, cancellation, observation, check);
                 List<List<Object>> rows;
                 try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
@@ -258,6 +277,18 @@ final class DorisQueryExecution {
             }
         } finally {
             if (admitted) querySlots.release();
+        }
+    }
+
+    private Result weighted(PublishedSchema published, WeightedShortestPathProcedure.Options options,
+                            java.sql.Connection db, QueryCancellation cancellation, QueryObservation observation,
+                            MappingCheck check) throws SQLException {
+        try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+            if (check != null) check.validate(db);
+            var rows = WeightedShortestPath.execute(published.graph(), published.schema(), options, db, cancellation,
+                    executionLimits, weightedLimits, observation);
+            phase.success();
+            return new Result(published.version(), WeightedShortestPathProcedure.COLUMNS, rows, false);
         }
     }
 

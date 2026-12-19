@@ -176,7 +176,8 @@ export type QueryParameter = {
     | "DECIMAL"
     | "STRING_LIST"
     | "NUMBER_LIST"
-    | "REACHABILITY_OPTIONS";
+    | "REACHABILITY_OPTIONS"
+    | "WEIGHTED_PATH_OPTIONS";
   required: boolean;
   defaultJson?: string | null;
 };

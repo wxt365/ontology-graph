@@ -29,7 +29,7 @@ public final class ElementLookup {
     private static final int MAX_ID_LENGTH = 700000;
 
     public static final class NotFound extends RuntimeException {
-        NotFound() {
+        public NotFound() {
             super("节点已不存在或不属于所选标签，请重新查询");
         }
     }
@@ -46,7 +46,7 @@ public final class ElementLookup {
             return new Schema(vertices, Map.of(), label.equals(identity) ? Map.of() : Map.of(label, identity));
         }
 
-        Object key(Schema schema, Map<String, Map<String, String>> columns) {
+        public Object key(Schema schema, Map<String, Map<String, String>> columns) {
             var mapping = schema.vertices().get(label);
             var values = new ArrayList<Object>();
             for (int i = 0; i < parts.size(); i++)

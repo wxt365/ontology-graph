@@ -219,13 +219,19 @@ public final class WorkbenchDocuments {
                     var value = entry.getValue();
                     if (value.isObject()) {
                         require(parameters.size() == 1, "影响范围卡片必须且只能包含一个options参数");
-                        ReachabilityAssets.validateValue(QueryAssets.mapper(json).convertValue(value, Object.class));
+                        Object typed = QueryAssets.mapper(json).convertValue(value, Object.class);
+                        try {
+                            ReachabilityAssets.validateValue(typed);
+                        } catch (IllegalArgumentException reachabilityError) {
+                            WeightedPathAssets.validateValue(typed);
+                        }
                         if (!card.bound()) {
                             var call = org.ontograph.parser.CypherSyntax.parse(card.cypher).statement().procedureQuery();
-                            require(call != null && "algo".equalsIgnoreCase(call.namespace.getText())
-                                    && "reachability".equalsIgnoreCase(call.procedure.getText())
-                                    && call.argument.getText().substring(1).equals(entry.getKey()),
-                                    "对象参数仅用于独立的algo.reachability过程");
+                                    require(call != null && "algo".equalsIgnoreCase(call.namespace.getText())
+                                            && ("reachability".equalsIgnoreCase(call.procedure.getText())
+                                            || "weightedShortestPath".equalsIgnoreCase(call.procedure.getText()))
+                                            && call.argument.getText().substring(1).equals(entry.getKey()),
+                                    "对象参数仅用于独立的图算法过程");
                         }
                         values++;
                     } else if (value.isArray()) {

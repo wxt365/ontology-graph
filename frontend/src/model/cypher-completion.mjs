@@ -277,6 +277,12 @@ export function cypherCompletions(
         apply: "algo.reachability($options)",
         detail: "多起点影响范围 · 需要options对象参数",
       },
+      {
+        label: "algo.weightedShortestPath",
+        type: "function",
+        apply: "algo.weightedShortestPath($options)",
+        detail: "3B非负权最短路径 · 需要options对象参数",
+      },
     ];
   } else if (
     procedure &&
@@ -290,6 +296,12 @@ export function cypherCompletions(
         type: "function",
         apply: "reachability($options)",
         detail: "完整范围、最近距离及稳定来源",
+      },
+      {
+        label: "weightedShortestPath",
+        type: "function",
+        apply: "weightedShortestPath($options)",
+        detail: "非负权最短路径、精确总成本",
       },
     ];
   } else if (last === "$" && values.at(-1)?.end === from) {

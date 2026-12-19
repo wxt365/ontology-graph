@@ -24,6 +24,7 @@ import org.ontograph.cluster.InstanceIdentity;
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.ReachabilityLimits;
+import org.ontograph.executor.frontier.WeightedShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.exploration.NeighborExpansion;
 import org.ontograph.metadata.DorisCatalog;
@@ -46,7 +47,7 @@ import org.ontograph.workbench.WorkbenchDocuments;
  */
 @Service
 @EnableConfigurationProperties({ TraversalLimits.class, ShortestPathLimits.class, ReachabilityLimits.class,
-        QueryResultLimits.class, QueryAdmissionLimits.class })
+        WeightedShortestPathLimits.class, QueryResultLimits.class, QueryAdmissionLimits.class })
 public class GraphService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GraphService.class);
     private final MappingStore mappings;
@@ -80,9 +81,20 @@ public class GraphService {
             @Value("${graph.max-concurrent-queries:8}") int maxConcurrentQueries, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
+            ReachabilityLimits reachabilityLimits, WeightedShortestPathLimits weightedLimits,
+            DorisHealthConnections healthConnections) throws IOException {
+        this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
+                storage, identity, admissionLimits, reachabilityLimits, weightedLimits, healthConnections.source());
+    }
+
+    /** 保留测试和嵌入式装配的旧构造器；Spring实际使用上方带3B预算的构造器。 */
+    GraphService(ObjectMapper json, Path state, DataSource dataSource, int maxConcurrentQueries, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
             ReachabilityLimits reachabilityLimits, DorisHealthConnections healthConnections) throws IOException {
         this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
-                storage, identity, admissionLimits, reachabilityLimits, healthConnections.source());
+                storage, identity, admissionLimits, reachabilityLimits, WeightedShortestPathLimits.DEFAULT,
+                healthConnections);
     }
 
     GraphService(ObjectMapper json, Path state, DataSource dataSource,
@@ -91,21 +103,22 @@ public class GraphService {
             MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
             ReachabilityLimits reachabilityLimits) throws IOException {
         this(json, state, dataSource, maxConcurrentQueries, metrics, traversalLimits, shortestLimits, resultLimits,
-                storage, identity, admissionLimits, reachabilityLimits, dataSource);
+                storage, identity, admissionLimits, reachabilityLimits, WeightedShortestPathLimits.DEFAULT, dataSource);
     }
 
     private GraphService(ObjectMapper json, Path state, DataSource dataSource,
             int maxConcurrentQueries, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             MetadataStorage storage, InstanceIdentity identity, QueryAdmissionLimits admissionLimits,
-            ReachabilityLimits reachabilityLimits, DataSource healthDataSource) throws IOException {
+            ReachabilityLimits reachabilityLimits, WeightedShortestPathLimits weightedLimits,
+            DataSource healthDataSource) throws IOException {
         if (maxConcurrentQueries < 1 || maxConcurrentQueries > 1024)
             throw new IllegalArgumentException("graph.max-concurrent-queries 必须在 1 到 1024 之间");
         this.healthDataSource = healthDataSource;
         // 所有领域共用一个额度，不能把连接池上限当成整个请求的并发上限。
         var querySlots = new QueryAdmission(new Semaphore(maxConcurrentQueries, true), admissionLimits);
         execution = new DorisQueryExecution(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits,
-                identity == null ? null : identity.id(), reachabilityLimits);
+                identity == null ? null : identity.id(), reachabilityLimits, weightedLimits);
         metadataExecution = new DorisMetadataExecution(dataSource, querySlots, metrics.metadata());
         mappings = new MappingStore(state, json, storage == null ? null : storage.database());
         publications = new GraphPublicationService(mappings, metadataExecution);

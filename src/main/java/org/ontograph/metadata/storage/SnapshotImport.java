@@ -9,12 +9,14 @@ import java.util.SortedMap;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
+import org.ontograph.workbench.WeightedPathAssets;
 
 /**
  * 导入边界的显式确认；声明由部署方提供，不冒充对运行节点版本的检测。
  */
 final class SnapshotImport {
-    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY);
+    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
+            WeightedPathAssets.CAPABILITY);
 
     private SnapshotImport() {
     }
