@@ -130,6 +130,7 @@ RETURN p
 
 - **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [阶段三图算法规划](docs/architecture/graph-algorithm-scope.md) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
 - **阶段二验收** · [跨主机、N−1容量、主备切换与版本升级回退](docs/testing/phase-2-ha-acceptance.md)
+- **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B加权最短路径设计（待实现）](docs/architecture/weighted-shortest-path.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
 - **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
 - **图分析模板** · [入度、出度、不同邻居及关系分布](docs/usage/graph-analytics.md) · [可运行示例](examples/graph-analytics/README.md)

@@ -47,6 +47,8 @@ macOS本地验收可使用 `caffeinate -i python3 tools/check.py ...`，仅在�
 
 ## 图聚合分析模板
 
+多源与聚合的规模、短窗和资源边界另见[阶段3A容量验收](phase-3a-capacity.md)。新增工具单测为`python3 -m unittest discover -s tools -p 'test_phase3_capacity.py'`；真实容量须显式提供可丢弃测试环境，不由普通检查自动运行。
+
 模板及示例DDL位于`examples/graph-analytics/`，静态预期为[graph-analytics-cases.json](graph-analytics-cases.json)。以下检查不新增或操作Doris进程：
 
 ```sh

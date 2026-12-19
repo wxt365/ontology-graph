@@ -99,6 +99,9 @@ public final class BoltServer {
                 .set(BoltConnectorInternalSettings.unsupported_thread_pool_queue_size, 0)
                 // 关闭兼容处理中会先移除管线，认证总期限由连接监听器关闭，避免官方定时器关闭后再抛异常。
                 .set(BoltConnectorInternalSettings.unsupported_bolt_unauth_connection_timeout, Duration.ZERO)
+                // 使用同一官方限制器及其默认认证阈值，由有序监听器接管安装/移除，避免认证完成后的迟到安装。
+                .set(BoltConnectorInternalSettings.bolt_unauth_connection_max_structure_elements, 0)
+                .set(BoltConnectorInternalSettings.bolt_unauth_connection_max_structure_depth, 0)
                 .set(BoltConnectorInternalSettings.bolt_inbound_message_throttle_low_water_mark, 2)
                 .set(BoltConnectorInternalSettings.bolt_inbound_message_throttle_high_water_mark, 8)
                 .set(BoltConnectorInternalSettings.bolt_outbound_buffer_throttle_max_duration, Duration.ofMillis(properties.getWriteTimeoutMs()))

@@ -53,6 +53,7 @@ git diff --cached --name-status
 - [功能完成情况与研发顺序](architecture/implementation-plan.md)
 - [元数据存储职责](architecture/metadata-storage-structure.md)
 - [多起点影响范围详细设计](architecture/multi-source-reachability.md)
+- [阶段3B非负权最短路径详细设计（待实现）](architecture/weighted-shortest-path.md)
 - [Ontology-Graph-Bridge（本体图查询与推理服务）架构与落地设计方案](architecture/ontology_graph_bridge.md)
 - [阶段 2 跨主机高可用开发设计](architecture/phase-2-ha.md)
 - [Doris 图查询执行策略与加速设计](architecture/query-acceleration.md)
@@ -120,6 +121,7 @@ git diff --cached --name-status
 - [图聚合分析静态计数夹具](testing/graph-analytics-cases.json)
 - [阶段 1 MVP 功能验收矩阵](testing/mvp-acceptance.md)
 - [阶段二高可用验收矩阵](testing/phase-2-ha-acceptance.md)
+- [阶段3A容量与资源边界验收](testing/phase-3a-capacity.md)
 - [单机性能验收](testing/performance-acceptance.md)
 - [持续并发与连接复用验收](testing/sustained-load-acceptance.md)
 

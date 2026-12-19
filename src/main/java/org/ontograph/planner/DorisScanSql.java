@@ -203,7 +203,45 @@ final class DorisScanSql {
                 });
             }
         });
-        return choices.isEmpty() ? "1=0" : String.join(" OR ", choices);
+        if (choices.isEmpty()) return "1=0";
+        String original = String.join(" OR ", choices);
+        String hashKeys = mixedEndpointHashKeys(schema, node, edge, direction, start);
+        return hashKeys == null ? original : hashKeys + " AND (" + original + ")";
+    }
+
+    /**
+     * 多关系的方向OR不能直接形成等值连接。为每个身份域分别提供一列原生键，
+     * 非本域两侧均为NULL，用Doris的NULL安全等值连接避免退化为全量Nested Loop。
+     * 不同身份域不进入同一个CASE，不把异构键转换为公共数值或字符串；原分支条件仍保留。
+     * 首批只覆盖无身份别名的单分量键，复合键及别名继续使用原生分支规则。
+     */
+    private static String mixedEndpointHashKeys(Schema schema, Scan node, Scan edge,
+                                               Direction direction, boolean start) {
+        if (edge.types.size() < 2 || !schema.identityLabels().isEmpty()
+                || node.types.values().stream().anyMatch(mapping -> mapping.ids().size() != 1)
+                || edge.types.values().stream().anyMatch(mapping -> mapping.sources().size() != 1
+                        || mapping.targets().size() != 1)) return null;
+        var keys = new ArrayList<String>();
+        keys.add(node.alias + ".kind = " + edge.alias + (start ? ".src_kind" : ".dst_kind"));
+        for (var vertex : node.types.entrySet()) {
+            String identity = vertex.getKey();
+            var branches = new ArrayList<String>();
+            for (var relation : edge.types.entrySet()) {
+                var mapping = relation.getValue();
+                for (boolean reverse : List.of(false, true)) {
+                    if (direction == Direction.OUT && reverse || direction == Direction.IN && !reverse) continue;
+                    boolean source = start != reverse;
+                    if (!identity.equals(source ? mapping.from() : mapping.to())) continue;
+                    String field = nativeKeys(edge, relation.getKey(), source ? mapping.sources() : mapping.targets()).getFirst();
+                    branches.add("WHEN " + edge.alias + ".mapped_label = '" + relation.getKey()
+                            + "' AND " + edge.alias + ".reversed = " + (reverse ? "1" : "0") + " THEN " + field);
+                }
+            }
+            String right = branches.isEmpty() ? "NULL" : "CASE " + String.join(" ", branches) + " ELSE NULL END";
+            String left = nativeKeys(node, identity, vertex.getValue().ids()).getFirst();
+            keys.add(left + " <=> " + right);
+        }
+        return String.join(" AND ", keys);
     }
 
     /**

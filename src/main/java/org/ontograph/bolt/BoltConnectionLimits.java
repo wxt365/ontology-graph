@@ -44,6 +44,7 @@ final class BoltConnectionLimits implements ConnectorListener {
         }
         var lease = metrics.connection();
         try {
+            connection.registerListener(new OrderedAuthenticationLimiter(connection, logs));
             connection.registerListener(new ConnectionListener() {
                 private volatile ScheduledFuture<?> authDeadline;
                 private volatile boolean authenticated;
@@ -56,8 +57,10 @@ final class BoltConnectionLimits implements ConnectorListener {
 
                 @Override
                 public void onNetworkPipelineInitialized(ChannelPipeline pipeline) {
-                    connection.modifyPipeline((channel, ignored) -> authDeadline = channel.eventLoop()
-                            .schedule(connection::close, properties.getAuthTimeoutMs(), TimeUnit.MILLISECONDS));
+                    connection.modifyPipeline((channel, ignored) -> {
+                        if (!loggedIn()) authDeadline = channel.eventLoop()
+                                .schedule(connection::close, properties.getAuthTimeoutMs(), TimeUnit.MILLISECONDS);
+                    });
                     pipeline.addFirst("ontographIdle", new IdleStateHandler(0, 0, properties.getIdleTimeoutMs(), TimeUnit.MILLISECONDS));
                     pipeline.addLast("ontographIdleClose", new ChannelInboundHandlerAdapter() {
                         @Override
@@ -70,7 +73,7 @@ final class BoltConnectionLimits implements ConnectorListener {
 
                 @Override
                 public void onProtocolSelected(BoltProtocol protocol) {
-                    replaceDecoder(8192);
+                    configureInbound();
                 }
 
                 @Override
@@ -78,10 +81,7 @@ final class BoltConnectionLimits implements ConnectorListener {
                     authenticated = true;
                     lease.authenticate();
                     if (authDeadline != null) authDeadline.cancel(false);
-                    // 官方认证监听器先解除临时限制，本监听器随后设置认证后的固定上限。
-                    replaceDecoder(properties.getMaxMessageBytes());
-                    connection.modifyPipeline(pipeline -> pipeline.addAfter(ChunkFrameDecoder.NAME, "ontographStructureLimit",
-                            new AuthenticationProtocolLimiterHandler(8192, 32)));
+                    configureInbound();
                 }
 
                 @Override
@@ -96,11 +96,21 @@ final class BoltConnectionLimits implements ConnectorListener {
                     });
                 }
 
-                private void replaceDecoder(long limit) {
+                private boolean loggedIn() {
+                    return authenticated || connection.loginContext() != null;
+                }
+
+                private void configureInbound() {
                     connection.modifyPipeline(pipeline -> {
+                        // 在事件循环实际修改时读取认证状态，迟到的协议选择回调不能降回8KiB认证阶段。
+                        boolean loggedIn = loggedIn();
+                        long limit = loggedIn ? properties.getMaxMessageBytes() : 8192;
                         var previous = pipeline.get(ChunkFrameDecoder.class);
                         if (previous != null) pipeline.replace(previous, ChunkFrameDecoder.NAME,
                                 new DeadlineDecoder(limit, logs, properties.getMessageTimeoutMs(), connection));
+                        if (loggedIn && pipeline.get("ontographStructureLimit") == null)
+                            pipeline.addAfter(ChunkFrameDecoder.NAME, "ontographStructureLimit",
+                                    new AuthenticationProtocolLimiterHandler(8192, 32));
                     });
                 }
             });

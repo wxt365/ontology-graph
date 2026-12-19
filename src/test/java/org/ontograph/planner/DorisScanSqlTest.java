@@ -11,6 +11,47 @@ import static org.ontograph.planner.DorisScanSql.*;
 
 /** 扫描投影与端点连接的优化不能合并标签身份，或改变最终结果中的重复列。 */
 class DorisScanSqlTest {
+    @Test
+    void typedEndpoint_multipleSingleKeyDomains_exposesSeparateNullSafeHashKeysAndKeepsNativeResidual() throws Exception {
+        var schema = Schema.load(java.nio.file.Path.of("examples/graph-analytics/schema.json"));
+        for (Direction direction : Direction.values()) {
+            var node = new Scan("v0", schema.vertices(), Set.of(), false, Map.of());
+            var edge = new Scan("e0", schema.edges(), Set.of(), true, Map.of());
+            for (boolean start : List.of(false, true)) {
+                String join = typedEndpoint(schema, node, edge, direction, start);
+                assertTrue(join.startsWith("v0.kind = e0." + (start ? "src_kind" : "dst_kind")));
+                assertEquals(2, join.split(" <=> ", -1).length - 1);
+                assertTrue(join.contains(" AND ("));
+                assertTrue(join.contains("e0.mapped_label = 'knows'"));
+                assertTrue(join.contains("e0.mapped_label = 'uses'"));
+                assertTrue(join.contains("v0.mapped_label = 'person'"));
+                assertFalse(join.contains("CAST("), "原生端点不能转成公共浮点/字符串键");
+                assertFalse(join.contains(".gid"));
+            }
+            String source = node.source(schema, Direction.OUT);
+            assertTrue(source.contains("NULL AS `obj_"), "非本身份域必须补NULL，不能复用其他域的原生值");
+        }
+    }
+
+    @Test
+    void typedEndpoint_multipleRelationsWithCompositeKeysOrIdentityAliases_keepsOriginalFallback() throws Exception {
+        var source = Schema.load(java.nio.file.Path.of("examples/composite/schema.json"));
+        var edges = new LinkedHashMap<>(source.edges());
+        edges.put("SECOND", source.edges().values().iterator().next());
+        var composite = new Schema(source.vertices(), edges, source.identityLabels());
+        var node = new Scan("v0", composite.vertices(), Set.of(), false, Map.of());
+        var edge = new Scan("e0", composite.edges(), Set.of(), true, Map.of());
+        assertFalse(typedEndpoint(composite, node, edge, Direction.BOTH, true).contains(" <=> "));
+
+        var modern = Schema.load(java.nio.file.Path.of("examples/modern/schema.json"));
+        var vertices = new LinkedHashMap<>(modern.vertices());
+        vertices.put("child", modern.vertices().get("person"));
+        var inherited = new Schema(vertices, modern.edges(), Map.of("child", "person"));
+        var aliases = new Scan("v1", inherited.vertices(), Set.of(), false, Map.of());
+        var relations = new Scan("e1", inherited.edges(), Set.of(), true, Map.of());
+        assertFalse(typedEndpoint(inherited, aliases, relations, Direction.BOTH, true).contains(" <=> "));
+    }
+
     private Scan scan(String alias) {
         var mapping = new Schema.Mapping("people", "id", null, null, null, null, Map.of());
         return new Scan(alias, Map.of("Person", mapping, "Other", mapping),
