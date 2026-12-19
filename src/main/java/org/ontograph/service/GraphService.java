@@ -51,6 +51,12 @@ import org.ontograph.workbench.WorkbenchDocuments;
         WeightedShortestPathLimits.class, LocalAnalysisLimits.class, QueryResultLimits.class, QueryAdmissionLimits.class })
 public class GraphService {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(GraphService.class);
+    private org.ontograph.analysis.AnalysisProcedures analysisProcedures;
+
+    /** 异步作业的独立资源作用域，不让状态/取消等待在线查询许可。 */
+    @Autowired(required = false)
+    void analysisProcedures(org.ontograph.analysis.AnalysisProcedures procedures) { this.analysisProcedures = procedures; }
+
     private final MappingStore mappings;
     private final DataSource healthDataSource;
     private final DorisQueryExecution execution;
@@ -339,6 +345,13 @@ public class GraphService {
     /** 外部协议持有取消上下文，在 RESET、断连或停机时终止同一请求。 */
     public Result query(PublishedSchema published, String cypher, Map<String, Object> parameters,
             QueryCancellation cancellation) throws SQLException {
+        return query(published, cypher, parameters, cancellation, "anonymous-loopback");
+    }
+
+    public Result query(PublishedSchema published, String cypher, Map<String, Object> parameters,
+                        QueryCancellation cancellation, String subject) throws SQLException {
+        if (analysisProcedures != null && org.ontograph.analysis.AnalysisProcedures.matches(cypher))
+            return analysisProcedures.execute(published, cypher, parameters, cancellation, subject);
         return execution.query(published, cypher, parameters, cancellation, null);
     }
 

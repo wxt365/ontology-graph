@@ -4,7 +4,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
@@ -15,8 +14,15 @@ import org.ontograph.workbench.WeightedPathAssets;
  * 共享库的持久读取要求。只在显式维护命令中提升，启动验证不自动修改版本或能力。
  */
 public final class MetadataReaderFloor {
-    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
-            WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
+    // 运行时声明、FILE/共享库门槛和快照导入共用同一份只读清单。新增项追加，保持接口原有顺序。
+    private static final List<String> SUPPORTED = List.of(
+            QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
+            LocalAnalysisAssets.CAPABILITY, WeightedPathAssets.CAPABILITY);
+
+    /** 当前程序能读取的格式，与某个部署已启用的要求分别管理。 */
+    public static List<String> supportedCapabilities() {
+        return SUPPORTED;
+    }
 
     private MetadataReaderFloor() {
     }

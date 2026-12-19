@@ -2,6 +2,8 @@
 
 更新日期：2026-12-11。已接入图结果的身份端点选取、最短路径查询和独立画布批次。算法、同长任选、零跳及读取一致性沿用[最短路径执行合同](shortest-path.md)，画布上限与批次来源沿用[邻居探索合同](neighbor-exploration.md)。
 
+画布选择“最低总成本”时使用[加权路径过程](weighted-shortest-path.md#从实例图发起查询)。以下接口只处理按跳数选路。
+
 ## 接口
 
 `POST /workbench/api/graphs/{graph}/exploration/path`，沿用现有工作台HTTP认证、严格JSON、最多1 MiB请求体：

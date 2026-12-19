@@ -232,7 +232,8 @@ final class DorisQueryExecution {
             } else {
                 querySlots.acquire(cancellation); admitted = true;
             }
-            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
+            long started = System.nanoTime();
+            long deadline = started + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
             var analysisScope = new AnalysisScope(cancellation, System.nanoTime()
                     + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(analysisLimits.timeoutMs()), analysisLimits);
             LocalGraphAnalysis.Request analysis = null;
@@ -255,7 +256,7 @@ final class DorisQueryExecution {
                             options.kind() == LocalGraphProcedures.Kind.JACCARD ? options.pairs().size() : 1);
                     analysis = LocalGraphAnalysis.prepare(published.graph(), published.schema(), options, analysisScope);
                 } else if (WeightedShortestPathProcedure.matches(call)) {
-                    observation.exploration(QueryObservation.Mode.SHORTEST);
+                    observation.weightedPath();
                     weighted = WeightedShortestPathProcedure.parse(call, arguments, resultLimits.maxListValues(), executionLimits);
                     if (weighted.mappingVersion() != published.version())
                         throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "加权最短路径请求的映射版本与本次发布版本不一致");
@@ -278,7 +279,7 @@ final class DorisQueryExecution {
             try (var owned = new ObservedConnection(connection, observation, cancellation)) {
                 cancellation.check();
                 if (analysis != null) return localAnalysis(published, analysis, owned.value(), analysisScope, observation, check);
-                if (weighted != null) return weighted(published, weighted, owned.value(), cancellation, observation, check);
+                if (weighted != null) return weighted(published, weighted, owned.value(), cancellation, observation, check, started);
                 if (reachability != null) return reachability(published, reachability, owned.value(), deadline, cancellation, observation, check);
                 List<List<Object>> rows;
                 try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
@@ -289,15 +290,20 @@ final class DorisQueryExecution {
                     String scope = java.util.Base64.getUrlEncoder().withoutPadding()
                         .encodeToString(published.graph().getBytes(StandardCharsets.UTF_8)) + "/";
                     var budget = resultBudget();
-                    var result = rows.stream().limit(resultLimits.maxResultRows())
-                            .map(row -> {
-                                var normalized = row.stream().map(value -> jsonValue(value, scope)).toList();
-                                budget.addRow(normalized);
-                                return normalized;
-                            }).toList();
+                    // 按行转换并检查取消，避免为每个结果行反复创建流对象。
+                    int size = Math.min(rows.size(), resultLimits.maxResultRows());
+                    var result = new java.util.ArrayList<List<Object>>(size);
+                    for (int index = 0; index < size; index++) {
+                        cancellation.check();
+                        var row = rows.get(index);
+                        var normalized = new java.util.ArrayList<Object>(row.size());
+                        for (Object value : row) normalized.add(jsonValue(value, scope));
+                        budget.addRow(normalized);
+                        result.add(java.util.Collections.unmodifiableList(normalized));
+                    }
                     cancellation.check();
                     phase.success();
-                    return new Result(published.version(), compiled.columns(), result,
+                    return new Result(published.version(), compiled.columns(), List.copyOf(result),
                             rows.size() > resultLimits.maxResultRows());
                 }
             }
@@ -340,13 +346,26 @@ final class DorisQueryExecution {
 
     private Result weighted(PublishedSchema published, WeightedShortestPathProcedure.Options options,
                             java.sql.Connection db, QueryCancellation cancellation, QueryObservation observation,
-                            MappingCheck check) throws SQLException {
+                            MappingCheck check, long started) throws SQLException {
+        long deadline = started + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(weightedLimits.timeoutMs());
+        List<List<Object>> rows;
         try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
             if (check != null) check.validate(db);
-            var rows = WeightedShortestPath.execute(published.graph(), published.schema(), options, db, cancellation,
-                    executionLimits, weightedLimits, observation);
+            var bindings = WeightedShortestPathProcedure.bindings(published.graph(), published.schema(), options);
+            rows = WeightedShortestPath.execute(published.graph(), bindings, options, db, cancellation,
+                    executionLimits, weightedLimits, deadline);
             phase.success();
-            return new Result(published.version(), WeightedShortestPathProcedure.COLUMNS, rows, false);
+        }
+        try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+            // 点、边和路径中的端点一起补图作用域，允许原样用于画布选点和后续查询。
+            String scope = ElementLookup.scope(published.graph());
+            var row = rows.getFirst().stream().map(value -> jsonValue(value, scope)).toList();
+            resultBudget().addRow(row);
+            cancellation.check();
+            if (deadline - System.nanoTime() <= 0)
+                throw new Query.ExecutionTimeout("加权路径结果组装超时", weightedLimits.timeoutMs());
+            phase.success();
+            return new Result(published.version(), WeightedShortestPathProcedure.COLUMNS, List.of(row), false);
         }
     }
 
@@ -358,9 +377,8 @@ final class DorisQueryExecution {
         try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
             MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
             if (check != null) check.validate(db);
-            var columns = new java.util.HashMap<String, Map<String, String>>();
             long metadataDeadline = Math.min(deadline, System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5));
-            MappingStore.validateColumns(request.schema(), db, columns, metadataDeadline, cancellation);
+            var columns = MappingStore.nativeColumns(request.schema(), db, metadataDeadline, cancellation);
             rows = ReachabilityExploration.read(request, columns, plan -> {
                 MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
                 long remaining = deadline - System.nanoTime();
@@ -416,6 +434,15 @@ final class DorisQueryExecution {
     }
 
     private static Map<String, Object> jsonProperties(Map<String, Object> values, String scope) {
+        // 标量属性无需时间或嵌套图值转换，元素构造器仍会复制并冻结属性。
+        boolean simple = true;
+        for (Object value : values.values()) {
+            if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                simple = false;
+                break;
+            }
+        }
+        if (simple) return values;
         var properties = new java.util.LinkedHashMap<String, Object>();
         values.forEach((name, value) -> properties.put(name, jsonValue(value, scope)));
         return properties;

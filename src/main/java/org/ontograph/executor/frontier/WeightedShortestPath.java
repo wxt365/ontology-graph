@@ -9,269 +9,271 @@ import java.util.*;
 
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.sql.Query;
+import org.ontograph.executor.sql.WeightedProjectionSql;
 import org.ontograph.exploration.ElementLookup;
 import org.ontograph.metadata.MappingStore;
 import org.ontograph.metadata.Schema;
-import org.ontograph.model.GraphKey;
 import org.ontograph.model.GraphValue;
-import org.ontograph.observability.QueryObservation;
+import org.ontograph.observability.QuerySummary;
+import org.ontograph.observability.QueryObservation.WeightedStage;
+import org.ontograph.planner.Compiler;
 import org.ontograph.planner.WeightedShortestPathProcedure;
+import org.ontograph.planner.WeightedShortestPathProcedure.Direction;
+import org.ontograph.planner.WeightedShortestPathProcedure.Options;
 
-/** 请求内完整物化后执行的精确非负权Dijkstra。 */
+/** 每个请求独立加载和校验完整带权投影，按规范元素身份稳定选路。 */
 public final class WeightedShortestPath {
     private static final String CONSISTENCY = "MATERIALIZED_OBSERVATION";
+    private final WeightedShortestPathLimits limits;
+    private final Query.ExecutionLimits bytes;
+    private final QueryCancellation cancellation;
+    private final long deadline;
+    private final SortedMap<String, GraphValue.Vertex> nodes = new TreeMap<>();
+    private final SortedMap<String, WeightedEdge> edges = new TreeMap<>();
+    private final Query.ResultBudget projection;
+    private long recoveryNanos;
 
-    private record NodeKey(String label, String value) implements Comparable<NodeKey> {
-        @Override public int compareTo(NodeKey other) {
-            int labelOrder = label.compareTo(other.label);
-            return labelOrder != 0 ? labelOrder : value.compareTo(other.value);
-        }
+    private record WeightedEdge(GraphValue.Edge value, BigDecimal cost) {}
+    private record Step(String next, WeightedEdge edge) {}
+    private record Entry(String node, BigDecimal cost) {}
+    private record Previous(String node, WeightedEdge edge) {}
+    record PathResult(GraphValue.Path path, BigDecimal cost) {}
+
+    WeightedShortestPath(QueryCancellation cancellation, Query.ExecutionLimits bytes,
+                         WeightedShortestPathLimits limits, long deadline) {
+        this.cancellation = cancellation;
+        this.bytes = bytes;
+        this.limits = limits;
+        this.deadline = deadline;
+        this.projection = new Query.ResultBudget(bytes);
     }
 
-    private record Node(NodeKey key, GraphValue.Vertex value) {
-    }
-
-    private record EdgeRec(String id, NodeKey source, NodeKey target, BigDecimal weight, GraphValue.Edge value) {
-    }
-
-    private record Step(NodeKey next, EdgeRec edge, boolean reversed) {
-    }
-
-    private record QueueEntry(NodeKey node, BigDecimal cost) {
-    }
-
-    private record Previous(NodeKey node, EdgeRec edge, boolean reversed) {
-    }
-
-    private WeightedShortestPath() {
-    }
-
-    public static List<List<Object>> execute(String graph, Schema schema, WeightedShortestPathProcedure.Options options,
-            Connection db, QueryCancellation cancellation, Query.ExecutionLimits executionLimits,
-            WeightedShortestPathLimits limits, QueryObservation observation) throws SQLException {
+    public static List<List<Object>> execute(String graph, Schema schema, Options options, Connection db,
+            QueryCancellation cancellation, Query.ExecutionLimits bytes, WeightedShortestPathLimits limits,
+            long deadline) throws SQLException {
+        var run = new WeightedShortestPath(cancellation, bytes, limits, deadline);
+        run.check();
         long started = System.nanoTime();
-        long deadline = started + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(limits.timeoutMs());
         var columns = new HashMap<String, Map<String, String>>();
         MappingStore.validateColumns(schema, db, columns, deadline, cancellation);
-        var edge = schema.edges().get(options.relationshipType());
-        if (edge == null) throw new IllegalArgumentException("relationshipType不存在：" + options.relationshipType());
-        if (!edge.properties().containsKey(options.weightProperty()))
-            throw new IllegalArgumentException("weightProperty不是该关系的映射属性：" + options.weightProperty());
-        validateWeightType(columns.get(edge.table()), edge.properties().get(options.weightProperty()));
-
-        var source = ElementLookup.decode(graph, schema, options.source().elementId(), options.source().label());
-        var target = ElementLookup.decode(graph, schema, options.target().elementId(), options.target().label());
-        Object sourceKey = source.key(schema, columns);
-        Object targetKey = target.key(schema, columns);
-        var nodes = new LinkedHashMap<NodeKey, Node>();
-        loadVertices(schema, columns, db, cancellation, deadline, limits, executionLimits, edge.from(), nodes);
-        loadVertices(schema, columns, db, cancellation, deadline, limits, executionLimits, edge.to(), nodes);
-        var edges = loadEdges(schema, columns, db, cancellation, deadline, limits, executionLimits, options.relationshipType(), edge,
-                options.weightProperty(), nodes);
-        var sourceKeyId = new NodeKey(schema.identityLabel(source.label()), GraphValue.sourceId(sourceKey));
-        var targetKeyId = new NodeKey(schema.identityLabel(target.label()), GraphValue.sourceId(targetKey));
-        if (!nodes.containsKey(sourceKeyId) || !nodes.containsKey(targetKeyId)) throw new ElementLookup.NotFound();
-        String digest = digest(options, nodes, edges);
-        var path = dijkstra(sourceKeyId, targetKeyId, nodes, edges, options.direction(), cancellation, deadline, limits);
-        if (path == null) return List.of(Arrays.asList(null, null, false, digest, CONSISTENCY));
-        return List.of(List.of(path.path, format(path.cost), true, digest, CONSISTENCY));
-    }
-
-    private record PathResult(GraphValue.Path path, BigDecimal cost) {
-    }
-
-    private static PathResult dijkstra(NodeKey source, NodeKey target, Map<NodeKey, Node> nodes,
-                                       List<EdgeRec> edges, WeightedShortestPathProcedure.Direction direction,
-                                       QueryCancellation cancellation, long deadline,
-                                       WeightedShortestPathLimits limits) throws SQLException {
-        var adjacency = new HashMap<NodeKey, List<Step>>();
-        for (var edge : edges) {
-            adjacency.computeIfAbsent(edge.source(), ignored -> new ArrayList<>()).add(new Step(edge.target(), edge, false));
-            if (direction != WeightedShortestPathProcedure.Direction.OUT)
-                adjacency.computeIfAbsent(edge.target(), ignored -> new ArrayList<>()).add(new Step(edge.source(), edge, true));
-            if (direction == WeightedShortestPathProcedure.Direction.IN)
-                adjacency.computeIfAbsent(edge.source(), ignored -> new ArrayList<>()).removeIf(step -> step.edge() == edge && !step.reversed());
+        String type = WeightedShortestPathProcedure.weightType(schema, options, columns);
+        var relation = schema.edges().get(options.relationshipType());
+        for (String label : new LinkedHashSet<>(List.of(relation.from(), relation.to()))) {
+            var plan = WeightedProjectionSql.vertices(schema, label, limits.maxVertices());
+            // DISTINCT 已消除完全相同的行，同一标签内再次出现同键必为属性冲突。
+            var seen = new HashSet<String>();
+            for (var row : run.read(db, plan)) {
+                var vertex = (GraphValue.Vertex) row.getFirst();
+                if (!seen.add(vertex.elementId())) throw new SQLException("同一标签的顶点身份存在属性冲突");
+                run.addVertex(vertex);
+            }
         }
-        for (var values : adjacency.values()) values.sort(Comparator.comparing((Step step) -> step.edge().id())
-                .thenComparing(Step::next));
-        var distance = new HashMap<NodeKey, BigDecimal>();
-        var previous = new HashMap<NodeKey, Previous>();
-        var queue = new PriorityQueue<>(Comparator.comparing(QueueEntry::cost).thenComparing(QueueEntry::node));
+        String start = run.endpoint(graph, schema, options.source(), columns, db);
+        String finish = run.endpoint(graph, schema, options.target(), columns, db);
+        var plan = WeightedProjectionSql.edges(schema, options.relationshipType(), limits.maxEdges());
+        var edgeRows = run.read(db, plan);
+        long loaded = System.nanoTime();
+        for (var row : edgeRows) {
+            var edge = (GraphValue.Edge) row.getFirst();
+            if (!run.nodes.containsKey(edge.source()) || !run.nodes.containsKey(edge.target()))
+                throw new SQLException("带权投影读取期间端点集合发生变化");
+            Object value = edge.properties().get(options.weightProperty());
+            run.addEdge(edge, weight(value, type));
+        }
+        String digest = run.digest(options);
+        long validated = System.nanoTime();
+        var path = run.search(start, finish, options.direction());
+        run.check();
+        // 四段计时互不重叠，仅在完成完整搜索时成组记录。
+        var observation = cancellation.observation();
+        long searched = System.nanoTime();
+        observation.weightedDuration(WeightedStage.LOAD, loaded - started);
+        observation.weightedDuration(WeightedStage.VALIDATE, validated - loaded);
+        observation.weightedDuration(WeightedStage.SEARCH, searched - validated - run.recoveryNanos);
+        observation.weightedDuration(WeightedStage.RECOVER, run.recoveryNanos);
+        if (path == null) return List.of(Arrays.asList(null, null, false, digest, CONSISTENCY));
+        return List.of(List.of(path.path(), format(path.cost()), true, digest, CONSISTENCY));
+    }
+
+    private List<List<Object>> read(Connection db, Compiler.Plan plan) throws SQLException {
+        check();
+        long remaining = deadline - System.nanoTime();
+        int seconds = (int) Math.max(1, (remaining + 999_999_999L) / 1_000_000_000L);
+        var rows = Query.execute(db, plan, Math.min(bytes.timeoutSeconds(), seconds), cancellation, bytes);
+        check();
+        return rows;
+    }
+
+    private String endpoint(String graph, Schema schema, WeightedShortestPathProcedure.Endpoint endpoint,
+                            Map<String, Map<String, String>> columns, Connection db) throws SQLException {
+        var selected = ElementLookup.decode(graph, schema, endpoint.elementId(), endpoint.label());
+        Object key = selected.key(schema, columns);
+        String id = GraphValue.elementId(false, selected.identity(), key);
+        var vertex = nodes.get(id);
+        if (vertex == null) throw new ElementLookup.NotFound();
+        if (!vertex.labels().contains(selected.label())
+                && read(db, WeightedProjectionSql.contains(schema.vertices().get(selected.label()), key)).isEmpty())
+            throw new ElementLookup.NotFound();
+        return id;
+    }
+
+    void addVertex(GraphValue.Vertex vertex) throws SQLException {
+        check();
+        var old = nodes.get(vertex.elementId());
+        if (old == null) {
+            limit("VERTICES", limits.maxVertices(), nodes.size() + 1);
+            projection.addRow(List.of(vertex));
+            nodes.put(vertex.elementId(), vertex);
+            return;
+        }
+        var properties = new LinkedHashMap<>(old.properties());
+        for (var item : vertex.properties().entrySet()) {
+            var previous = properties.putIfAbsent(item.getKey(), item.getValue());
+            if (previous != null && !previous.equals(item.getValue()))
+                throw new SQLException("同一顶点身份的源数据属性冲突");
+        }
+        if (old.labels().equals(vertex.labels()) && !old.properties().equals(vertex.properties()))
+            throw new SQLException("同一顶点身份的源数据属性冲突");
+        var labels = new LinkedHashSet<>(old.labels());
+        labels.addAll(vertex.labels());
+        projection.addRow(List.of(vertex));
+        nodes.put(vertex.elementId(), new GraphValue.Vertex(vertex.elementId(), vertex.id(), List.copyOf(labels), properties));
+    }
+
+    void addEdge(GraphValue.Edge edge, BigDecimal cost) throws SQLException {
+        check();
+        if (cost.signum() < 0) throw new SQLException("权重不能为负数");
+        limit("COST_DIGITS", limits.maxCostDigits(), cost.precision());
+        var record = new WeightedEdge(edge, cost);
+        var old = edges.putIfAbsent(edge.elementId(), record);
+        if (old != null) {
+            if (!old.equals(record)) throw new SQLException("同一边身份的源数据内容冲突");
+            return;
+        }
+        limit("EDGES", limits.maxEdges(), edges.size());
+        projection.addRow(List.of(edge));
+    }
+
+    /** 边按规范身份有序进入邻接表，等成本时保留首个前驱，零权环不改写已知路径。 */
+    PathResult search(String source, String target, Direction direction) throws SQLException {
+        check();
+        var adjacency = new HashMap<String, List<Step>>();
+        var indexBudget = new Query.ResultBudget(bytes);
+        for (var edge : edges.values()) {
+            check();
+            var value = edge.value();
+            indexBudget.addRow(List.of(value.source(), value.target(), value.elementId(), edge.cost()));
+            if (direction != Direction.IN)
+                adjacency.computeIfAbsent(value.source(), key -> new ArrayList<>()).add(new Step(value.target(), edge));
+            if (direction != Direction.OUT)
+                adjacency.computeIfAbsent(value.target(), key -> new ArrayList<>()).add(new Step(value.source(), edge));
+        }
+        var distance = new HashMap<String, BigDecimal>();
+        var previous = new HashMap<String, Previous>();
+        var queue = new PriorityQueue<>(Comparator.comparing(Entry::cost).thenComparing(Entry::node));
+        var queueBudget = new Query.ResultBudget(bytes);
         distance.put(source, BigDecimal.ZERO);
-        queue.add(new QueueEntry(source, BigDecimal.ZERO));
+        queue.add(new Entry(source, BigDecimal.ZERO));
+        queueBudget.addRow(List.of(source, BigDecimal.ZERO));
         while (!queue.isEmpty()) {
-            check(cancellation, deadline);
-            if (queue.size() > limits.maxQueueEntries()) throw new Query.ResultLimit("加权最短路径队列超过预算");
+            check();
             var current = queue.poll();
-            var known = distance.get(current.node());
-            if (known == null || known.compareTo(current.cost()) != 0) continue;
-            if (current.node().equals(target)) break;
+            if (distance.get(current.node()).compareTo(current.cost()) != 0) continue;
+            if (current.node().equals(target)) {
+                long started = System.nanoTime();
+                var result = recover(source, current, previous);
+                recoveryNanos = System.nanoTime() - started;
+                return result;
+            }
             for (var step : adjacency.getOrDefault(current.node(), List.of())) {
-                check(cancellation, deadline);
-                BigDecimal candidate = current.cost().add(step.edge().weight());
-                validateCost(candidate, limits.maxCostDigits());
+                check();
+                BigDecimal candidate = current.cost().add(step.edge().cost());
+                limit("COST_DIGITS", limits.maxCostDigits(), candidate.precision());
                 var old = distance.get(step.next());
                 if (old != null && candidate.compareTo(old) >= 0) continue;
                 distance.put(step.next(), candidate);
-                previous.put(step.next(), new Previous(current.node(), step.edge(), step.reversed()));
-                queue.add(new QueueEntry(step.next(), candidate));
-                if (queue.size() > limits.maxQueueEntries()) throw new Query.ResultLimit("加权最短路径队列超过预算");
+                previous.put(step.next(), new Previous(current.node(), step.edge()));
+                limit("QUEUE_ENTRIES", limits.maxQueueEntries(), queue.size() + 1);
+                queueBudget.addRow(List.of(step.next(), candidate));
+                queue.add(new Entry(step.next(), candidate));
             }
         }
-        if (!distance.containsKey(target)) return null;
+        return null;
+    }
+
+    private PathResult recover(String source, Entry target, Map<String, Previous> previous) throws SQLException {
         var vertices = new ArrayList<GraphValue.Vertex>();
-        var edgeValues = new ArrayList<GraphValue.Edge>();
-        var current = target;
-        vertices.add(nodes.get(current).value());
-        int guard = 0;
+        var path = new ArrayList<GraphValue.Edge>();
+        String current = target.node();
+        BigDecimal total = BigDecimal.ZERO;
+        vertices.add(nodes.get(current));
         while (!current.equals(source)) {
-            if (++guard > nodes.size()) throw new SQLException("加权路径前驱链不完整");
+            check();
             var prior = previous.get(current);
-            if (prior == null) throw new SQLException("加权路径前驱缺失");
-            edgeValues.add(prior.edge().value());
+            if (prior == null || vertices.size() >= nodes.size()) throw new SQLException("加权路径前驱链不完整");
+            path.add(prior.edge().value());
+            total = total.add(prior.edge().cost());
             current = prior.node();
-            vertices.add(nodes.get(current).value());
+            vertices.add(nodes.get(current));
         }
+        if (total.compareTo(target.cost()) != 0) throw new SQLException("加权路径回溯成本不一致");
         Collections.reverse(vertices);
-        Collections.reverse(edgeValues);
-        return new PathResult(new GraphValue.Path(vertices, edgeValues), distance.get(target));
+        Collections.reverse(path);
+        return new PathResult(new GraphValue.Path(vertices, path), total);
     }
 
-    private static void loadVertices(Schema schema, Map<String, Map<String, String>> columns, Connection db,
-                                     QueryCancellation cancellation, long deadline, WeightedShortestPathLimits limits,
-                                     Query.ExecutionLimits executionLimits, String label, Map<NodeKey, Node> nodes) throws SQLException {
-        var mapping = schema.vertices().get(label);
-        var fields = new ArrayList<String>();
-        mapping.ids().forEach(column -> fields.add(Schema.ident(column)));
-        mapping.properties().forEach((ignored, column) -> fields.add(Schema.ident(column)));
-        String sql = "SELECT " + String.join(",", fields) + " FROM " + Schema.ident(mapping.table())
-                + " LIMIT " + (limits.maxVertices() + 1);
-        try (var call = cancellation.statement(); var statement = db.prepareStatement(sql)) {
-            statement.setQueryTimeout(seconds(deadline));
-            try (var registered = cancellation.register(statement); var rows = statement.executeQuery()) {
-                call.executing();
-                int count = 0;
-                while (rows.next()) {
-                    check(cancellation, deadline); call.row();
-                    if (++count > limits.maxVertices()) throw new Query.ResultLimit("加权最短路径顶点投影超过预算");
-                    Object key = key(rows, 0, mapping.ids().size());
-                    var nodeKey = new NodeKey(schema.identityLabel(label), GraphValue.sourceId(key));
-                    var properties = new LinkedHashMap<String, Object>();
-                    int offset = mapping.ids().size() + 1;
-                    for (String property : mapping.properties().keySet()) {
-                        Object value = rows.getObject(offset++); if (value != null) properties.put(property, value);
-                    }
-                    var vertex = new GraphValue.Vertex(GraphValue.elementId(false, schema.identityLabel(label), key),
-                            GraphValue.sourceId(key), List.of(label), properties);
-                    var old = nodes.get(nodeKey);
-                    if (old != null && !old.value().properties().equals(vertex.properties()))
-                        throw new SQLException("同一顶点身份的源数据属性冲突");
-                    if (old == null) nodes.put(nodeKey, new Node(nodeKey, vertex));
-                    else if (!old.value().labels().contains(label)) {
-                        var labels = new ArrayList<>(old.value().labels()); labels.add(label);
-                        nodes.put(nodeKey, new Node(nodeKey, new GraphValue.Vertex(old.value().elementId(), old.value().id(), labels,
-                                old.value().properties())));
-                    }
-                }
-                call.success();
-            }
-        }
+    private static BigDecimal weight(Object value, String type) throws SQLException {
+        // Connector/J可能用字符串承载Doris的128位整数，仅在已确认列类型时接受。
+        if (type.startsWith("largeint") && value instanceof String text && text.matches("-?[0-9]{1,39}"))
+            return new BigDecimal(text);
+        if (value instanceof BigDecimal number) return number;
+        if (value instanceof BigInteger number) return new BigDecimal(number);
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)
+            return BigDecimal.valueOf(((Number) value).longValue());
+        throw new SQLException("权重必须是非空整数或DECIMAL");
     }
 
-    private static List<EdgeRec> loadEdges(Schema schema, Map<String, Map<String, String>> columns, Connection db,
-                                           QueryCancellation cancellation, long deadline, WeightedShortestPathLimits limits,
-                                           Query.ExecutionLimits executionLimits, String edgeLabel, Schema.Mapping mapping, String weightProperty,
-                                           Map<NodeKey, Node> nodes) throws SQLException {
-        var fields = new ArrayList<String>();
-        mapping.ids().forEach(column -> fields.add(Schema.ident(column)));
-        mapping.sources().forEach(column -> fields.add(Schema.ident(column)));
-        mapping.targets().forEach(column -> fields.add(Schema.ident(column)));
-        fields.add(Schema.ident(mapping.properties().get(weightProperty)));
-        mapping.properties().forEach((name, column) -> { if (!name.equals(weightProperty)) fields.add(Schema.ident(column)); });
-        String sql = "SELECT " + String.join(",", fields) + " FROM " + Schema.ident(mapping.table())
-                + " LIMIT " + (limits.maxEdges() + 1);
-        var result = new LinkedHashMap<String, EdgeRec>();
-        try (var call = cancellation.statement(); var statement = db.prepareStatement(sql)) {
-            statement.setQueryTimeout(seconds(deadline));
-            try (var registered = cancellation.register(statement); var rows = statement.executeQuery()) {
-                call.executing(); int count = 0;
-                while (rows.next()) {
-                    check(cancellation, deadline); call.row();
-                    if (++count > limits.maxEdges()) throw new Query.ResultLimit("加权最短路径边投影超过预算");
-                    int offset = 0; Object id = key(rows, offset, mapping.ids().size()); offset += mapping.ids().size();
-                    Object source = key(rows, offset, mapping.sources().size()); offset += mapping.sources().size();
-                    Object target = key(rows, offset, mapping.targets().size()); offset += mapping.targets().size();
-                    BigDecimal weight = weight(rows.getObject(offset++ + 1), limits.maxCostDigits());
-                    var sourceKey = new NodeKey(schema.identityLabel(mapping.from()), GraphValue.sourceId(source));
-                    var targetKey = new NodeKey(schema.identityLabel(mapping.to()), GraphValue.sourceId(target));
-                    if (!nodes.containsKey(sourceKey) || !nodes.containsKey(targetKey)) continue;
-                    var properties = new LinkedHashMap<String, Object>(); properties.put(weightProperty, weight);
-                    for (String name : mapping.properties().keySet()) if (!name.equals(weightProperty)) {
-                        Object value = rows.getObject(offset++ + 1); if (value != null) properties.put(name, value);
-                    }
-                    String edgeId = GraphValue.sourceId(id);
-                    var edge = new GraphValue.Edge(GraphValue.elementId(true, edgeLabel, id), edgeId, edgeLabel,
-                            nodes.get(sourceKey).value().elementId(), nodes.get(targetKey).value().elementId(), properties);
-                    var record = new EdgeRec(edgeId, sourceKey, targetKey, weight, edge);
-                    var old = result.putIfAbsent(edgeId, record);
-                    if (old != null && (!old.source().equals(sourceKey) || !old.target().equals(targetKey)
-                            || old.weight().compareTo(weight) != 0 || !old.value().properties().equals(edge.properties())))
-                        throw new SQLException("同一边身份的源数据内容冲突");
-                }
-                call.success();
-            }
-        }
-        return List.copyOf(result.values());
+    private void check() throws SQLException {
+        cancellation.check();
+        if (deadline - System.nanoTime() <= 0)
+            throw new Query.ExecutionTimeout("加权最短路径超时", limits.timeoutMs());
     }
 
-    private static Object key(ResultSet rows, int offset, int width) throws SQLException {
-        var values = new ArrayList<Object>(); for (int i = 0; i < width; i++) values.add(rows.getObject(offset + i + 1));
-        if (values.stream().anyMatch(Objects::isNull)) throw new SQLException("加权路径输入键不能为NULL");
-        return width == 1 ? values.getFirst() : new GraphKey.Tuple(values);
+    private static void limit(String name, int maximum, int observed) {
+        if (observed > maximum) throw new Query.ResultLimit("带权投影或搜索超过预算 " + name,
+                new QuerySummary.Limit("WEIGHTED_" + name, maximum, (long) observed));
     }
 
-    private static BigDecimal weight(Object value, int maxDigits) throws SQLException {
-        if (value instanceof BigDecimal decimal) { validateCost(decimal, maxDigits); return decimal; }
-        if (value instanceof BigInteger integer) { var result = new BigDecimal(integer); validateCost(result, maxDigits); return result; }
-        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
-            var result = BigDecimal.valueOf(((Number) value).longValue()); validateCost(result, maxDigits); return result;
-        }
-        throw new SQLException("权重必须是整数或DECIMAL");
+    private static String format(BigDecimal value) {
+        return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString();
     }
 
-    private static void validateWeightType(Map<String, String> columns, String column) {
-        String type = columns.get(column).toLowerCase(Locale.ROOT).replace(" ", "");
-        if (!type.matches("(tinyint|smallint|int|integer|bigint|largeint)(\\(\\d+\\))?|decimal(v2|v3)?\\(\\d+,\\d+\\)"))
-            throw new IllegalArgumentException("权重列只允许整数或DECIMAL：" + column);
-        if (type.startsWith("decimal")) {
-            int open = type.indexOf('('), comma = type.indexOf(',');
-            int precision = Integer.parseInt(type.substring(open + 1, comma));
-            int scale = Integer.parseInt(type.substring(comma + 1, type.length() - 1));
-            if (precision > 38 || scale > 18) throw new IllegalArgumentException("DECIMAL权重精度最多38、scale最多18");
-        }
-    }
-
-    private static void validateCost(BigDecimal value, int maxDigits) throws SQLException {
-        if (value.signum() < 0 || value.precision() > 38 || value.precision() > maxDigits)
-            throw new SQLException("权重必须是非负且在精度预算内");
-    }
-
-    private static int seconds(long deadline) { return (int) Math.max(1, Math.min(60,
-            (deadline - System.nanoTime() + 999_999_999L) / 1_000_000_000L)); }
-    private static void check(QueryCancellation cancellation, long deadline) throws SQLException {
-        cancellation.check(); if (deadline - System.nanoTime() <= 0) throw new Query.ExecutionTimeout("加权最短路径超时", 1);
-    }
-
-    private static String format(BigDecimal value) { return value.signum() == 0 ? "0" : value.stripTrailingZeros().toPlainString(); }
-
-    private static String digest(WeightedShortestPathProcedure.Options options, Map<NodeKey, Node> nodes, List<EdgeRec> edges) throws SQLException {
+    /** 有序遍历并按UTF-8字节长度编码，业务键含换行或分隔符时仍保留字段边界。 */
+    private String digest(Options options) throws SQLException {
         try {
             var md = MessageDigest.getInstance("SHA-256");
-            var values = new ArrayList<String>(); values.add("v=" + options.mappingVersion()); values.add("r=" + options.relationshipType());
-            values.add("d=" + options.direction()); values.add("w=" + options.weightProperty());
-            nodes.values().stream().map(node -> "N|" + node.key().label() + "|" + node.key().value()).sorted().forEach(values::add);
-            edges.stream().map(edge -> "E|" + edge.id() + "|" + edge.source() + "|" + edge.target() + "|" + format(edge.weight())).sorted().forEach(values::add);
-            return HexFormat.of().formatHex(md.digest(String.join("\n", values).getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException error) { throw new SQLException("无法计算输入摘要", error); }
+            fields(md, "weighted-v2", Long.toString(options.mappingVersion()), options.relationshipType(),
+                    options.direction().name(), options.weightProperty(), Integer.toString(nodes.size()));
+            for (String id : nodes.keySet()) {
+                check();
+                fields(md, id);
+            }
+            for (var record : edges.values()) {
+                check();
+                var edge = record.value();
+                fields(md, edge.elementId(), edge.source(), edge.target(), format(record.cost()));
+            }
+            return HexFormat.of().formatHex(md.digest());
+        } catch (NoSuchAlgorithmException error) {
+            throw new SQLException("无法计算输入摘要", error);
+        }
+    }
+
+    private static void fields(MessageDigest md, String... values) {
+        for (String value : values) {
+            byte[] data = value.getBytes(StandardCharsets.UTF_8);
+            md.update(java.nio.ByteBuffer.allocate(4).putInt(data.length).array());
+            md.update(data);
+        }
     }
 }

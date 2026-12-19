@@ -6,7 +6,7 @@
 
 ## 接口合同
 
-以下路由以 `/graphs/{graph}` 为前缀，沿用业务 HTTP 的 Basic 认证、JSON 严格校验和 1 MiB 请求体上限。
+以下路由以 `/graphs/{graph}` 为前缀，沿用业务 HTTP 的 Basic 认证、JSON 严格校验和默认 1 MiB 的[请求体上限](resource-budgets.md#查询与传输预算)。
 
 | 方法和路径 | 用途 | 参数 |
 |---|---|---|

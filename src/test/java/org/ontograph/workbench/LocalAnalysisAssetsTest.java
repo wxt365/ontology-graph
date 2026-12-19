@@ -21,7 +21,7 @@ class LocalAnalysisAssetsTest {
     @TempDir Path root;
     private final ObjectMapper json = new ObjectMapper();
 
-    private Map<String, Object> options(Kind kind, String graph, String label) {
+    Map<String, Object> options(Kind kind, String graph, String label) {
         var endpoint = new LinkedHashMap<String, Object>(Map.of("elementId", ElementLookup.scope(graph)
                 + GraphValue.elementId(false, label, "1")));
         var result = new LinkedHashMap<String, Object>(Map.of("mappingVersion", 1L, "relationshipTypes", List.of("R")));
@@ -33,7 +33,7 @@ class LocalAnalysisAssetsTest {
         return result;
     }
 
-    private QueryAssets.Content content(Kind kind, Object options) throws Exception {
+    QueryAssets.Content content(Kind kind, Object options) throws Exception {
         String call = kind == Kind.JACCARD ? "jaccard" : "cycleDetection";
         var type = kind == Kind.JACCARD ? QueryAssets.Type.JACCARD_OPTIONS : QueryAssets.Type.CYCLE_OPTIONS;
         return new QueryAssets.Content("分析", null, "CALL algo." + call + "($input)",

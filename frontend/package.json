@@ -23,6 +23,8 @@
     "test:element-lookup": "node e2e/element-lookup.mjs",
     "test:neighbors": "node e2e/neighbors.mjs",
     "test:paths": "node e2e/paths.mjs",
+    "test:wcc-jobs": "node e2e/wcc-jobs.mjs",
+    "test:weighted-path": "node e2e/weighted-path.mjs",
     "test:local-analysis": "node e2e/local-analysis.mjs",
     "test:reachability": "node e2e/reachability.mjs",
     "test:reachability-assets": "node e2e/reachability-assets.mjs",

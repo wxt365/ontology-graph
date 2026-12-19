@@ -310,6 +310,7 @@ function ExplorationCanvas({
         finish={finish}
         onStart={setStart}
         onFinish={setFinish}
+        onQuery={context.onQuery}
         onBatch={add}
       />
       <LocalAnalysisExplorer

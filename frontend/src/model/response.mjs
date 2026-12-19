@@ -1,3 +1,4 @@
+import { assertAnalysisListing, assertAnalysisPage, assertAnalysisStatus } from "./analysis-jobs.mjs";
 import { isLosslessNumber, compareNumber } from "lossless-json";
 import { assertExecutionSummary } from "./execution-summary.mjs";
 import { assertDraft } from "./draft.mjs";
@@ -335,6 +336,9 @@ export function decodeResponse(path, value) {
     check = shape({ boardRevision: version, cardId: text, previous: asset, candidate: asset, inspection });
   else if (/\/(?:dashboard|dashboards\/[^/]+)(?:\/cards\/[^/]+\/(?:confirm|upgrade))?$/.test(route)) check = dashboard;
   else if (/\/dashboards$/.test(route)) check = page(shape({ id: text, title: text, revision: version }));
+  if (/\/analysis$/.test(route)) assertAnalysisListing(value);
+  else if (/\/analysis\/[^/]+\/[^/]+\/results$/.test(route)) assertAnalysisPage(value);
+  else if (/\/analysis\/[^/]+\/[^/]+(?:\/cancel)?$/.test(route) && !(value && typeof value === "object" && "deleted" in value)) assertAnalysisStatus(value);
   if (check && !check(value)) throw new Error("响应字段不符合接口合同，请保留原操作标识并重新读取状态");
   return value;
 }

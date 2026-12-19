@@ -26,4 +26,17 @@ class BoltValuesTest {
         var edge = new GraphValue.Edge("e:x", "x", "R", "missing", b.elementId(), Map.of());
         assertThrows(IllegalArgumentException.class, () -> new BoltValues().value(new GraphValue.Path(List.of(a, b), List.of(edge))));
     }
+
+    @Test
+    void value_jobReceiptMapPreservesNestedExactValuesAndNulls() {
+        var data = new LinkedHashMap<String, Object>();
+        data.put("state", "SUCCEEDED"); data.put("failure", null);
+        data.put("page", Map.of("rows", List.of(List.of("id", "component", 2L)), "mappingVersion", new java.math.BigInteger("9007199254740993")));
+        var map = (org.neo4j.values.virtual.MapValue) new BoltValues().value(data);
+        assertEquals(org.neo4j.values.storable.Values.NO_VALUE, map.get("failure"));
+        var nested = (org.neo4j.values.virtual.MapValue) map.get("page");
+        assertEquals(9007199254740993L, ((org.neo4j.values.storable.LongValue) nested.get("mappingVersion")).longValue());
+        assertThrows(IllegalArgumentException.class, () -> new BoltValues().value(Map.of(1, "not-a-text-key")));
+    }
+
 }

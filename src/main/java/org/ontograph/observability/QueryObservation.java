@@ -105,6 +105,18 @@ public final class QueryObservation {
         reason = similarity ? "BOUNDED_JACCARD" : "INDUCED_DEPENDENCY_CYCLE";
     }
 
+    public synchronized void weightedPath() {
+        if (metrics == null) return;
+        mode = Mode.SHORTEST;
+        reason = "WEIGHTED_DIJKSTRA";
+    }
+
+    public enum WeightedStage {LOAD, VALIDATE, SEARCH, RECOVER}
+
+    public void weightedDuration(WeightedStage stage, long nanos) {
+        if (metrics != null) metrics.weightedDuration(stage, nanos);
+    }
+
     public synchronized void exploration(Mode mode) {
         this.mode = mode;
         reason = mode == Mode.SHORTEST ? "EXPLORATION_SHORTEST_HOPS" : "EXPLORATION_DIRECT_READ";

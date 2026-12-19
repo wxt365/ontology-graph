@@ -57,7 +57,25 @@ public record ResultShape(List<Column> columns) {
 
     public record Element(Schema schema, boolean edge, List<ElementType> types) implements Column {
         public int width() {
-            return 1 + types.stream().mapToInt(type -> type.width(edge)).sum();
+            int width = 1;
+            for (var type : types) width += type.width(edge);
+            return width;
+        }
+
+        private static Map<String, Object> properties(Schema.Mapping mapping, List<Object> row, int offset) {
+            // Cypher 图元素的空属性视为不存在，独立属性投影仍保留 null。
+            var names = mapping.properties().keySet();
+            if (names.isEmpty()) return Map.of();
+            if (names.size() == 1) {
+                Object value = row.get(offset);
+                return value == null ? Map.of() : Map.of(names.iterator().next(), value);
+            }
+            var properties = new LinkedHashMap<String, Object>();
+            for (String name : names) {
+                Object value = row.get(offset++);
+                if (value != null) properties.put(name, value);
+            }
+            return properties;
         }
 
         public Object read(List<Object> row, int offset) throws SQLException {
@@ -67,6 +85,8 @@ public record ResultShape(List<Column> columns) {
                     offset += type.width(edge);
                     continue;
                 }
+                // 复用映射标签常量，不为每一行保留驱动新建的同名字符串。
+                label = type.label();
                 Object id = GraphKey.read(row, offset, type.mapping.ids().size(), false);
                 offset += type.mapping.ids().size();
                 String source = null, target = null;
@@ -76,12 +96,7 @@ public record ResultShape(List<Column> columns) {
                     target = GraphValue.elementId(false, schema.identityLabel(type.mapping.to()), GraphKey.read(row, offset, type.mapping.targets().size(), false));
                     offset += type.mapping.targets().size();
                 }
-                var properties = new LinkedHashMap<String, Object>();
-                for (String name : type.mapping.properties().keySet()) {
-                    Object value = row.get(offset++);
-                    // Cypher 图元素的空属性视为不存在，独立属性投影仍保留 null。
-                    if (value != null) properties.put(name, value);
-                }
+                var properties = properties(type.mapping, row, offset);
                 if (edge) return new GraphValue.Edge(GraphValue.elementId(true, label, id), GraphValue.sourceId(id),
                         label, source, target, properties);
                 String identity = schema.identityLabel(label);
@@ -112,14 +127,15 @@ public record ResultShape(List<Column> columns) {
 
     public List<Object> read(List<Object> row) throws SQLException {
         if (columns.isEmpty()) return row;
-        if (row.size() != columns.stream().mapToInt(Column::width).sum())
-            throw new IllegalStateException("Doris 返回列数与查询投影不一致");
-        var result = new ArrayList<Object>();
+        var result = new ArrayList<Object>(columns.size());
         int offset = 0;
         for (var column : columns) {
+            int width = column.width();
+            if (offset + width > row.size()) throw new IllegalStateException("Doris 返回列数与查询投影不一致");
             result.add(column.read(row, offset));
-            offset += column.width();
+            offset += width;
         }
+        if (offset != row.size()) throw new IllegalStateException("Doris 返回列数与查询投影不一致");
         return result;
     }
 }

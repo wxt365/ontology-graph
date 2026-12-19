@@ -46,7 +46,11 @@ public final class RawBoltClient implements AutoCloseable {
     }
 
     public void run(String query) throws IOException {
-        send(0x10, query, Map.of(), Map.of("db", "modern"));
+        run("modern", query, Map.of());
+    }
+
+    public void run(String graph, String query, Map<String, Object> parameters) throws IOException {
+        send(0x10, query, parameters, Map.of("db", graph));
     }
 
     public void reset() throws IOException {

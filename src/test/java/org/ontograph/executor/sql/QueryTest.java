@@ -117,6 +117,44 @@ class QueryTest {
     }
 
     @Test
+    void execute_signedLongPreservesNullsAndKeepsUnsignedValuesExact() throws Exception {
+        var db = mock(Connection.class);
+        var stmt = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        var metadata = mock(ResultSetMetaData.class);
+        when(db.prepareStatement("SELECT ids")).thenReturn(stmt);
+        when(stmt.executeQuery()).thenReturn(rows);
+        when(rows.getMetaData()).thenReturn(metadata);
+        when(metadata.getColumnCount()).thenReturn(2);
+        when(metadata.getColumnType(anyInt())).thenReturn(Types.BIGINT);
+        when(metadata.isSigned(1)).thenReturn(true);
+        when(metadata.getColumnClassName(1)).thenReturn(Long.class.getName());
+        when(rows.next()).thenReturn(true, true, true, false);
+        when(rows.getLong(1)).thenReturn(Long.MIN_VALUE, 0L, Long.MAX_VALUE);
+        when(rows.wasNull()).thenReturn(false, true, false);
+        var id = new java.math.BigInteger("18446744073709551615");
+        when(rows.getObject(2)).thenReturn(id);
+        var shape = new ResultShape(List.of(new ResultShape.Key(1), new ResultShape.Scalar()));
+        var actual = Query.execute(db, new Compiler.Plan("SELECT ids", List.of(), shape));
+        assertEquals(List.of(List.of(Long.MIN_VALUE, id), java.util.Arrays.asList(null, id),
+                List.of(Long.MAX_VALUE, id)), actual);
+        verify(rows, never()).getLong(2);
+        verify(rows, never()).getObject(1);
+    }
+
+    @Test
+    void budget_sameCandidateCountsIndependentlyAcrossLayers() {
+        var limits = new Query.ExecutionLimits(30, 8, 15);
+        var all = new Query.ResultBudget(limits);
+        new Query.ResultBudget(limits).addRow(List.of("abc"), all);
+        var second = new Query.ResultBudget(limits);
+        var error = assertThrows(Query.ResultLimit.class, () -> second.addRow(List.of("abc"), all));
+        assertEquals("RESULT_BYTES", error.limit().constraint());
+        assertEquals(16, error.limit().observed());
+        assertThrows(IllegalArgumentException.class, () -> second.addRow(List.of(), new Query.ResultBudget()));
+    }
+
+    @Test
     void budget_manySmallRows_exceedsTotalWithoutExceedingRowLimit() {
         var budget = new Query.ResultBudget();
         var row = List.<Object>of("a".repeat(256 * 1024));

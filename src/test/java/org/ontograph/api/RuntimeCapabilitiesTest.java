@@ -78,6 +78,7 @@ class RuntimeCapabilitiesTest {
                     .andExpect(jsonPath("$.readerCapabilities[0]").value("query-history-expiration-v1"))
                     .andExpect(jsonPath("$.readerCapabilities[1]").value("reachability-assets-v1"))
                     .andExpect(jsonPath("$.readerCapabilities[2]").value("local-graph-analysis-assets-v1"))
+                    .andExpect(jsonPath("$.readerCapabilities[3]").value("weighted-path-assets-v1"))
                     .andExpect(jsonPath("$.state").value("READY")).andReturn();
             assertFalse(result.getResponse().getContentAsString().contains("test-only-password"));
             assertNull(result.getRequest().getSession(false));

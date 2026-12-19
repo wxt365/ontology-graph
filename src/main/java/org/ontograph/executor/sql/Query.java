@@ -118,12 +118,28 @@ public final class Query {
         }
 
         public void addRow(List<Object> row) {
+            account(rowSize(row));
+        }
+
+        /** 同一候选同时计入本层和全局预算。两个计数器独立累计，只复用同口径的行估算。 */
+        public void addRow(List<Object> row, ResultBudget cumulative) {
+            if (!limits.equals(cumulative.limits)) throw new IllegalArgumentException("字节预算口径不一致");
+            long size = rowSize(row);
+            account(size);
+            cumulative.account(size);
+        }
+
+        private long rowSize(List<Object> row) {
             long size = 2;
             for (Object value : row) {
                 size = sum(size, sum(valueBytes(value, 0), 1));
                 checkRow(size);
             }
             checkRow(size);
+            return size;
+        }
+
+        private void account(long size) {
             bytes = sum(bytes, size);
             if (bytes > limits.maxResultBytes()) {
                 throw exceeded("累计结果", "RESULT_BYTES", limits.maxResultBytes(), bytes);
@@ -150,9 +166,14 @@ public final class Query {
             if (depth > 32)
                 throw new ResultLimit("结果嵌套超过 32 层", new QuerySummary.Limit("RESULT_DEPTH", 32, (long) depth));
             if (value instanceof GraphKey.Tuple tuple) return valueBytes(tuple.values(), depth + 1);
-            if (value instanceof GraphValue.Vertex vertex)
-                return sum(valueBytes(List.of(vertex.elementId(), vertex.id(), vertex.labels(), vertex.properties()),
-                        depth + 1), 64);
+            if (value instanceof GraphValue.Vertex vertex) {
+                // 与四字段列表相同的字节口径，不为每行临时分配包装列表。
+                long size = 64 + 2 + 4;
+                size = sum(size, valueBytes(vertex.elementId(), depth + 2));
+                size = sum(size, valueBytes(vertex.id(), depth + 2));
+                size = sum(size, valueBytes(vertex.labels(), depth + 2));
+                return sum(size, valueBytes(vertex.properties(), depth + 2));
+            }
             if (value instanceof GraphValue.Edge edge)
                 return sum(valueBytes(List.of(edge.elementId(), edge.id(), edge.label(), edge.source(), edge.target(),
                         edge.properties()), depth + 1), 64);
@@ -308,15 +329,33 @@ public final class Query {
                     var rows = new ArrayList<List<Object>>();
                     var budget = new ResultBudget(limits);
                     var assembledBudget = new ResultBudget(limits);
-                    int width = result.getMetaData().getColumnCount();
+                    var metadata = result.getMetaData();
+                    int width = metadata.getColumnCount();
+                    // 只对驱动明确返回 Long 的有符号 BIGINT 走原生读取。LARGEINT、无符号数等保留驱动类型。
+                    var longs = new boolean[width];
+                    for (int i = 1; i <= width; i++) {
+                        longs[i - 1] = metadata.getColumnType(i) == Types.BIGINT && metadata.isSigned(i)
+                                && Long.class.getName().equals(metadata.getColumnClassName(i));
+                    }
+                    // 单键和标量投影仍经 read 校验类型和列宽，组装前后值完全相同，只计一次预算。
+                    boolean unchanged = plan.shape().columns().stream().allMatch(column ->
+                            column instanceof ResultShape.Scalar || column instanceof ResultShape.Key key && key.width() == 1);
+                    boolean flat = plan.shape().columns().isEmpty();
+                    var row = new ArrayList<Object>(width);
                     while (result.next()) {
                         cancellation.check();
-                        var row = new ArrayList<>();
-                        for (int i = 1; i <= width; i++) row.add(result.getObject(i));
+                        if (flat) row = new ArrayList<>(width);
+                        else row.clear();
+                        for (int i = 1; i <= width; i++) {
+                            if (longs[i - 1]) {
+                                long value = result.getLong(i);
+                                row.add(result.wasNull() ? null : value);
+                            } else row.add(result.getObject(i));
+                        }
                         call.row();
                         budget.addRow(row);
                         var assembled = plan.shape().read(row);
-                        assembledBudget.addRow(assembled);
+                        if (!unchanged) assembledBudget.addRow(assembled);
                         rows.add(assembled);
                     }
                     cancellation.check();

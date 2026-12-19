@@ -1,0 +1,370 @@
+package org.ontograph.analysis;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import org.ontograph.cluster.ClusterProperties;
+import org.ontograph.cluster.InstanceIdentity;
+import org.ontograph.cluster.WorkAdmission;
+import org.ontograph.executor.QueryCancellation;
+import org.ontograph.executor.sql.Query;
+import org.ontograph.metadata.MappingStore;
+import org.ontograph.metadata.MetadataFailure;
+import org.ontograph.metadata.SchemaPublication;
+import org.ontograph.metadata.storage.MetadataStorage;
+
+/** WCC异步作业门面：幂等提交、独立后台额度、持久终态及完整结果页。 */
+@Service
+public final class AnalysisJobs implements AutoCloseable {
+    private static final Logger LOG = LoggerFactory.getLogger(AnalysisJobs.class);
+    /** 分批维护，避免大量保留作业的一次全目录回读长期阻塞状态/取消通道。 */
+    private static final int MAINTENANCE_BATCH = 32;
+    private String maintenanceAfter;
+    private boolean maintenanceSweepFailed;
+    private final AnalysisProperties limits;
+    private final javax.sql.DataSource source;
+    private final MappingStore mappings;
+    private final WorkAdmission admission;
+    private final AnalysisStore store;
+    private final String ownerNode, instance;
+    private final List<String> availableNodes;
+    private final ThreadPoolExecutor executor;
+    private final ScheduledExecutorService maintenance;
+    private final Map<String, Task> active = new HashMap<>();
+    private volatile boolean closing;
+    private volatile boolean storageHealthy = true;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AnalysisJobs(AnalysisProperties limits, AnalysisConnections connections, ObjectMapper json,
+                        @Value("${graph.state-dir}") Path metadataRoot, MetadataStorage metadata,
+                        WorkAdmission admission, ClusterProperties cluster, InstanceIdentity identity,
+                        MeterRegistry metrics) throws IOException {
+        this(limits, connections.source(), json, metadataRoot, metadata.database(), admission, cluster, identity, metrics);
+    }
+
+    /** 嵌入式验证显式注入作业DataSource，不启动真实连接池或改变在线服务。 */
+    AnalysisJobs(AnalysisProperties limits, javax.sql.DataSource source, ObjectMapper json, Path metadataRoot,
+                 org.ontograph.metadata.storage.MetadataDatabase database, WorkAdmission admission,
+                 ClusterProperties cluster, InstanceIdentity identity, MeterRegistry metrics) throws IOException {
+        this.limits = limits;
+        this.source = source;
+        this.admission = admission;
+        this.ownerNode = cluster.enabled() ? cluster.node() : "local";
+        this.instance = identity.id();
+        availableNodes = cluster.enabled() ? cluster.peers().keySet().stream().sorted().toList() : List.of("local");
+        mappings = new MappingStore(metadataRoot, json, database);
+        Path state = metadataRoot.toAbsolutePath().normalize();
+        Path artifacts = limits.stateDir().isBlank() ? state.resolveSibling(state.getFileName() + "-analysis")
+                : Path.of(limits.stateDir()).toAbsolutePath().normalize();
+        Path realState = canonical(state), realArtifacts = canonical(artifacts);
+        if (realArtifacts.startsWith(realState) || realState.startsWith(realArtifacts))
+            throw new IllegalArgumentException("graph.analysis.state-dir须与元数据目录分离，不能嵌套");
+        store = new AnalysisStore(artifacts.resolve(ownerNode), json, limits);
+        BlockingQueue<Runnable> queue = limits.maxQueued() == 0 ? new SynchronousQueue<>() : new ArrayBlockingQueue<>(limits.maxQueued());
+        executor = new ThreadPoolExecutor(limits.workers(), limits.workers(), 0, TimeUnit.MILLISECONDS, queue,
+                Thread.ofPlatform().name("ontograph-analysis-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
+        maintenance = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("ontograph-analysis-retention").factory());
+        metrics.gauge("ontograph.analysis.active", active, value -> activeCount());
+        metrics.gauge("ontograph.analysis.queued", executor, value -> value.getQueue().size());
+        metrics.gauge("ontograph.analysis.disk.bytes", store, AnalysisStore::diskBytes);
+        maintenance.scheduleWithFixedDelay(this::maintainSafely, 1, 1, TimeUnit.SECONDS);
+    }
+
+    /** 尚未创建的配置目录也按最近已存在祖先解析，防止路径别名把结果写进元数据快照。 */
+    private static Path canonical(Path path) throws IOException {
+        var missing = new ArrayDeque<String>();
+        Path existing = path;
+        while (!java.nio.file.Files.exists(existing, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            missing.push(existing.getFileName().toString()); existing = existing.getParent();
+        }
+        Path resolved = existing.toRealPath();
+        while (!missing.isEmpty()) resolved = resolved.resolve(missing.pop());
+        return resolved.normalize();
+    }
+
+    public String ownerNode() { return ownerNode; }
+    public boolean healthy() { return !closing && storageHealthy; }
+    private synchronized int activeCount() { return active.size(); }
+
+    /** 相同ID和相同完整输入返回原记录；已接受作业不受后续映射版本变化影响。 */
+    public synchronized AnalysisJob.Status submit(String graph, String owner, String id, String subject,
+                                                   WccProjection projection) throws IOException {
+        validate(graph, owner, id, subject);
+        if (projection == null) throw new IllegalArgumentException("必须提供WCC投影");
+        if (store.deleted(id, graph, subject)) throw new AnalysisFailure(410, "ANALYSIS_DELETED", "作业已显式删除，不能重放旧标识");
+        var previous = store.find(id);
+        if (previous != null) {
+            requireScope(previous, graph, subject);
+            if (!previous.projection().equals(projection))
+                throw new AnalysisFailure(409, "ANALYSIS_CONFLICT", "作业标识已绑定不同投影，不能重放或改参");
+            return AnalysisJob.status(expire(previous));
+        }
+        if (closing || !storageHealthy || !admission.accepting())
+            throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "实例当前不接受新图分析作业");
+        if (active.size() >= limits.workers() + limits.maxQueued())
+            throw new AnalysisFailure(503, "ANALYSIS_BUSY", "后台运行及排队额度已满，不自动重试作业");
+        AnalysisFailure.limit("JOBS", limits.maxJobs(), store.ids().size() + 1L);
+        var published = mappings.current(graph);
+        if (published == null) throw new MetadataFailure(MetadataFailure.Reason.GRAPH_NOT_FOUND, "图尚未发布");
+        if (published.version() != projection.mappingVersion())
+            throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "WCC投影版本与当前映射版本不一致");
+        var schema = projection.bindings(published.schema());
+        String now = Instant.now().toString();
+        var record = new AnalysisJob.Record(AnalysisJob.FORMAT, id, graph, ownerNode, instance, subject, projection,
+                schema, now, now, null, AnalysisJob.State.QUEUED, AnalysisJob.Progress.EMPTY, null, null);
+        store.save(record);
+        var task = new Task(id);
+        active.put(id, task);
+        try { executor.execute(task); }
+        catch (RejectedExecutionException error) {
+            active.remove(id);
+            store.save(change(record, AnalysisJob.State.FAILED, record.progress(),
+                    new AnalysisJob.Failure("ANALYSIS_BUSY", null, null, null), null));
+        }
+        return AnalysisJob.status(store.find(id));
+    }
+
+    public synchronized AnalysisJob.Status status(String graph, String owner, String id, String subject) throws IOException {
+        return AnalysisJob.status(expire(required(graph, owner, id, subject)));
+    }
+
+    public synchronized AnalysisJob.Listing list(String graph, String owner, String subject, String after, int limit) throws IOException {
+        MappingStore.validateGraph(graph);
+        if (!ownerNode.equals(owner)) throw new AnalysisFailure(409, "ANALYSIS_OWNER", "请选择作业所属节点");
+        if (after != null) SchemaPublication.validateId(after);
+        if (limit < 1 || limit > 100) throw new IllegalArgumentException("作业列表limit须为1..100");
+        var result = new ArrayList<AnalysisJob.Status>();
+        String last = null;
+        int scanned = 0;
+        // 页游标按扫描槽位前进，跨图/主体条目也消耗扫描额度，不无界读完整正文。
+        int scanLimit = Math.min(400, Math.max(20, limit * 4));
+        for (String id : store.ids()) {
+            if (after != null && id.compareTo(after) <= 0) continue;
+            if (result.size() == limit || scanned == scanLimit)
+                return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, last);
+            scanned++; last = id;
+            var record = store.find(id);
+            if (record == null || !record.graph().equals(graph) || !record.subject().equals(subject)) continue;
+            result.add(AnalysisJob.status(expire(record)));
+        }
+        return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, null);
+    }
+
+    public synchronized AnalysisJob.Status cancel(String graph, String owner, String id, String subject) throws IOException {
+        var record = required(graph, owner, id, subject);
+        if (record.state().terminal()) return AnalysisJob.status(expire(record));
+        var task = active.get(id);
+        if (task == null) throw new AnalysisFailure(409, "ANALYSIS_STATE_UNKNOWN", "作业尚未恢复为可确认状态");
+        record = change(record, AnalysisJob.State.CANCEL_REQUESTED, record.progress(), null, null);
+        store.save(record);
+        task.cancellation.cancel();
+        if (executor.remove(task)) {
+            store.discardResults(id);
+            record = change(record, AnalysisJob.State.CANCELLED, record.progress(), null, null);
+            store.save(record); active.remove(id);
+        }
+        return AnalysisJob.status(record);
+    }
+
+    public synchronized AnalysisJob.Page page(String graph, String owner, String id, String subject,
+                                               String after, int limit) throws IOException {
+        return store.page(expire(required(graph, owner, id, subject)), after, limit);
+    }
+
+    public synchronized void delete(String graph, String owner, String id, String subject) throws IOException {
+        var value = required(graph, owner, id, subject);
+        if (!value.state().terminal() || active.containsKey(id))
+            throw new AnalysisFailure(409, "ANALYSIS_ACTIVE", "活动作业须先取消并确认终态，不能直接删除");
+        store.delete(id);
+    }
+
+    private void validate(String graph, String owner, String id, String subject) {
+        MappingStore.validateGraph(graph); SchemaPublication.validateId(id);
+        if (!ownerNode.equals(owner)) throw new AnalysisFailure(409, "ANALYSIS_OWNER", "作业属于其他节点，请使用所属节点");
+        if (subject == null || subject.isBlank() || subject.length() > 1024) throw new IllegalArgumentException("作业主体不合法");
+    }
+
+    private AnalysisJob.Record required(String graph, String owner, String id, String subject) throws IOException {
+        validate(graph, owner, id, subject);
+        var value = store.find(id);
+        if (value == null) throw new AnalysisFailure(404, "ANALYSIS_NOT_FOUND", "作业不存在或已删除，请勿自动重放");
+        requireScope(value, graph, subject); return value;
+    }
+
+    private void requireScope(AnalysisJob.Record value, String graph, String subject) {
+        if (!value.graph().equals(graph) || !value.subject().equals(subject) || !value.ownerNode().equals(ownerNode))
+            throw new AnalysisFailure(404, "ANALYSIS_NOT_FOUND", "作业不存在或不属于当前主体和图");
+    }
+
+    private AnalysisJob.Record expire(AnalysisJob.Record record) throws IOException {
+        if (record.state().terminal() && record.state() != AnalysisJob.State.EXPIRED && record.expiresAt() != null
+                && !Instant.now().isBefore(Instant.parse(record.expiresAt()))) {
+            // 先撤销成功可读标记，再清理结果；任意中断均可在下轮继续，不出现成功空结果。
+            record = change(record, AnalysisJob.State.EXPIRED, record.progress(), record.failure(), null);
+            store.save(record); store.discardResults(record.id());
+        } else if (record.state() == AnalysisJob.State.EXPIRED) store.discardResults(record.id());
+        return record;
+    }
+
+    private void maintainSafely() {
+        synchronized (this) {
+            if (closing) return;
+            try {
+                var ids = store.ids();
+                int start = maintenanceAfter == null ? 0 : Collections.binarySearch(ids, maintenanceAfter);
+                if (maintenanceAfter != null) start = start < 0 ? -start - 1 : start + 1;
+                int end = Math.min(ids.size(), start + MAINTENANCE_BATCH);
+                for (int index = start; index < end; index++) {
+                    String id = ids.get(index); maintenanceAfter = id;
+                    try {
+                        var record = store.find(id);
+                        if (record != null && !active.containsKey(id)) {
+                            if (!record.state().terminal()) {
+                                store.discardResults(id);
+                                store.save(change(record, AnalysisJob.State.INTERRUPTED, record.progress(),
+                                        new AnalysisJob.Failure("STATE_PERSISTENCE_INTERRUPTED", null, null, null), null));
+                            } else expire(record);
+                        }
+                    } catch (IOException | RuntimeException error) {
+                        maintenanceSweepFailed = true; storageHealthy = false;
+                        LOG.warn("图分析作业维护失败 jobId={} type={}", id, error.getClass().getSimpleName());
+                    }
+                }
+                if (end == ids.size()) {
+                    storageHealthy = !maintenanceSweepFailed;
+                    maintenanceAfter = null; maintenanceSweepFailed = false;
+                }
+            } catch (IOException | RuntimeException error) {
+                storageHealthy = false; maintenanceSweepFailed = true;
+                LOG.warn("图分析保留维护失败，暂停新作业 type={}", error.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private AnalysisJob.Record change(AnalysisJob.Record value, AnalysisJob.State state, AnalysisJob.Progress progress,
+                                      AnalysisJob.Failure failure, AnalysisJob.ResultInfo result) {
+        String now = Instant.now().toString();
+        String expires = state.terminal() ? value.expiresAt() == null
+                ? Instant.now().plusMillis(limits.retentionMs()).toString() : value.expiresAt() : null;
+        return new AnalysisJob.Record(value.format(), value.id(), value.graph(), value.ownerNode(), value.ownerInstance(),
+                value.subject(), value.projection(), value.schema(), value.submittedAt(), now, expires,
+                state, progress, failure, result);
+    }
+
+    private final class Task implements Runnable {
+        private final String id;
+        private final QueryCancellation cancellation = new QueryCancellation();
+        private AnalysisRun run;
+        Task(String id) { this.id = id; }
+
+        private void progress(AnalysisJob.Progress progress) {
+            synchronized (AnalysisJobs.this) {
+                try {
+                    var value = store.find(id);
+                    store.save(change(value, value.state(), progress, value.failure(), null));
+                } catch (IOException error) { throw new UncheckedIOException(error); }
+            }
+        }
+
+        private AnalysisJob.Record state(AnalysisJob.State state) throws IOException, SQLException {
+            synchronized (AnalysisJobs.this) {
+                cancellation.check();
+                var value = store.find(id);
+                value = change(value, state, run == null ? value.progress() : run.snapshot(), null, null);
+                store.save(value); return value;
+            }
+        }
+
+        @Override public void run() {
+            run = new AnalysisRun(limits, cancellation, this::progress);
+            try {
+                var value = state(AnalysisJob.State.LOADING);
+                WccLoader.Projection loaded;
+                long started = System.nanoTime();
+                var db = source.getConnection();
+                try (var owned = cancellation.closing(db)) {
+                    run.check(); loaded = WccLoader.load(value.graph(), value.projection(), value.schema(), db, run);
+                }
+                run.stage("load", System.nanoTime() - started);
+                state(AnalysisJob.State.COMPUTING); started = System.nanoTime();
+                var result = loaded.engine().compute(loaded.mappingDigest());
+                run.stage("compute", System.nanoTime() - started);
+                state(AnalysisJob.State.WRITING); started = System.nanoTime();
+                var pages = store.results(id, result, loaded.mappingDigest(), run);
+                run.stage("write", System.nanoTime() - started);
+                synchronized (AnalysisJobs.this) {
+                    run.check();
+                    var record = store.find(id);
+                    store.save(change(record, AnalysisJob.State.SUCCEEDED, run.snapshot(), null, pages));
+                }
+            } catch (Exception error) {
+                if (error instanceof SQLException sql && !cancellation.isCancelled()) {
+                    String state = sql.getSQLState();
+                    if (state == null || !state.matches("[A-Za-z0-9]{5}")) state = "unknown";
+                    LOG.warn("WCC源端失败 jobId={} sqlState={} vendorCode={} type={}", id, state, sql.getErrorCode(), sql.getClass().getSimpleName());
+                }
+                synchronized (AnalysisJobs.this) {
+                    try {
+                        var record = store.find(id);
+                        if (record != null && record.state() != AnalysisJob.State.SUCCEEDED) {
+                            store.discardResults(id);
+                            boolean cancelled = cancellation.isCancelled();
+                            boolean unconfirmed = cancelled && cancellation.cancellationFailed();
+                            AnalysisJob.Failure detail = cancelled && !unconfirmed ? null : failure(error, unconfirmed);
+                            store.save(change(record, cancelled && !unconfirmed ? AnalysisJob.State.CANCELLED : AnalysisJob.State.FAILED,
+                                    run.snapshot(), detail, null));
+                        }
+                    } catch (IOException | RuntimeException persistence) {
+                        storageHealthy = false;
+                        LOG.warn("图分析终态落盘失败 jobId={} type={}", id, persistence.getClass().getSimpleName());
+                    }
+                }
+            } finally {
+                synchronized (AnalysisJobs.this) { active.remove(id); }
+            }
+        }
+    }
+
+    private AnalysisJob.Failure failure(Exception error, boolean cancelUnconfirmed) {
+        if (cancelUnconfirmed) return new AnalysisJob.Failure("CANCEL_UNCONFIRMED", null, null, null);
+        if (error instanceof AnalysisFailure failure) return failure.detail();
+        if (error instanceof Query.ExecutionTimeout || error instanceof java.sql.SQLTimeoutException)
+            return new AnalysisJob.Failure("ANALYSIS_TIMEOUT", "TIMEOUT_MS", (long) limits.timeoutMs(), null);
+        if (error instanceof Query.ResultLimit limit && limit.limit() != null)
+            return new AnalysisJob.Failure("ANALYSIS_LIMIT", limit.limit().constraint(), limit.limit().maximum(), limit.limit().observed());
+        return new AnalysisJob.Failure(error instanceof SQLException ? "DORIS_ERROR" : "ANALYSIS_STORAGE_OR_INTERNAL", null, null, null);
+    }
+
+    @Override @PreDestroy public void close() throws IOException {
+        synchronized (this) {
+            if (closing) return;
+            closing = true;
+            for (var task : active.values()) task.cancellation.cancel();
+        }
+        maintenance.shutdownNow();
+        executor.shutdown();
+        boolean finished;
+        try { finished = executor.awaitTermination(limits.shutdownMs(), TimeUnit.MILLISECONDS); }
+        catch (InterruptedException error) { Thread.currentThread().interrupt(); finished = false; }
+        if (!finished) {
+            executor.shutdownNow();
+            // 不能在仍有后台写入时释放目录锁，进程退出后的恢复将把非终态标记为INTERRUPTED。
+            LOG.warn("图分析关闭未在期限内结束，持久目录锁保留至进程退出");
+            return;
+        }
+        store.close();
+    }
+}

@@ -14,6 +14,7 @@ import type { GraphInfo, Card } from "./model/types";
 import type { QueryInput } from "./pages/QueryPage";
 import { DesignerPage } from "./pages/DesignerPage";
 import { QueryPage } from "./pages/QueryPage";
+import { AnalysisPage } from "./pages/AnalysisPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { GraphPicker } from "./components/GraphPicker";
 import { PageSession } from "./components/PageSession";
@@ -192,6 +193,7 @@ function App() {
             ["model", "模型与映射", Network],
             ["query", "Cypher 查询", Terminal],
             ["dashboard", "数据看板", PanelsTopLeft],
+            ["analysis", "图分析作业", Network],
           ].map(([id, title, Icon]) => {
             const Glyph = Icon as typeof Network;
             return (
@@ -276,7 +278,7 @@ function App() {
                 ? "模型与映射"
                 : page === "query"
                   ? "Cypher 查询"
-                  : "数据看板"}
+                  : page === "analysis" ? "图分析作业" : "数据看板"}
             </h1>
           </div>
           <span className="header-note">只读图引擎</span>
@@ -309,6 +311,9 @@ function App() {
                   setPage("dashboard");
                 }}
               />
+            </PageSession>
+            <PageSession active={page === "analysis"}>
+              <AnalysisPage graph={graph} />
             </PageSession>
             <PageSession active={page === "dashboard"}>
               <DashboardPage

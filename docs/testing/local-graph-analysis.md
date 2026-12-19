@@ -2,6 +2,8 @@
 
 验收对象为[有界共同邻居/Jaccard和有向诱导子图判环](../usage/local-graph-analysis.md)。复用现有Doris，在每次测试的随机库内建表，finally清理；不新增、重启或停止FE/BE。不把小图功能验收当作SF1、容量或生产长稳证明。
 
+较大图上的短窗口与叠加 WCC 作业的对照见[联合验收](phase-3-analysis.md)。
+
 ## 可复用入口
 
 Java21下从仓库根执行，不使用clean：

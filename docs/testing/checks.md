@@ -10,7 +10,9 @@ python3 tools/check.py --groups doris --report target/check-doris.json
 python3 tools/check.py --groups browser --report target/check-browser.json
 ```
 
-默认包含格式、前端和后端普通检查。`frontend`运行全部Node纯逻辑用例和全量TS/checkJs类型检查及构建。`format`验证源码LF换行，并固定前端Prettier 3.10.2作为可选排版入口（`cd frontend && npm run format:write`）；并检查末尾换行、尾空格、未解决合并标记和git diff，并核对固定编译合同SHA；保留现有Java/TS紧凑排版，不执行机械全库重排。`unit`按JUnit环境条件逐方法选择普通用例，包含混合类中无需Doris的官方Bolt协议用例，并运行tools的纯逻辑/临时回环测试。`package`clean构建含前端的最终jar，验证静态入口和测试内容不进入产物；默认启用的workbench Maven profile在prepare-package阶段自动安装前端依赖、运行npm test及构建；无需额外指定-Pworkbench。compile/test不执行前端步骤，仅需后端包时显式使用`mvn clean package -DskipWorkbench`。
+默认包含格式、前端和后端普通检查。`frontend`运行全部Node纯逻辑用例和全量TS/checkJs类型检查及构建。`format`验证源码LF换行，并固定前端Prettier 3.10.2作为可选排版入口（`cd frontend && npm run format:write`）；并检查末尾换行、尾空格、未解决合并标记和git diff，并核对固定编译合同SHA；保留现有Java/TS紧凑排版，不执行机械全库重排。`unit`按JUnit环境条件逐方法选择普通用例，包含混合类中无需Doris的官方Bolt协议用例，并运行tools的纯逻辑/临时回环测试。`package`clean构建含前端的最终jar，验证静态入口和测试内容不进入产物；默认启用的workbench Maven profile在prepare-package阶段自动安装前端依赖、运行npm test及构建；无需额外指定-Pworkbench。compile/test不执行前端步骤，仅需后端包时显式使用`mvn package -DskipWorkbench`。
+
+保留验收数据时不要使用带 clean 的 package 组。增量验证先运行 `mvn package`，再执行 `mvn package -DskipWorkbench`，确认 JAR 不含 `BOOT-INF/classes/static/workbench/` 下的文件。最后再次执行 `mvn package`，核对 JAR 中的工作台资源与同配置下独立前端构建的文件集和内容相同。Maven 直接构建到专用的工作台输出目录，Vite 只清空该子目录。
 
 Doris组必须提供`DORIS_TEST_URL`、`GRAPH_USER`、`GRAPH_PASSWORD`，使用明确有权限创建/删除随机测试库的测试账号；只连接现有Doris，不启动或重启Doris。PG/MySQL可显式用`--metadata-containers`启动独立可丢弃容器，固定本地镜像`postgres:16.15`和`mysql:8.0.34`，安装仓库DDL并在finally清理。也可提供`GRAPH_TEST_METADATA_DISPOSABLE=true`及`GRAPH_TEST_METADATA_URL/USER/PASSWORD`，URL必须对应数据库类型且库名为`graph_meta_test_`开头。不能指向业务元数据库；迁移合同需要独占可丢弃库。
 
@@ -79,3 +81,50 @@ mvn -Dtest=GraphAnalyticsDorisTest test
 [DorisTestDatabaseTest](../../src/test/java/org/ontograph/DorisTestDatabaseTest.java)以受控连接验证失效业务连接、原始断言/SQL异常、清理失败、CREATE失败及创建后关闭失败。它验证测试夹具的可靠性，不作为Doris通信或查询超时根因已修复的证据。
 
 慢HTTP现场另包含现有脱敏活跃查询快照：执行阶段、语句指纹、SQL尝试/调用/JDBC读取计数、前沿及累计工作量，不含SQL正文和参数。以Maven显式`-Dontograph.test.diagnostics=true`启用，并核对测试JVM实际收到该属性；仅在MAVEN_OPTS中设置不能证明fork测试JVM已启用。
+
+## 工作台专项检查
+
+[工作台使用指南](../usage/workbench.md)介绍操作流程。基础回归按以下命令执行。
+
+```sh
+mvn -Dtest=WorkbenchStoreTest,WorkbenchCatalogTest,WorkbenchDorisTest,HttpAuthenticationDorisTest,MappingStoreTest test
+cd frontend
+npm test
+npm run build
+```
+
+任务流程交互验收为 `npm run test:workspace-flow`，使用下述独立服务和认证环境变量。验证画布与结果位置、工具按需打开、关闭保留未保存编辑、看板查看/编辑、窄窗口抽屉及 Escape 关闭；不在业务服务运行会创建测试图的脚本。
+
+浏览器验收脚本已保存为 `frontend/e2e/workbench.mjs`。先准备装入 `examples/modern/doris.sql` 的独立测试库和启用 HTTP 认证的独立服务，再配置 `WORKBENCH_E2E_URL`（不含末尾斜杠）、`WORKBENCH_E2E_USER`、`WORKBENCH_E2E_PASSWORD`，于 frontend 执行 `npm run test:e2e`。测试会创建唯一图名并保存映射、草稿及看板，测试服务和本地状态由调用方清理。Playwright 可从当前环境导入，或用 `WORKBENCH_PLAYWRIGHT_MODULE` 指定已有模块路径；浏览器可通过 `WORKBENCH_CHROMIUM_PATH` 指定。运行验收不需要在应用运行依赖中安装浏览器。
+
+Doris 集成用例需要 `DORIS_TEST_URL`、`GRAPH_USER`、`GRAPH_PASSWORD`，只在随机测试库执行并清理。这些用例不覆盖生产故障演练和持续负载。历史问题的关闭依据见[已知问题](../project/known-issues.md)。
+
+草稿检查浏览器验收为 `npm run test:draft-review`，发布恢复回归为 `npm run test:publications`，使用上述相同的独立测试服务与环境。草稿检查后端回归命令见[草稿检查合同](../usage/draft-review.md)。
+
+查询资产浏览器验收为 `npm run test:query-assets`，覆盖参数默认值/覆盖、历史恢复及新修订、并发保存冲突、口径确认和页面重开；后端定向命令及边界见[查询资产合同](../usage/query-assets.md)。
+
+多看板浏览器验收为 `npm run test:dashboards`，验证固定修订、新修订提示、卡片打开、候选试跑/采用、独立看板和单卡口径确认，后端命令见[多看板合同](../usage/dashboards.md)。
+
+结果导出验收为 `npm run test:result-export`，发布影响确认为 `npm run test:publication-review`，并按新确认流程回归 `npm run test:publications`；均使用独立服务和随机测试库。
+
+取消浏览器验收为 `npm run test:http-cancel`；需要在随机测试库准备 `CREATE VIEW cancel_slow AS SELECT number AS id,SLEEP(15) AS delayed FROM numbers("number"="1")`，不能直接指向业务环境，流程及后端命令见[取消合同](../usage/http-executions.md)。
+
+节点定位浏览器验收为 `npm run test:element-lookup`，覆盖端点占位加载、原结果不变和旧版本拒绝；复合原生键和子标签后端验证见[定位合同](../usage/element-lookup.md)。
+
+邻居分页浏览器验收为 `npm run test:neighbors`；独立modern样例库需追加 `examples/workbench-exploration/doris.sql`，其夹具不改变原modern统计。批次合并、原生键续页、取消及限额验证见[探索合同](../usage/neighbor-exploration.md)。
+
+两点路径浏览器验收为 `npm run test:paths`，使用相同独立样例库。后端身份端点、预算/取消、路径顺序及读取边界见[路径合同](../usage/path-exploration.md)。
+
+节点身份定位、成员检查、邻居分页、两点路径及画布批次来源已接入，见[定位](../usage/element-lookup.md)、[邻居](../usage/neighbor-exploration.md)和[路径合同](../usage/path-exploration.md)。原查询可按[导出合同](../usage/result-export.md)下载。
+
+逻辑模型验收为 `npm run test:logical-model`，使用相同独立modern库；服务端版本/投影/旧摘要兼容规则和后端命令见[逻辑模型合同](../usage/logical-model.md)。
+
+Query UI已接入[单次查询执行摘要](../usage/query-execution-summary.md)，可按原执行标识读取策略理由、分阶段耗时、SQL/JDBC量、逐层工作和预算失败；浏览器命令为 `npm run test:query-summary`。
+
+模型草稿已接入[三方差异合并与另存副本](../usage/draft-reconciliation.md)，浏览器验收命令为 `npm run test:draft-reconciliation`。候选仅应用到本地，保存仍检查对照revision；副本以expectedRevision=0创建目标草稿，响应丢失后只读核对。
+
+历史页面已接入[双版本模型与映射对照](../usage/model-comparison.md)，命令为 `npm run test:model-comparison`。默认概览按唯一顶点身份统计，标签分项可重叠；`npm run test:mvp-scenarios` 另验证共享身份统计、刷新期间版本变化以及真实含税/不含税金额改绑。独立测试库需追加 `examples/workbench-mvp/doris.sql`，不向业务数据库加载夹具。
+
+从表建图使用 `npm run test:source-builder`。浏览器验收入口为 `npm run test:graph-picker`，需要已存在modern、staff图的独立服务，支持认证环境变量。该脚本不保存草稿或修改Doris数据，长列表响应只在该测试浏览器中模拟。
+
+图分析脚本及额外夹具见[阶段三算法验收](phase-3-analysis.md)。

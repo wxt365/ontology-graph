@@ -1,6 +1,6 @@
 # 单次查询执行摘要
 
-更新日期：2026-12-11。实现[查询加速设计](../architecture/query-acceleration.md)中的单次执行摘要。SQL、Frontier和BFS的选择规则不变，没有启用跨请求缓存。
+更新日期：2026-12-19。实现[查询加速设计](../architecture/query-acceleration.md)中的单次执行摘要。SQL、Frontier和BFS的选择规则不变，没有启用跨请求缓存。
 
 ## 接口与归属
 
@@ -23,7 +23,7 @@ Authorization: Basic ...
 | 字段 | 含义 |
 |---|---|
 | schemaVersion | 查询服务实际采用的映射版本；0为尚未采集 |
-| mode / reason | sql/frontier/shortest/reachability/similarity/cycle/unknown及实际计划选择理由，shortest在界面显示为BFS |
+| mode / reason | sql/frontier/shortest/reachability/similarity/cycle/unknown及实际计划选择理由，`shortest` 按跳数查询显示为 BFS，`reason=WEIGHTED_DIJKSTRA` 时显示为 Dijkstra |
 | outcome | 查询执行服务的成功、失败等状态，与HTTP结果送达和取消账本分别解释 |
 | stage / stageMs | 当前阶段及各阶段累计毫秒；活跃阶段包含截至读取时的已耗时间 |
 | elapsedMs | 受控执行累计时间，包含认领后的前置工作及查询服务时间，不含认证、请求解码和响应网络传输 |
@@ -39,9 +39,9 @@ Authorization: Basic ...
 | requestId | 查询服务生成的诊断UUID，用于关联源端审计；不是HTTP预留UUID、Doris QueryId或认证凭据；服务尚未开始时为null |
 | statements / omittedStatements | 已结束的逐条JDBC尝试及超出保留上限的数量；普通未开启摘要的查询不保留此明细 |
 
-执行方式理由区分：固定关系段合计不超过3段、身份键锚定的4～8跳单链、变长段、深固定模式、列表量词、按跳数最短路径，以及身份探索的直接读取/BFS。来自实际编译计划，不从Cypher字符串猜测。列表量词可以使固定模式使用Frontier，不能一概描述为固定短链SQL。
+执行方式理由区分：固定关系段合计不超过3段、身份键锚定的4～8跳单链、变长段、深固定模式、列表量词、按跳数或权重求最短路径、多起点影响范围、相似度、判环，以及身份探索的直接读取/BFS。来自实际编译计划，不从Cypher字符串猜测。列表量词可以使固定模式使用Frontier，不能一概描述为固定短链SQL。
 
-前置检查preparation记录执行认领之后、查询服务开始之前的工作，可能包括映射或查询资产依赖检查。compile为编译，acquire为等候并借连接，execute为实际执行及内部处理，normalize为结果归一化，release为关闭/归还连接。阶段间开销、毫秒取整和活跃弱一致读取会使分项之和与总耗时略有不同。回填只计实际发出的属性回填SQL及读取，不包含源端Profile中的某个算子耗时。
+前置检查preparation记录执行认领之后、查询服务开始之前的工作，可能包括映射或查询资产依赖检查。compile为编译，acquire包含启用等待时的查询准入及借连接，execute为实际执行及内部处理，normalize为结果归一化，release为关闭/归还连接。阶段间开销、毫秒取整和活跃弱一致读取会使分项之和与总耗时略有不同。回填只计实际发出的属性回填SQL及读取，不包含源端Profile中的某个算子耗时。
 
 ## 逐层工作量与预算失败
 
@@ -89,6 +89,12 @@ npm run test:e2e
 多起点影响范围的摘要模式为`reachability`，固定理由为`MULTI_SOURCE_REACHABILITY`。种子数是去重并完成校验后的身份数，候选数是各层合并后的新身份数；单层邻接记录累计跨全部关系、方向与批次，不能解读为Doris扫描行数。查询超限后不返回成功前缀，失败摘要仍保留已经观察到的工作。
 
 `reachability`各层沿用`BFS_GROUPED_RECORDS`标记，但记录口径为每次SQL去重后的不同源/目标键对，不使用两点最短路径的按目标选单前驱聚合；页面显示“不同源/目标键对”。一层只有完整读完全部关系、方向和批次后才标记完成，不标记提前找到终点。
+
+同标签整数键的双向合并读取中，一条物理键对可以贡献两个方向，邻接工作量与 JDBC 行数可能不同。深层单向查询若使用[请求内预取](../architecture/multi-source-reachability.md#doris读取策略)，投影计入总 SQL 和 JDBC 行数，后续层可在内存中展开。
+
+## 加权路径模式
+
+[非负权最短路径](weighted-shortest-path.md)使用 `shortest` 模式和 `WEIGHTED_DIJKSTRA` 理由。查看 Prometheus 的 `ontograph_weighted_duration_seconds_*` 时按 `stage` 区分加载 `load`、校验及摘要 `validate`、搜索 `search` 和回溯 `recover`。搜索时间已扣除回溯。这些计时属于执行阶段，不再加到查询总耗时。指标按实例累计，不提供单次请求的分段明细。
 
 ## 局部分析模式
 

@@ -217,8 +217,7 @@ public final class RuntimeCapabilityReview {
                         : !Set.of("READY", "DRAINING").contains(state) ? "STATE_NOT_READY"
                           : !readers.containsAll(required) ? "UNSUPPORTED_CAPABILITY" : "SUPPORTED";
             // 诊断只保留本工具识别的能力，不能把未知响应字段作为日志内容带回部署报告。
-            var recognized = readers.stream().filter(value -> required.contains(value)
-                    || value.equals(org.ontograph.workbench.QueryHistoryMaintenance.CAPABILITY)).toList();
+            var recognized = readers.stream().filter(MetadataReaderFloor.supportedCapabilities()::contains).toList();
             return new Observation(target.name(), at, instance, state, List.copyOf(configured), recognized, code);
         } catch (IOException | IllegalArgumentException error) {
             return failed(target, at, "INVALID_RESPONSE");

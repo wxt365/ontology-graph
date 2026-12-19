@@ -20,8 +20,15 @@ final class BoltValues {
     }
 
     private MapValue properties(Map<String, Object> properties) {
-        return VirtualValues.map(properties.keySet().toArray(String[]::new),
-                properties.values().stream().map(this::value).toArray(AnyValue[]::new));
+        // 键值在同一次遍历中对齐，避免大结果中为每个图元素创建流和中间数组。
+        var keys = new String[properties.size()];
+        var values = new AnyValue[keys.length];
+        int index = 0;
+        for (var entry : properties.entrySet()) {
+            keys[index] = entry.getKey();
+            values[index++] = value(entry.getValue());
+        }
+        return VirtualValues.map(keys, values);
     }
 
     AnyValue value(Object value) {
@@ -41,6 +48,15 @@ final class BoltValues {
             }
             return VirtualValues.path(path.vertices().stream().map(v -> (NodeValue) value(v)).toArray(NodeValue[]::new),
                     path.edges().stream().map(e -> (RelationshipValue) value(e)).toArray(RelationshipValue[]::new));
+        }
+        // 异步作业收据/结果页使用有界嵌套Map；键必须为文本，值沿用同一官方编码器。
+        if (value instanceof Map<?, ?> map) {
+            var properties = new LinkedHashMap<String, Object>();
+            for (var entry : map.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) throw new IllegalArgumentException("Bolt映射键必须为文本");
+                properties.put(key, entry.getValue());
+            }
+            return properties(properties);
         }
         if (value instanceof BigDecimal decimal) return Values.stringValue(decimal.toString());
         if (value instanceof BigInteger integer)

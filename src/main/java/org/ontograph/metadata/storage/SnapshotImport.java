@@ -4,21 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Set;
 import java.util.SortedMap;
-
-import org.ontograph.workbench.QueryHistoryMaintenance;
-import org.ontograph.workbench.ReachabilityAssets;
-import org.ontograph.workbench.LocalAnalysisAssets;
-import org.ontograph.workbench.WeightedPathAssets;
 
 /**
  * 导入边界的显式确认；声明由部署方提供，不冒充对运行节点版本的检测。
  */
 final class SnapshotImport {
-    private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
-            WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
-
     private SnapshotImport() {
     }
 
@@ -42,7 +33,7 @@ final class SnapshotImport {
         if (!approval.snapshotDigest().equals(manifest.digest())) {
             throw new IOException("导入确认与当前快照摘要不一致，请重新审查");
         }
-        if (!SUPPORTED.containsAll(approval.confirmedCapabilities())
+        if (!MetadataReaderFloor.supportedCapabilities().containsAll(approval.confirmedCapabilities())
                 || !approval.confirmedCapabilities().containsAll(manifest.requiredCapabilities())) {
             throw new IOException("导入确认缺少所需读取能力或包含未知能力");
         }

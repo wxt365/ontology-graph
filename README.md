@@ -4,7 +4,7 @@
 
 OntoGraph 是专为 Apache Doris 设计的只读属性图引擎。把现有表或视图映射为点、边和属性，就能在浏览器中探索关系，也可以通过 REST 或 Neo4j 驱动查询。业务数据留在 Doris，无需同步到另一套图数据库。
 
-[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/usage/query-reference.md) · [REST 与 Bolt](docs/usage/service-reference.md) · [局部关系分析](docs/usage/local-graph-analysis.md) · [参与开发](#参与开发)
+[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/usage/query-reference.md) · [REST 与 Bolt](docs/usage/service-reference.md) · [图分析入门](docs/usage/graph-analysis-quickstart.md) · [参与开发](#参与开发)
 
 ## 从一个问题开始
 
@@ -46,7 +46,7 @@ mysql -h 127.0.0.1 -P 9030 -u demo_loader -p graph_demo < examples/modern/doris.
 Maven 会将工作台一起打进 JAR。将 `demo_reader` 换成可以读取示例表及其列信息的 Doris 账号，连接地址和库名与上一步保持一致。
 
 ```bash
-mvn clean package
+mvn package
 export GRAPH_JDBC_URL='jdbc:mysql://127.0.0.1:9030/graph_demo'
 export GRAPH_USER='demo_reader'
 printf '请输入 Doris 密码 '
@@ -56,7 +56,7 @@ export GRAPH_PASSWORD
 java -jar target/doris-graph-0.1.0-SNAPSHOT.jar
 ```
 
-默认仅监听本机。只需要 API 时，用 `mvn clean package -DskipWorkbench` 构建，无需 Node.js。
+默认仅监听本机。只需要 API 时，用 `mvn package -DskipWorkbench` 构建，无需 Node.js。
 
 ### 3. 发布图映射
 
@@ -107,6 +107,8 @@ RETURN p
 
 两条路径共用 `marko → josh` 这条边，画布上会看到 **4 个点、3 条边**。选中节点可以查看属性、展开邻居或查找两点间的最短路径。
 
+继续使用这 6 个点，按[图分析入门](docs/usage/graph-analysis-quickstart.md)查两跳影响范围、比较共同邻居、检查环路、计算弱连通分量，再用独立的成本视图查加权最短路径。
+
 [团队协作示例](examples/collaboration/README.md)在此基础上加入团队、项目、版本和问题。下图展示了如何把人员表的 `full_name` 列映射为 `person.name`，并用中文标注业务关系。
 
 ![OntoGraph 图工作台中的团队协作模型，右侧显示人员表的身份键和属性映射](docs/images/workbench-model.png)
@@ -118,10 +120,12 @@ RETURN p
 | 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/usage/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
 | [有界变长路径、深层路径](docs/usage/variable-path.md)或[列表量词](docs/usage/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
 | [多起点影响范围](docs/usage/multi-source-reachability.md) | 多源BFS返回范围、最近距离及稳定来源；工作台支持多选起点、结果导出、保存查询及看板复用 |
+| [非负权最短路径](docs/usage/weighted-shortest-path.md) | 校验所选关系的全部有效权重，用 Dijkstra 找到一条总成本最低的路径 |
 | [共同邻居/Jaccard、依赖判环](docs/usage/local-graph-analysis.md) | 显式节点对或有界诱导子图；集合计数下推Doris，完整投影上判环并返回证据或拓扑序 |
-| [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
+| [异步 WCC](docs/usage/asynchronous-wcc.md) | 完整有界投影上计算弱连通分量，支持后台作业、状态持久化、分页结果及导出 |
+| [按跳数求最短路径](docs/usage/shortest-path.md) | 用广度优先搜索返回一条跳数最少的路径 |
 
-当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入或显式事务；加权最短路按[3B使用合同](docs/usage/weighted-shortest-path.md)提供固定过程。多次 SQL 查询之间没有统一快照。
+当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入或显式事务。多次 SQL 查询之间没有统一快照。
 
 阶段二研发与本轮指定的本机Docker模拟验收已完成，覆盖节点故障恢复、入口切换、PostgreSQL同步主备重建回切及固定新旧版本升级/回退。最终产物通过SF1五类只读查询的单实例、三实例与N−1三个60秒窗口，非预期错误为0；本轮未运行一小时测试。物理跨主机和生产SLO仍须按目标部署验收，完整结果与历史长稳范围见[功能范围](docs/project/project-status.md#阶段二本轮交付结论)和[已知问题](docs/project/known-issues.md)。
 
@@ -131,10 +135,11 @@ RETURN p
 
 - **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [阶段三图算法规划](docs/architecture/graph-algorithm-scope.md) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
 - **阶段二验收** · [跨主机、N−1容量、主备切换与版本升级回退](docs/testing/phase-2-ha-acceptance.md)
-- **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B非负权最短路径](docs/usage/weighted-shortest-path.md) · [3C相似度与判环](docs/usage/local-graph-analysis.md)
+- **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B非负权最短路径](docs/usage/weighted-shortest-path.md) · [3C相似度与判环](docs/usage/local-graph-analysis.md) · [3D异步WCC](docs/usage/asynchronous-wcc.md) · [算法验收](docs/testing/phase-3-analysis.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
 - **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
 - **图分析模板** · [入度、出度、不同邻居及关系分布](docs/usage/graph-analytics.md) · [可运行示例](examples/graph-analytics/README.md)
+- **排障与升级** · [常见问题](docs/usage/service-reference.md#常见问题排查) · [运行实例预检](docs/usage/runtime-capabilities.md) · [快照导入与恢复](docs/usage/snapshot-import-admission.md)
 - **部署与运维** · [配置文件](src/main/resources/application.yml) · [并发与连接池配置](docs/usage/resource-budgets.md#连接线程与查询并发) · [认证](docs/usage/http-authentication.md) · [资源限制](docs/usage/resource-budgets.md) · [监控](docs/usage/execution-observation.md) · [共享元数据](docs/usage/shared-metadata.md)
 
 ## 参与开发

@@ -119,6 +119,11 @@ public final class QueryMetrics {
                 .tag("outcome", success ? "success" : "error").register(registry);
     }
 
+    void weightedDuration(QueryObservation.WeightedStage stage, long nanos) {
+        registry.timer("ontograph.weighted.duration", "stage", QueryObservation.label(stage))
+                .record(nanos, TimeUnit.NANOSECONDS);
+    }
+
     private Timer timer(String name, boolean success) {
         return Timer.builder(name).tag("outcome", success ? "success" : "error").register(registry);
     }

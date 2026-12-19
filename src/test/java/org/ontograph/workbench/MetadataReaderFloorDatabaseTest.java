@@ -64,6 +64,7 @@ class MetadataReaderFloorDatabaseTest {
             reset();
         } finally {
             support.close();
+            if (previousLoader != null) previousLoader.close();
         }
     }
 
@@ -86,6 +87,81 @@ class MetadataReaderFloorDatabaseTest {
              var rows = statement.executeQuery("SELECT COUNT(*) FROM og_metadata_reader_floor")) {
             assertTrue(rows.next());
             return rows.getLong(1);
+        }
+    }
+
+    /** 指定历史发行包时，使用它自己的元数据类验证升级前后的实际读取能力。 */
+    private Object previousReader(String jar) throws Exception {
+        var rootUrl = java.net.URI.create("jar:" + Path.of(jar).toUri() + "!/BOOT-INF/classes/").toURL();
+        var loader = new java.net.URLClassLoader(new java.net.URL[]{rootUrl}, getClass().getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (!name.startsWith("org.ontograph.")) return super.loadClass(name, resolve);
+                synchronized (getClassLoadingLock(name)) {
+                    var type = findLoadedClass(name);
+                    if (type == null) type = findClass(name);
+                    if (resolve) resolveClass(type);
+                    return type;
+                }
+            }
+        };
+        previousLoader = loader;
+        Class<?> type = loader.loadClass(MetadataDatabase.class.getName());
+        Class<?> dialect = loader.loadClass(MetadataDatabase.Dialect.class.getName());
+        var kind = System.getenv("GRAPH_TEST_METADATA_URL").startsWith("jdbc:postgresql:") ? "POSTGRESQL" : "MYSQL";
+        return type.getConstructor(DataSource.class, dialect, int.class)
+                .newInstance(support.pool, dialect.getField(kind).get(null), 3);
+    }
+
+    private java.net.URLClassLoader previousLoader;
+
+    @Test
+    void algorithmAssets_roundTripAndRejectReaderWithoutCapabilities() throws Exception {
+        var db = support.database;
+        String prior = System.getenv("GRAPH_TEST_PHASE3A_JAR");
+        Object old = prior == null ? null : previousReader(prior);
+        if (old != null) old.getClass().getMethod("verify").invoke(old);
+        var capabilities = Set.of(WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
+        for (String capability : capabilities) db.enableReaderFloor(TOKEN, capability);
+        if (old != null) {
+            var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
+                    () -> old.getClass().getMethod("verify").invoke(old));
+            assertInstanceOf(IllegalStateException.class, failure.getCause());
+        }
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var source = MetadataMigrationTest.fixture(root.resolve("algorithm-source"));
+        String graph = MetadataMigrationTest.GRAPH;
+        var schema = new org.ontograph.metadata.MappingStore(source.state(), json).current(graph).schema();
+        var store = new WorkbenchStore(source.state(), json);
+        var point = java.util.Map.of("elementId", org.ontograph.exploration.ElementLookup.scope(graph)
+                + org.ontograph.model.GraphValue.elementId(false, "V", "1"));
+        var weights = java.util.Map.of("mappingVersion", 1, "source", point, "target", point,
+                "direction", "OUT", "relationshipType", "R", "weightProperty", "cost");
+        var local = new LocalAnalysisAssetsTest();
+        var queries = new java.util.HashMap<String, QueryAssets.Content>();
+        queries.put(UUID.randomUUID().toString(), new QueryAssets.Content("加权", null,
+                "CALL algo.weightedShortestPath($options)", java.util.Map.of("options", new QueryAssets.Parameter(
+                QueryAssets.Type.WEIGHTED_PATH_OPTIONS, true, json.writeValueAsString(weights)))));
+        for (var kind : org.ontograph.planner.LocalGraphProcedures.Kind.values())
+            queries.put(UUID.randomUUID().toString(), local.content(kind, local.options(kind, graph, "V")));
+        for (var item : queries.entrySet())
+            store.query(graph, item.getKey(), 0, item.getValue(), new QueryAssets.Validation(1, schema, java.util.Map.of()));
+        org.ontograph.metadata.storage.MetadataMaintenance.freezeFile(source.state(), TOKEN);
+        var bundle = root.resolve("algorithm-bundle");
+        var report = MetadataSnapshots.exportFile(source.state(), bundle, TOKEN);
+        assertEquals(capabilities, Set.copyOf(MetadataSnapshots.reviewImport(bundle).requiredCapabilities()));
+        // 只清空本测试夹具的业务文档，保留已提升的版本和维护冻结。
+        execute("DELETE FROM og_metadata_document");
+        execute("DELETE FROM og_metadata_graph");
+        assertThrows(java.io.IOException.class, () -> MetadataSnapshots.importDatabase(db, bundle, TOKEN));
+        var approval = new MetadataSnapshots.ImportApproval(report.digest(), capabilities);
+        assertEquals(report, MetadataSnapshots.importDatabase(db, bundle, TOKEN, approval));
+        try (var other = new MetadataTestSupport()) {
+            var reader = new WorkbenchStore(root.resolve("unused"), json, other.database);
+            for (var item : queries.entrySet())
+                assertEquals(item.getValue(), reader.query(graph, item.getKey(), 1).content());
+            var reverse = root.resolve("algorithm-reverse");
+            assertEquals(report, MetadataSnapshots.exportDatabase(other.database, reverse, TOKEN));
+            assertEquals(report, MetadataSnapshots.importFile(reverse, root.resolve("algorithm-restored"), TOKEN, approval));
         }
     }
 

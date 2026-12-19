@@ -62,6 +62,8 @@ public final class StandaloneReaderFilter extends OncePerRequestFilter {
 
     private boolean accepted(HttpServletRequest request) {
         String path = request.getRequestURI(), method = request.getMethod();
+        // 新提交仍由作业服务检查准入；原任务控制不依赖元数据库或在线查询额度。
+        if (org.ontograph.analysis.AnalysisRoutes.matches(path)) return true;
         String owner = request.getUserPrincipal() == null ? "anonymous-loopback" : request.getUserPrincipal().getName();
         var match = EXECUTION.matcher(path);
         if (match.matches()) {

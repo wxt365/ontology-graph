@@ -2,7 +2,6 @@ package org.ontograph.workbench;
 
 import java.util.*;
 import org.ontograph.executor.sql.Query;
-import org.ontograph.metadata.Schema;
 import org.ontograph.parser.CypherSyntax;
 import org.ontograph.planner.WeightedShortestPathProcedure;
 
@@ -35,16 +34,5 @@ public final class WeightedPathAssets {
         if (parameter == null || parameter.type() != QueryAssets.Type.WEIGHTED_PATH_OPTIONS
                 || !Boolean.TRUE.equals(parameter.required()) || parameter.defaultJson() == null)
             throw new IllegalArgumentException("加权路径须声明唯一必填的WEIGHTED_PATH_OPTIONS参数及完整默认值");
-    }
-
-    public static Schema bindings(Schema schema, WeightedShortestPathProcedure.Options options) {
-        var edge = schema.edges().get(options.relationshipType());
-        if (edge == null || !edge.properties().containsKey(options.weightProperty()))
-            throw new IllegalArgumentException("关系类型或权重属性不存在");
-        var vertices = new TreeMap<String, Schema.Mapping>();
-        vertices.put(edge.from(), schema.vertices().get(edge.from())); vertices.put(edge.to(), schema.vertices().get(edge.to()));
-        var selected = new Schema.Mapping(edge.table(), edge.id(), edge.from(), edge.to(), edge.src(), edge.dst(),
-                Map.of(options.weightProperty(), edge.properties().get(options.weightProperty())));
-        return new Schema(vertices, Map.of(options.relationshipType(), selected), schema.identityLabels());
     }
 }

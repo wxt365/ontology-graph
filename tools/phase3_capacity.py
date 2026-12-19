@@ -51,6 +51,22 @@ class CapacityFailure(AssertionError):
         super().__init__('用例失败：' + case['id'] + '，错误=' + safe_code)
 
 
+def execution_seconds(text):
+    """只取成功阶段，排除准入拒绝。JDBC 时间包含在 execute 内，不能重复累计。"""
+    stages = ('acquire', 'compile', 'execute', 'normalize', 'release')
+    values = {}
+    name = 'ontograph_query_stage_duration_seconds_sum'
+    # Prometheus 的标签顺序不保证固定。
+    lines = '\n'.join(line for line in text.splitlines()
+                      if line.startswith(name + '{') and 'outcome="success"' in line)
+    for stage in stages:
+        values[stage] = metric(lines, name, 'stage="' + stage + '"')
+    values['statement'] = metric(text, 'ontograph_doris_statement_duration_seconds_sum', 'outcome="success"')
+    if any(value is None for value in values.values()):
+        raise AssertionError('执行阶段计时指标不完整')
+    return values
+
+
 class CapacityService(LdbcService):
     data_helper = str(ROOT / 'tools/Phase3DorisData.java')
     protocols = ('rest', 'bolt')
@@ -102,7 +118,12 @@ class CapacityService(LdbcService):
             raise AssertionError('资源指标读取失败')
         text = raw.decode()
         values['dorisPools'] = doris_pool_budget(text)
+        values['executionSeconds'] = execution_seconds(text)
         for key, name, label in [
+            ('analysisMax', 'hikaricp_connections_max', 'pool="ontograph-doris-analysis"'),
+            ('analysisActive', 'hikaricp_connections_active', 'pool="ontograph-doris-analysis"'),
+            ('analysisJobs', 'ontograph_analysis_active', ''),
+            ('analysisQueued', 'ontograph_analysis_queued', ''),
             ('businessActive', 'hikaricp_connections_active', 'pool="ontograph-doris"'),
             ('healthActive', 'hikaricp_connections_active', 'pool="ontograph-doris-health"'),
             ('dorisStatements', 'ontograph_doris_statements_active', ''),
@@ -114,6 +135,9 @@ class CapacityService(LdbcService):
                 raise AssertionError('必需资源指标缺失：' + key)
         if values['dorisPools'] != {'business': 8, 'health': 1, 'total': 9}:
             raise AssertionError('实际池预算与本轮8+1声明不符')
+        if values['analysisMax'] != 1:
+            raise AssertionError('独立分析池应为1')
+        values['totalPoolLimit'] = values['dorisPools']['total'] + values['analysisMax']
         return values
 
 
@@ -238,7 +262,7 @@ def warm_up(service, cases):
 
 def require_drained(service, sample):
     check_drained(service, sample)
-    for name in ('dorisStatements', 'dorisCancellations'):
+    for name in ('dorisStatements', 'dorisCancellations', 'analysisActive', 'analysisJobs', 'analysisQueued'):
         if sample.get(name) != 0:
             raise AssertionError('结束后Doris语句或取消未归零：' + name)
 

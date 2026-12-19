@@ -21,7 +21,7 @@ python3 tools/metadata_migration.py --jar "$JAR" \
   db-reader-floor-enable "$TOKEN" query-history-expiration-v1
 ```
 
-数据库连接及凭据仍来自原元数据环境变量。可启用`query-history-expiration-v1`和`reachability-assets-v1`，每次enable添加一项、保留已有要求；算法资产的格式说明见[专用参数](query-assets.md#影响范围专用参数)。未知能力和非法TOKEN在写入前拒绝。未冻结、不同TOKEN、缺少V004表或未知预置要求均拒绝，不能覆盖已有未知能力记录。
+数据库连接及凭据仍来自原元数据环境变量。从[读取能力对照表](runtime-capabilities.md#读取能力对照)选择需要的能力。`db-reader-floor-enable` 每次添加一项，保留已有要求。例如要追加加权路径资产的读取要求，在同一冻结窗口把命令最后一个参数替换为 `weighted-path-assets-v1` 再执行一次。未知能力和非法TOKEN在写入前拒绝。未冻结、不同TOKEN、缺少V004表或未知预置要求均拒绝，不能覆盖已有未知能力记录。
 
 命令先独占原维护闸门，再锁定版本行。能力插入和版本2→3在同一事务中提交，不修改映射、模型、查询或看板文档。首次返回`{"floor":{"metadataVersion":3,"requiredCapabilities":["query-history-expiration-v1"]},"reused":false}`；同TOKEN重复核对返回reused=true，仍须处于冻结状态。普通状态命令只读返回metadataVersion和requiredCapabilities。
 

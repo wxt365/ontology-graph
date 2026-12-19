@@ -96,6 +96,24 @@ graph:
         max-neighbors: ${GRAPH_REACHABILITY_MAX_NEIGHBORS:100000}
         batch-size: ${GRAPH_REACHABILITY_BATCH_SIZE:512}
         timeout-ms: ${GRAPH_REACHABILITY_TIMEOUT_MS:5000}
+    analysis:
+        # 与元数据目录分离；默认使用其同级的“目录名-analysis”，各节点独占持久卷。
+        state-dir: ${GRAPH_ANALYSIS_STATE_DIR:}
+        # 后台池额外占用至多workers个Doris连接，不占用在线查询/健康连接。
+        workers: ${GRAPH_ANALYSIS_WORKERS:1}
+        max-queued: ${GRAPH_ANALYSIS_MAX_QUEUED:4}
+        max-jobs: ${GRAPH_ANALYSIS_MAX_JOBS:128}
+        max-vertices: ${GRAPH_ANALYSIS_MAX_VERTICES:100000}
+        max-edges: ${GRAPH_ANALYSIS_MAX_EDGES:200000}
+        max-work-bytes: ${GRAPH_ANALYSIS_MAX_WORK_BYTES:256MB}
+        max-result-bytes: ${GRAPH_ANALYSIS_MAX_RESULT_BYTES:64MB}
+        max-disk-bytes: ${GRAPH_ANALYSIS_MAX_DISK_BYTES:1GB}
+        max-row-bytes: ${GRAPH_ANALYSIS_MAX_ROW_BYTES:512KB}
+        timeout-ms: ${GRAPH_ANALYSIS_TIMEOUT_MS:300000}
+        sql-timeout-seconds: ${GRAPH_ANALYSIS_SQL_TIMEOUT_SECONDS:30}
+        retention-ms: ${GRAPH_ANALYSIS_RETENTION_MS:86400000}
+        shutdown-ms: ${GRAPH_ANALYSIS_SHUTDOWN_MS:30000}
+        page-rows: ${GRAPH_ANALYSIS_PAGE_ROWS:1000}
     local-analysis:
         # 3C显式节点对/诱导顶点预算；数量均在去重前检查，邻居和边溢出整条失败。
         max-pairs: ${GRAPH_LOCAL_ANALYSIS_MAX_PAIRS:128}
@@ -149,7 +167,7 @@ management:
                 liveness:
                     include: livenessState
                 readiness:
-                    include: readinessState,doris,bolt,metadata,cluster
+                    include: readinessState,doris,bolt,metadata,cluster,analysis
     health:
         # 默认 JDBC 探针不校验 Doris 身份，且与自定义探针重复借连接。
         db:

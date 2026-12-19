@@ -32,6 +32,10 @@ git diff --cached --name-status
 
 | 任务 | 文档 |
 | --- | --- |
+| 首次启动并运行示例 | [快速开始](../README.md#快速开始)、[工作台操作](usage/workbench.md) |
+| 用 Modern 数据练习图分析 | [五个分析示例与预期结果](usage/graph-analysis-quickstart.md) |
+| 排查请求失败或服务繁忙 | [常见问题排查](usage/service-reference.md#常见问题排查)、[执行观测](usage/execution-observation.md) |
+| 升级程序或导入快照 | [逐实例预检](usage/runtime-capabilities.md)、[快照导入确认](usage/snapshot-import-admission.md) |
 | 了解架构和功能规划 | [总体设计](architecture/ontology_graph_bridge.md)、[研发规划](architecture/implementation-plan.md) |
 | 部署并接入服务 | [服务接入与监控](usage/service-reference.md)、[认证](usage/http-authentication.md) |
 | 查找连接、线程、查询并发和等待配置 | [并发与资源配置](usage/resource-budgets.md#连接线程与查询并发)、[查询准入](usage/query-admission.md) |
@@ -53,6 +57,7 @@ git diff --cached --name-status
 - [功能完成情况与研发顺序](architecture/implementation-plan.md)
 - [元数据存储职责](architecture/metadata-storage-structure.md)
 - [多起点影响范围详细设计](architecture/multi-source-reachability.md)
+- [阶段3D异步WCC及输入投影设计](architecture/asynchronous-wcc.md)
 - [阶段3C有界相似度与依赖判环设计](architecture/local-graph-analysis.md)
 - [阶段3B非负权最短路径详细设计与实现合同](architecture/weighted-shortest-path.md)
 - [Ontology-Graph-Bridge（本体图查询与推理服务）架构与落地设计方案](architecture/ontology_graph_bridge.md)
@@ -62,58 +67,80 @@ git diff --cached --name-status
 
 ## 使用说明
 
-- [集群运行中的读取门槛检查](usage/cluster-reader-admission.md)
-- [多实例入口、执行归属与排空](usage/cluster-routing.md)
-- [复合身份键与发布校验](usage/composite-keys.md)
-- [Cypher 代码编辑器](usage/cypher-editor.md)
-- [多看板、卡片固定查询修订与口径确认](usage/dashboards.md)
-- [显式数据质量检查](usage/data-quality.md)
-- [冻结元数据库的查询历史到期维护](usage/database-query-expiration.md)
-- [草稿并发对照、合并候选与另存副本](usage/draft-reconciliation.md)
-- [草稿校验、样例预览与数据质量](usage/draft-review.md)
-- [度数、邻居数与关系分布](usage/graph-analytics.md)
-- [实例节点身份定位与属性加载](usage/element-lookup.md)
-- [执行观测与活跃查询诊断](usage/execution-observation.md)
-- [到期维护的只读恢复检查](usage/expiration-recovery-review.md)
-- [FILE冻结状态的查询历史到期与恢复](usage/file-query-expiration.md)
-- [FILE实例的运行准入](usage/file-reader-admission.md)
-- [FILE状态的持久读取门槛](usage/file-reader-floor.md)
+### 启动与接入
+
+- [图工作台使用指南](usage/workbench.md)
+- [服务接入与监控](usage/service-reference.md)
 - [HTTP认证与开销](usage/http-authentication.md)
-- [HTTP执行标识、停止请求与取消确认](usage/http-executions.md)
-- [列表量词与路径长度：当前实现合同](usage/list-predicates.md)
+
+### 从表建图与发布
+
+- [从 Doris 表建立图映射](usage/source-mapping-builder.md)
 - [独立逻辑模型、稳定标识与未完成草稿](usage/logical-model.md)
-- [元数据冻结、迁移与回退](usage/metadata-migration.md)
-- [元数据列表与历史分页](usage/metadata-pagination.md)
-- [共享元数据库的持久读取门槛](usage/metadata-reader-floor.md)
-- [元数据历史保留治理](usage/metadata-retention.md)
-- [历史模型与映射对照](usage/model-comparison.md)
+- [复合身份键与发布校验](usage/composite-keys.md)
+- [草稿校验、样例预览与数据质量](usage/draft-review.md)
+- [显式数据质量检查](usage/data-quality.md)
+- [草稿并发对照、合并候选与另存副本](usage/draft-reconciliation.md)
+- [发布差异与资产影响确认](usage/publication-review.md)
 - [不可变模型修订与发布恢复](usage/model-publications.md)
+- [历史模型与映射对照](usage/model-comparison.md)
+- [映射历史、条件发布与回滚](usage/schema-versions.md)
+
+### 编写查询、探索关系与制作看板
+
+- [Cypher 查询与结果](usage/query-reference.md)
+- [Cypher 代码编辑器](usage/cypher-editor.md)
 - [多模式与共享变量：当前实现合同](usage/multi-pattern.md)
+- [有界变长与混合路径：当前实现合同](usage/variable-path.md)
+- [列表量词与路径长度：当前实现合同](usage/list-predicates.md)
+- [实例节点身份定位与属性加载](usage/element-lookup.md)
 - [邻居分页与画布批次](usage/neighbor-exploration.md)
 - [从画布查询两点最短路径](usage/path-exploration.md)
-- [多起点影响范围](usage/multi-source-reachability.md)
-- [发布差异与资产影响确认](usage/publication-review.md)
-- [查询准入与执行作用域](usage/query-admission.md)
+- [最短路径与距离：当前实现合同](usage/shortest-path.md)
 - [查询资产、参数与不可变修订](usage/query-assets.md)
+- [多看板、卡片固定查询修订与口径确认](usage/dashboards.md)
+- [当前结果导出](usage/result-export.md)
+
+### 图分析与后台作业
+
+- [用 Modern 示例做图分析](usage/graph-analysis-quickstart.md)
+- [度数、邻居数与关系分布](usage/graph-analytics.md)
+- [多起点影响范围](usage/multi-source-reachability.md)
+- [非负权最短路径（阶段3B）](usage/weighted-shortest-path.md)
+- [有界共同邻居、Jaccard与依赖判环（阶段3C）](usage/local-graph-analysis.md)
+- [异步WCC作业、结果与资源（阶段3D）](usage/asynchronous-wcc.md)
+
+### 资源配置与故障诊断
+
+- [运行配置与元数据边界](usage/resource-budgets.md)
+- [查询准入与执行作用域](usage/query-admission.md)
+- [查询结果与SQL执行预算](usage/query-result-limits.md)
+- [HTTP执行标识、停止请求与取消确认](usage/http-executions.md)
 - [单次查询执行摘要](usage/query-execution-summary.md)
+- [执行观测与活跃查询诊断](usage/execution-observation.md)
+
+### 部署、升级与迁移
+
+- [多实例入口、执行归属与排空](usage/cluster-routing.md)
+- [PostgreSQL / MySQL 共享元数据](usage/shared-metadata.md)
+- [运行实例读取能力与升级预检](usage/runtime-capabilities.md)
+- [元数据冻结、迁移与回退](usage/metadata-migration.md)
+- [快照导入确认与恢复](usage/snapshot-import-admission.md)
+- [FILE状态的持久读取门槛](usage/file-reader-floor.md)
+- [共享元数据库的持久读取门槛](usage/metadata-reader-floor.md)
+- [FILE实例的运行准入](usage/file-reader-admission.md)
+- [非集群实例的读取准入检查](usage/standalone-reader-admission.md)
+- [集群运行中的读取门槛检查](usage/cluster-reader-admission.md)
+
+### 元数据与历史维护
+
+- [元数据列表与历史分页](usage/metadata-pagination.md)
+- [元数据历史保留治理](usage/metadata-retention.md)
 - [查询修订到期读取合同](usage/query-history-expiration.md)
 - [查询历史离线到期维护](usage/query-history-maintenance.md)
-- [Cypher 查询与结果](usage/query-reference.md)
-- [查询结果与SQL执行预算](usage/query-result-limits.md)
-- [运行配置与元数据边界](usage/resource-budgets.md)
-- [当前结果导出](usage/result-export.md)
-- [运行实例读取能力与升级预检](usage/runtime-capabilities.md)
-- [映射历史、条件发布与回滚](usage/schema-versions.md)
-- [服务接入与监控](usage/service-reference.md)
-- [PostgreSQL / MySQL 共享元数据](usage/shared-metadata.md)
-- [最短路径与距离：当前实现合同](usage/shortest-path.md)
-- [有界共同邻居、Jaccard与依赖判环（阶段3C）](usage/local-graph-analysis.md)
-- [非负权最短路径（阶段3B）](usage/weighted-shortest-path.md)
-- [到期快照的导入准入与恢复](usage/snapshot-import-admission.md)
-- [从 Doris 表建立图映射](usage/source-mapping-builder.md)
-- [非集群实例的读取准入检查](usage/standalone-reader-admission.md)
-- [有界变长与混合路径：当前实现合同](usage/variable-path.md)
-- [工作台实现合同](usage/workbench.md)
+- [FILE冻结状态的查询历史到期与恢复](usage/file-query-expiration.md)
+- [冻结元数据库的查询历史到期维护](usage/database-query-expiration.md)
+- [到期维护的只读恢复检查](usage/expiration-recovery-review.md)
 
 ## 测试与验收
 
@@ -124,6 +151,8 @@ git diff --cached --name-status
 - [图聚合分析静态计数夹具](testing/graph-analytics-cases.json)
 - [阶段 1 MVP 功能验收矩阵](testing/mvp-acceptance.md)
 - [阶段二高可用验收矩阵](testing/phase-2-ha-acceptance.md)
+- [阶段3B～3D算法正确性、容量与恢复验收](testing/phase-3-analysis.md)
+- [阶段3D异步WCC专项验收](testing/asynchronous-wcc.md)
 - [阶段3C局部分析功能验收](testing/local-graph-analysis.md)
 - [阶段3A容量与资源边界验收](testing/phase-3a-capacity.md)
 - [单机性能验收](testing/performance-acceptance.md)

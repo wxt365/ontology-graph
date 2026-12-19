@@ -14,7 +14,7 @@ public sealed interface GraphValue {
                   Map<String, Object> properties) implements GraphValue {
         public Vertex {
             labels = List.copyOf(labels);
-            properties = Collections.unmodifiableMap(new LinkedHashMap<>(properties));
+            properties = freezeProperties(properties);
         }
 
         @JsonProperty("type")
@@ -29,7 +29,7 @@ public sealed interface GraphValue {
     record Edge(String elementId, String id, String label, String source, String target,
                 Map<String, Object> properties) implements GraphValue {
         public Edge {
-            properties = Collections.unmodifiableMap(new LinkedHashMap<>(properties));
+            properties = freezeProperties(properties);
         }
 
         @JsonProperty("type")
@@ -53,6 +53,16 @@ public sealed interface GraphValue {
         public String type() {
             return "path";
         }
+    }
+
+    /** 零个或单个非空属性无需分配有序散列表。多个属性继续保留投影列序。 */
+    private static Map<String, Object> freezeProperties(Map<String, Object> properties) {
+        if (properties.isEmpty()) return Map.of();
+        if (properties.size() == 1) {
+            var item = properties.entrySet().iterator().next();
+            if (item.getKey() != null && item.getValue() != null) return Map.copyOf(properties);
+        }
+        return Collections.unmodifiableMap(new LinkedHashMap<>(properties));
     }
 
     static String sourceId(Object id) {

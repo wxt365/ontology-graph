@@ -15,6 +15,14 @@ import org.ontograph.observability.QuerySummary;
 
 /** 请求内的多源分层搜索，只保留最短距离及一个稳定来源，不保存或枚举完整路径。 */
 public final class MultiSourceReachability {
+    /** 仅深层、单类型、同域整数键尝试预取，避免短查询承担全关系投影开销。 */
+    private static final int PROJECTION_MIN_HOPS = 16;
+    private static final int PROJECTION_MAX_PAIRS = 65_536;
+    // 两个有符号long、行边界和索引引用的保守负载估算。
+    private static final int PAIR_BYTES = 96;
+    /** 排序比较只访问内存，每 64 次复核总期限，排序前后和输出每行仍单独检查。 */
+    private static final int SORT_CHECK_INTERVAL = 64;
+
     private MultiSourceReachability() {
     }
 
@@ -57,7 +65,8 @@ public final class MultiSourceReachability {
     public static List<List<Object>> read(Schema schema, String scope, List<Node> sources,
                                          VariablePath.Segment segment, ReachabilityLimits limits, int maxRows,
                                          Query.ExecutionLimits executionLimits, long deadline,
-                                         GraphElements.Runner runner, QueryCancellation cancellation) throws SQLException {
+                                         GraphElements.Runner runner, QueryCancellation cancellation,
+                                         Map<String, Map<String, String>> columns) throws SQLException {
         check(cancellation, deadline, limits);
         var ordered = sources.stream().sorted(Comparator.comparing(node -> node.localElementId)).toList();
         var sourceIds = ordered.stream().map(node -> node.elementId(scope)).toList();
@@ -75,6 +84,7 @@ public final class MultiSourceReachability {
         observation.add(Work.SEEDS, visited.size());
         observation.add(Work.STATES, visited.size());
         var frontier = new LinkedHashMap<>(visited);
+        var projection = project(schema, segment, columns, limits, executionLimits, runner, cancellation, deadline);
         for (int depth = 0; depth < segment.maxHops() && !frontier.isEmpty(); depth++) {
             check(cancellation, deadline, limits);
             observation.frontier(frontier.size());
@@ -88,30 +98,42 @@ public final class MultiSourceReachability {
                 int neighbors = 0;
                 for (var group : groups.entrySet()) {
                     for (var expansion : TraversalSql.expansions(schema, segment, group.getKey())) {
+                        var edge = schema.edges().get(expansion.relation().label());
+                        boolean incident = segment.direction().equals("BOTH") && edge.from().equals(edge.to())
+                                && integerPair(edge, columns);
+                        if (incident && expansion.reverse()) continue;
                         for (int offset = 0; offset < group.getValue().size(); offset += limits.batchSize()) {
                             check(cancellation, deadline, limits);
                             var batch = group.getValue().subList(offset, Math.min(offset + limits.batchSize(), group.getValue().size()))
                                     .stream().map(state -> state.node.nativeKey).toList();
-                            var rows = runner.run(ReachabilitySql.neighbors(schema, expansion, batch, limits.maxNeighbors() - neighbors));
+                            int remaining = limits.maxNeighbors() - neighbors;
+                            List<List<Object>> rows;
+                            if (incident) {
+                                var pairs = runner.run(ReachabilitySql.incident(schema, expansion, batch, remaining));
+                                rows = orient(pairs, batch, remaining, cancellation, deadline, limits);
+                            } else if (projection != null) rows = projectedBatch(projection, batch);
+                            else rows = runner.run(ReachabilitySql.neighbors(schema, expansion, batch, remaining));
                             var bufferBudget = new Query.ResultBudget(executionLimits);
                             for (var row : rows) {
                                 check(cancellation, deadline, limits);
-                                bufferBudget.addRow(List.of(GraphValue.sourceId(row.get(0)), GraphValue.sourceId(row.get(1))));
+                                String source = GraphValue.sourceId(row.get(0));
+                                String target = GraphValue.sourceId(row.get(1));
+                                bufferBudget.addRow(List.of(source, target));
                                 observation.add(Work.NEIGHBORS, 1);
                                 if (++neighbors > limits.maxNeighbors())
                                     throw new Query.TraversalLimit("多起点影响范围单层邻接量超限",
                                             new QuerySummary.Limit("REACHABILITY_NEIGHBORS", limits.maxNeighbors(), (long) neighbors));
-                                var parent = frontier.get(new Key(group.getKey(), GraphValue.sourceId(row.get(0))));
+                                var parent = frontier.get(new Key(group.getKey(), source));
                                 if (parent == null) throw new SQLException("邻接查询返回了不属于当前前沿的源键");
-                                var node = new Node(schema.identityLabel(expansion.to()), row.get(1));
-                                Key key = node.key();
+                                String identity = schema.identityLabel(expansion.to());
+                                Key key = new Key(identity, target);
                                 if (visited.containsKey(key)) continue;
                                 var previous = next.get(key);
                                 if (previous == null) {
                                     visitedLimit(visited.size() + next.size() + 1, limits);
+                                    var node = new Node(identity, row.get(1));
                                     var candidate = new State(node, depth + 1L, parent.sourceRank);
-                                    candidateBudget.addRow(payload(candidate, scope));
-                                    stateBudget.addRow(payload(candidate, scope));
+                                    candidateBudget.addRow(payload(candidate, scope), stateBudget);
                                     next.put(key, candidate);
                                     observation.add(Work.CANDIDATES, 1);
                                 } else if (parent.sourceRank < previous.sourceRank) {
@@ -134,9 +156,11 @@ public final class MultiSourceReachability {
                     new QuerySummary.Limit("RESULT_ROWS", maxRows, (long) visited.size()));
         var sorted = new ArrayList<>(visited.values());
         try {
+            var comparisons = new int[1];
             sorted.sort((left, right) -> {
                 try {
-                    check(cancellation, deadline, limits);
+                    cancellation.check();
+                    if (++comparisons[0] % SORT_CHECK_INTERVAL == 0) check(cancellation, deadline, limits);
                 } catch (SQLException error) {
                     throw new OrderingAborted(error);
                 }
@@ -147,7 +171,8 @@ public final class MultiSourceReachability {
         } catch (OrderingAborted error) {
             throw error.failure;
         }
-        var result = new ArrayList<List<Object>>();
+        check(cancellation, deadline, limits);
+        var result = new ArrayList<List<Object>>(sorted.size());
         var outputBudget = new Query.ResultBudget(executionLimits);
         for (var state : sorted) {
             check(cancellation, deadline, limits);
@@ -157,6 +182,57 @@ public final class MultiSourceReachability {
         }
         check(cancellation, deadline, limits);
         return List.copyOf(result);
+    }
+
+    /** 预取只替换取邻接的方式，仍逐层核对邻接、访问量、距离和来源竞争。 */
+    private static Map<String, List<List<Object>>> project(Schema schema, VariablePath.Segment segment,
+            Map<String, Map<String, String>> columns, ReachabilityLimits limits, Query.ExecutionLimits bytes,
+            GraphElements.Runner runner, QueryCancellation cancellation, long deadline) throws SQLException {
+        if (segment.maxHops() < PROJECTION_MIN_HOPS || segment.relations().size() != 1
+                || segment.direction().equals("BOTH") || bytes.maxRowBytes() < PAIR_BYTES) return null;
+        var relation = segment.relations().getFirst();
+        var edge = schema.edges().get(relation.label());
+        if (!relation.eligible() || !edge.from().equals(edge.to()) || !integerPair(edge, columns)) return null;
+        int maximum = (int) Math.min(Math.min(PROJECTION_MAX_PAIRS, limits.maxNeighbors()),
+                bytes.maxResultBytes() / PAIR_BYTES - 1);
+        if (maximum < limits.batchSize()) return null;
+        var expansion = TraversalSql.expansions(schema, segment, schema.identityLabel(edge.from())).getFirst();
+        var pairs = runner.run(ReachabilitySql.projection(schema, expansion, maximum));
+        if (pairs.size() > maximum) return null;
+        var index = new HashMap<String, List<List<Object>>>();
+        for (var pair : pairs) {
+            check(cancellation, deadline, limits);
+            index.computeIfAbsent(GraphValue.sourceId(pair.getFirst()), key -> new ArrayList<>()).add(pair);
+        }
+        return index;
+    }
+
+    private static boolean integerPair(Schema.Mapping edge, Map<String, Map<String, String>> columns) {
+        if (edge.sources().size() != 1 || !columns.containsKey(edge.table())) return false;
+        String type = columns.get(edge.table()).get(edge.sources().getFirst());
+        return type != null && type.toLowerCase(Locale.ROOT).matches("(tinyint|smallint|int|bigint)(\\(\\d+\\))?");
+    }
+
+    /** 两个端点都在本批时贡献两个方向，跨批时只计本批方向，和分开查询相同。 */
+    private static List<List<Object>> orient(List<List<Object>> pairs, List<Object> batch, int remaining,
+            QueryCancellation cancellation, long deadline, ReachabilityLimits limits) throws SQLException {
+        var keys = new HashSet<String>();
+        for (var key : batch) keys.add(GraphValue.sourceId(key));
+        var result = new ArrayList<List<Object>>();
+        for (var pair : pairs) {
+            check(cancellation, deadline, limits);
+            String a = GraphValue.sourceId(pair.getFirst()), b = GraphValue.sourceId(pair.getLast());
+            if (keys.contains(a)) result.add(pair);
+            if (!a.equals(b) && keys.contains(b)) result.add(List.of(pair.getLast(), pair.getFirst()));
+            if (result.size() > remaining) break;
+        }
+        return result;
+    }
+
+    private static List<List<Object>> projectedBatch(Map<String, List<List<Object>>> projection, List<Object> batch) {
+        var result = new ArrayList<List<Object>>();
+        for (var key : batch) result.addAll(projection.getOrDefault(GraphValue.sourceId(key), List.of()));
+        return result;
     }
 
     /** Comparator不声明受检异常，排序退出后恢复原超时/取消类型。 */

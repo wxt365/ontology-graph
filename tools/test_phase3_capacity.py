@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import MagicMock, Mock, patch
 
 from ldbc_acceptance import LatencyHistogram, QueryBusy
-from phase3_capacity import CapacityFailure, CapacityService, NORMAL_BUDGETS, bolt_value, budget_arguments, load, preflight, query, require_drained, verify, warm_up
+from phase3_capacity import CapacityFailure, CapacityService, NORMAL_BUDGETS, bolt_value, budget_arguments, execution_seconds, load, preflight, query, require_drained, verify, warm_up
 from phase3_capacity_workers import combine, worker
 from phase3_graph_fixture import ANALYTICS, Fixture, element_id, fingerprint
 
@@ -115,6 +115,16 @@ class Phase3CapacityTest(unittest.TestCase):
                 warm_up(service, cases)
             self.assertEqual(execute.call_count, 1)
 
+    def test_execution_seconds_excludes_rejections_and_requires_all_stages(self):
+        name = 'ontograph_query_stage_duration_seconds_sum'
+        stages = ['acquire', 'compile', 'execute', 'normalize', 'release']
+        lines = [name + '{stage="' + stage + '",outcome="success"} 2.5' for stage in stages]
+        lines += [name + '{outcome="error",stage="acquire"} 100',
+                  'ontograph_doris_statement_duration_seconds_sum{outcome="success"} 1.5']
+        self.assertEqual(execution_seconds('\n'.join(lines)), dict.fromkeys(stages, 2.5) | {'statement': 1.5})
+        with self.assertRaises(AssertionError):
+            execution_seconds('\n'.join(lines[1:]))
+
     def test_capacity_budget_arguments_preserve_original_query_limits(self):
         for key, value in NORMAL_BUDGETS.items():
             self.assertIn('--' + key + '=' + str(value), CapacityService.server_arguments)
@@ -141,9 +151,10 @@ class Phase3CapacityTest(unittest.TestCase):
 
     def test_drained_requires_statement_and_cancellation_zero_not_missing_metrics(self):
         service = SimpleNamespace(protocols=('rest',))
-        sample = dict(queryInflight=0, poolActive=0, poolPending=0, dorisStatements=0, dorisCancellations=0)
+        sample = dict(queryInflight=0, poolActive=0, poolPending=0, dorisStatements=0, dorisCancellations=0,
+                      analysisActive=0, analysisJobs=0, analysisQueued=0)
         require_drained(service, sample)
-        for name in ('dorisStatements', 'dorisCancellations'):
+        for name in ('dorisStatements', 'dorisCancellations', 'analysisActive', 'analysisJobs', 'analysisQueued'):
             with self.subTest(name=name), self.assertRaises(AssertionError):
                 require_drained(service, sample | {name: 1})
             missing = sample.copy()

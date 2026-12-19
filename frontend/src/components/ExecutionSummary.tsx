@@ -15,6 +15,7 @@ const reasons: Record<string, string> = {
   LIST_PREDICATE: "列表量词需要路径状态，使用Frontier",
   BOUNDED_JACCARD: "有界节点对的共同邻居及Jaccard，集合计数下推Doris",
   INDUCED_DEPENDENCY_CYCLE: "完整有界诱导子图的判环及稳定拓扑排序",
+  WEIGHTED_DIJKSTRA: "按非负成本使用 Dijkstra 查找最低总成本路径",
   MULTI_SOURCE_REACHABILITY: "多起点分层BFS，返回完整范围、最近距离和稳定来源",
   SHORTEST_HOPS: "按跳数寻找一条最短路径，使用BFS",
   EXPLORATION_SHORTEST_HOPS: "画布两点按跳数寻找最短路径，使用BFS",
@@ -129,7 +130,7 @@ function ExecutionSummaryContent({ value }: { value: ExecutionView }) {
                     : query.mode === "frontier"
                       ? "Frontier"
                       : query.mode === "shortest"
-                        ? "BFS"
+                        ? query.reason === "WEIGHTED_DIJKSTRA" ? "Dijkstra" : "BFS"
                         : query.mode === "reachability"
                           ? "多源BFS"
                           : query.mode === "similarity"

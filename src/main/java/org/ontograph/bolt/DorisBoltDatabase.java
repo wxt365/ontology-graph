@@ -68,7 +68,7 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 if(admission!=null&&!admission.accepting())throw new BoltFailure(Status.General.DatabaseUnavailable,"实例正在排空或暂不可接收新Bolt RUN");
                 try {
                     var published = service.schema(graph).orElseThrow(() -> new BoltFailure(Status.Database.DatabaseNotFound, "图尚未发布 " + graph));
-                    return new Transaction(published);
+                    return new Transaction(published, login.subject().executingUser());
                 } catch (MetadataFailure error) {
                     var status = switch (error.reason()) {
                         case GRAPH_NOT_FOUND, VERSION_NOT_FOUND -> Status.Database.DatabaseNotFound;
@@ -86,7 +86,11 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
     private final class Transaction implements BoltTransaction {
         private final GraphService.PublishedSchema published;
         private final QueryCancellation cancellation = new QueryCancellation();
-        Transaction(GraphService.PublishedSchema published) { this.published = published; }
+        private final String subject;
+        Transaction(GraphService.PublishedSchema published, String subject) {
+            this.published = published;
+            this.subject = subject == null || subject.isBlank() ? "anonymous-loopback" : subject;
+        }
 
         @Override public BoltQueryExecution executeQuery(String cypher, MapValue arguments, boolean prePopulate, QuerySubscriber subscriber)
                 throws QueryExecutionKernelException {
@@ -101,7 +105,9 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 reserved = true;
                 lease = metrics.reserve();
                 var parameters = BoltQueryParameters.decode(arguments);
-                var result = service.query(published, cypher, parameters, cancellation);
+                var result = org.ontograph.analysis.AnalysisProcedures.matches(cypher)
+                        ? service.query(published, cypher, parameters, cancellation, subject)
+                        : service.query(published, cypher, parameters, cancellation);
                 cancellation.check();
                 var execution = new Execution(result, subscriber, cancellation, lease);
                 reserved = false; // 结果对象接管额度；其 close 负责归还。
@@ -113,6 +119,10 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 if (error instanceof BoltFailure failure) throw QueryExecutionKernelException.wrapError(failure);
                 if (error instanceof org.ontograph.exploration.ElementLookup.NotFound)
                     throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Statement.EntityNotFound, error.getMessage(), error));
+                if (error instanceof org.ontograph.analysis.AnalysisFailure analysis)
+                    throw QueryExecutionKernelException.wrapError(new BoltFailure(
+                            analysis.status() == 404 ? Status.Statement.EntityNotFound : Status.Statement.ExecutionFailed,
+                            analysis.detail().code() + ": " + analysis.getMessage(), analysis));
                 if (error instanceof MetadataFailure metadata) {
                     var status = switch (metadata.reason()) {
                         case GRAPH_NOT_FOUND, VERSION_NOT_FOUND -> Status.Database.DatabaseNotFound;
@@ -168,7 +178,7 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
             fields = result.columns().toArray(String[]::new);
             notifications = result.truncated() ? List.of(truncatedNotification()) : List.of();
             var values = new BoltValues();
-            var converted = new ArrayList<AnyValue[]>();
+            var converted = new ArrayList<AnyValue[]>(result.rows().size());
             // RUN 成功前验证所有值；不让不可编码的字段在部分 RECORD 发出后才暴露。
             for (var row : result.rows()) {
                 cancellation.check();

@@ -4,7 +4,7 @@
 
 ## 保存与读取
 
-以下路径相对于 `/workbench/api/graphs/{graph}`，全部使用既有 HTTP 认证、严格 JSON、1 MiB 请求体上限。保存需要已发布的图，验证编译及实际 Doris 元数据，不执行业务查询；普通临时 Cypher 查询不受查询资产合同影响。
+以下路径相对于 `/workbench/api/graphs/{graph}`，全部使用既有 HTTP 认证、严格 JSON、默认 1 MiB 的[请求体上限](resource-budgets.md#查询与传输预算)。保存需要已发布的图，验证编译及实际 Doris 元数据，不执行业务查询；普通临时 Cypher 查询不受查询资产合同影响。
 
 | 方法与路径 | 含义 |
 |---|---|
@@ -50,6 +50,7 @@ mappingVersion 必须是服务读取到的当前发布版本，过时返回 409 
 | DECIMAL | JSON 数值，以 BigDecimal/BigInteger 精确解析 |
 | STRING_LIST | 一维字符串列表，运行上限默认 1000 项，可配置 |
 | NUMBER_LIST | 一维数值列表，运行上限默认 1000 项，可配置 |
+| WEIGHTED_PATH_OPTIONS | 仅用于独立 algo.weightedShortestPath 过程的唯一必填参数，须提供完整 defaultJson，见[加权路径](weighted-shortest-path.md) |
 | JACCARD_OPTIONS / CYCLE_OPTIONS | 仅用于同类3C固定过程的唯一必填options对象，须提供完整defaultJson；见[相似度与判环](local-graph-analysis.md) |
 | REACHABILITY_OPTIONS | 仅用于独立algo.reachability过程的固定options对象，必须设置required=true及完整defaultJson |
 
@@ -62,6 +63,12 @@ required 必须显式为 JSON 布尔值；类型使用枚举名称，不接受�
 当前引擎不支持 null 参数或可选谓词。非必填参数没有默认值且未提供时仍可能被编译器拒绝；required=false 不代表自动删除引用该参数的谓词。建议为可省略的参数提供可执行默认值。日期时间沿用现有字符串参数合同，没有新增日期运算或完整 Cypher 类型系统。
 
 前端继续使用 lossless-json 编辑、发送及显示，修订与映射版本不经 Number 舍入。查询库载入资产时用默认值初始化运行参数；保存修订保留本次输入，不用默认值覆盖。保存修订执行时展示合并后的实际生效参数，转为卡片时保留这些值；保存修订执行会建立固定查询修订绑定，普通临时查询生成独立卡片。运行参数值及结果不另行持久化；主动设置的默认值属于资产正文，会保存在磁盘和历史中。
+
+### 加权路径专用参数
+
+`CALL algo.weightedShortestPath($options)` 使用 `WEIGHTED_PATH_OPTIONS`。显式输入替换整个默认对象，包含映射版本、两端身份、关系类型、方向和权重属性。保存和检查会校验映射依赖与实际成本列类型。映射改绑后先更新参数版本并复核成本口径，再保存新修订和更新固定卡片。确认摘要无法绕过版本或类型不匹配。
+
+含这类资产或卡片的快照需要 `weighted-path-assets-v1` 读取能力。升级前先检查[读取门槛](metadata-reader-floor.md)，恢复时按[快照导入](snapshot-import-admission.md)显式确认。
 
 ### 影响范围专用参数
 

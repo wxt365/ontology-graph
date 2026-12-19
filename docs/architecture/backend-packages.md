@@ -11,6 +11,7 @@
 | `metadata` | `Schema`、`MappingStore`、`SchemaPublication`、`MetadataFailure`、`DorisCatalog`；映射、历史、提交与源端目录 |
 | `metadata.storage` | 元数据库独立连接池、图事务/文档、成员/执行归属、文件写入闸门、持久冻结、迁移包和离线维护命令 |
 | `cluster` | 启动代次、租约准入、认证后单跳定向、分通道代理额度、排空与截止关闭 |
+| `analysis` | `AnalysisJobs`、`AnalysisStore`、`AnalysisRun`、`WccLoader`、`WccSql`、`WccEngine`及独立预算/连接池；后台作业、持久页和完整有界投影WCC，区别于在线Frontier与局部分析 |
 | `model` | `GraphValue`、`GraphKey`；图元素快照与原生复合身份，不依赖 JDBC 查询执行 |
 | `parser` | `Cypher.g4` 生成类与 `CypherSyntax`；语法、参数名提取及文本/词法单元/嵌套护栏 |
 | `planner` | `Compiler`协调入口、绑定及策略；包内`ProjectionPlanner`编译投影/聚合/排序/分页、`FrontierPlanner`构建分段/种子、`QueryPredicates`编译谓词并计量参数、`MatchPattern`保存模式位置；`DorisQuerySql`装配最终SQL、`ShortestPathPlanner`构建BFS、`ListPredicatePlanner`构建量词、`QueryParameters`解析值、`QueryBindings`管理绑定/依赖、`DorisScanSql`生成扫描/联接表达式 |

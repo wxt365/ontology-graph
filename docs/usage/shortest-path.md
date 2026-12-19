@@ -39,7 +39,7 @@ RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END AS distance
 
 两个端点都存在但不可达时，该 CASE 返回一行 -1；缺少端点仍返回空集。CASE 可与其他投影组合，此时不可达的 p、length(p)、nodes(p)、relationships(p) 为 null，CASE 为 -1，已存在端点及其属性仍可返回。该兼容形式与普通不可达空集合同区分处理。
 
-当前不支持最小跳数、同点非空最短环、allShortestPaths、按权重最短路、最短路径上的 WHERE/列表规则筛选，或将 shortestPath 与通用多模式/聚合语法任意组合。语法超出本合同会明确拒绝。
+本文的 `shortestPath` 按跳数选路。若要按权重选路，使用独立的[非负权最短路径过程](weighted-shortest-path.md)。`shortestPath` 不支持指定最小跳数、同点非空最短环、allShortestPaths、最短路径上的 WHERE/列表规则筛选，或与通用多模式、聚合语法任意组合。
 
 ## Doris 与 BFS 分工
 

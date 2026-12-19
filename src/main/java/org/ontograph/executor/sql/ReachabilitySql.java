@@ -16,6 +16,23 @@ public final class ReachabilitySql {
 
     public static Compiler.Plan neighbors(Schema schema, VariablePath.Expansion expansion,
                                           List<Object> batch, int remaining) throws SQLException {
+        return pairs(schema, expansion, batch, remaining, false);
+    }
+
+    /** 同身份域的双向关系只读一次物理键对，反向展开时再去除自环。 */
+    public static Compiler.Plan incident(Schema schema, VariablePath.Expansion expansion,
+                                         List<Object> batch, int remaining) throws SQLException {
+        return pairs(schema, expansion, batch, remaining, true);
+    }
+
+    /** 深层单向搜索可尝试一次取得有界小图，超过探测上限时整批丢弃。 */
+    public static Compiler.Plan projection(Schema schema, VariablePath.Expansion expansion, int maximum)
+            throws SQLException {
+        return pairs(schema, expansion, null, maximum, false);
+    }
+
+    private static Compiler.Plan pairs(Schema schema, VariablePath.Expansion expansion,
+                                       List<Object> batch, int remaining, boolean both) throws SQLException {
         var edge = schema.edges().get(expansion.relation().label());
         var from = KeySql.columns("e", expansion.reverse() ? edge.targets() : edge.sources());
         var to = KeySql.columns("e", expansion.reverse() ? edge.sources() : edge.targets());
@@ -23,7 +40,9 @@ public final class ReachabilitySql {
         projections.addAll(KeySql.projections(to, "target_id"));
         var parameters = new ArrayList<Object>();
         String sql = "SELECT DISTINCT " + String.join(",", projections) + " FROM " + ident(edge.table()) + " e WHERE "
-                + KeySql.in(from, batch, parameters) + " AND " + KeySql.present(KeySql.columns("e", edge.ids()))
+                + (both ? "(" + KeySql.in(from, batch, parameters) + " OR " + KeySql.in(to, batch, parameters) + ") AND "
+                        : batch == null ? "" : KeySql.in(from, batch, parameters) + " AND ")
+                + KeySql.present(KeySql.columns("e", edge.ids()))
                 + " AND " + member(schema, expansion.from(), from, "s")
                 + " AND " + member(schema, expansion.to(), to, "t")
                 + (expansion.omitLoops() ? " AND " + KeySql.different(from, to) : "")

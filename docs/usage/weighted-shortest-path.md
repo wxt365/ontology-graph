@@ -1,5 +1,7 @@
 # 非负权最短路径
 
+第一次使用可跟着 [Modern 成本示例](graph-analysis-quickstart.md#怎样按成本选路)创建 DECIMAL 成本视图，发布映射并核对路径结果。
+
 阶段3B提供固定过程`CALL algo.weightedShortestPath($options)`，只使用Apache Doris作为图数据源。它在请求内完整读取所选关系的端点、边身份和权重，先校验全部有效边，再使用Dijkstra计算一条总成本最低的路径。
 
 ```cypher
@@ -32,4 +34,17 @@ CALL algo.weightedShortestPath($options)
 
 查询资产使用独立的`WEIGHTED_PATH_OPTIONS`参数类型，读取能力为`weighted-path-assets-v1`，不复用`REACHABILITY_OPTIONS`。REST和Bolt共用同一过程、列序、执行额度和取消上下文。
 
-功能验收覆盖直达高成本与多跳低成本、平行边、不可达、精确DECIMAL成本及不连通负权边。真实Doris测试类为`WeightedShortestPathDorisTest`。
+## 从实例图发起查询
+
+1. 执行返回顶点的查询，打开实例图，在“两点最短路径”中将路径目标切换为“最低总成本”。
+2. 从画布选择起点和终点，设置方向、加权关系和成本属性。列表来自画布绑定的映射版本，实际列类型由服务端校验。Modern 样例的 weight 为 DOUBLE，使用前需将精确成本列映射为整数或 DECIMAL。
+3. 查询结果显示精确总成本和跳数，可达时将路径追加到画布。展开详情可核对实际边、参数和输入摘要。不可达不会追加空批次。
+4. 选择“交给查询编辑器保存”，从当前参数生成算法定义，再保存为查询。旧映射下的参数不能静默沿用于新版本。核对成本口径，更新 mappingVersion 后保存新修订，固定卡片也须显式换到该修订。
+
+模型发布、资产检查和直接执行使用同一套端点与成本列规则。源端成本列变为浮点等不支持的类型时，即使映射版本不变也拒绝执行。原有保存问题的关闭依据见[VAL-016](../project/known-issues.md#val-016加权路径查询资产的公共依赖分析未接通)。
+
+## 诊断与验收
+
+执行摘要的原因码为 `WEIGHTED_DIJKSTRA`。指标 `ontograph.weighted.duration` 按 stage 区分加载（含元数据与顶点检查）、边权校验及摘要、邻接构建与搜索、路径回溯。四段只在完整搜索结束时成组记录，不可达时回溯记零。它们属于 execute 阶段，不能再与执行总时长相加。
+
+投影、邻接索引、累计入队负载、最终结果分别应用公共单行和累计字节预算。实际允许的输入规模也受属性宽度影响。输入摘要使用长度前缀编码，升级前后的摘要不可直接比较。详见[阶段三算法验收](../testing/phase-3-analysis.md)。

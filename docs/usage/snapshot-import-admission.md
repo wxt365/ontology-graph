@@ -1,6 +1,6 @@
-# 到期快照的导入准入与恢复
+# 快照导入确认与恢复
 
-2026-12-16。含查询到期凭据、影响范围专用资产或对象卡片的快照，导入前必须显式确认**当前快照摘要**和目标读取能力。无新增读取要求的历史包保留原导入命令。此确认是部署方声明，不是对所有运行节点版本的自动探测，也不代替冻结和切换验收。
+先执行 `import-review`。如果快照包含查询到期凭据，或包含影响范围、局部分析、加权路径的专用资产或卡片，导入前必须显式确认**当前快照摘要**和目标读取能力。无新增读取要求的历史包沿用原导入命令。
 
 可先按[运行实例升级预检](runtime-capabilities.md)核对目标快照与指定直连实例的读取能力。该报告只是时间点证据，导入仍要求原摘要及部署方能力确认。
 
@@ -24,7 +24,17 @@ python3 tools/metadata_migration.py --jar "$JAR" \
   "$SNAPSHOT_DIGEST" query-history-expiration-v1
 ```
 
-数据库凭据仍由环境变量注入。到期凭据要求`query-history-expiration-v1`，影响范围专用资产或对象卡片要求`reachability-assets-v1`；两者并存时，命令的最后一个参数使用`query-history-expiration-v1,reachability-assets-v1`。同样的逗号集合适用于FILE/数据库到期apply的能力确认。空项、重复、未知能力、缺少要求或摘要不同都拒绝。源码API对应MetadataSnapshots.ImportApproval及带approval的导入重载，原重载对需要新读取能力的包同样拒绝，不能绕过CLI确认。
+数据库凭据仍由环境变量注入。上例假设只有到期凭据。实际使用时，将 `requiredCapabilities` 中的所有名称用英文逗号连接，作为**最后一个参数**传入。按[读取能力对照表](runtime-capabilities.md#读取能力对照)核对目标程序。
+
+| 审查结果 | 最后一个参数 |
+| --- | --- |
+| 仅加权路径资产 | `weighted-path-assets-v1` |
+| 到期凭据和影响范围资产 | `query-history-expiration-v1,reachability-assets-v1` |
+| 局部分析和加权路径资产 | `local-graph-analysis-assets-v1,weighted-path-assets-v1` |
+
+FILE 和共享库到期维护的 `apply` 也使用逗号分隔的能力集合。持久门槛的 `enable` 命令每次只添加一个能力。
+
+空项、重复、未知能力、缺少要求或摘要不同都拒绝。源码API对应MetadataSnapshots.ImportApproval及带approval的导入重载，原重载对需要新读取能力的包同样拒绝，不能绕过CLI确认。
 
 import-review不连接元数据库或Doris。导入API在调用目标数据库操作前核验确认；数据库CLI还会先建立元数据库池并只读验证结构，确认失败不会写入目标业务文档。文件确认失败不会创建目标状态目录。
 

@@ -45,6 +45,47 @@ class ReachabilityExplorationTest {
     }
 
     @Test
+    void integerRelation_projectionFallbackCancellationAndBidirectionalPairs() throws Exception {
+        var vertex = new org.ontograph.metadata.Schema.Mapping("people", "id", null, null, null, null, Map.of());
+        var edge = new org.ontograph.metadata.Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of());
+        var schema = new org.ontograph.metadata.Schema(Map.of("P", vertex), Map.of("R", edge));
+        var columns = Map.of("people", Map.of("id", "bigint"), "links", Map.of("src", "bigint", "dst", "bigint"));
+        String id = ElementLookup.scope("impact") + GraphValue.elementId(false, "P", 1);
+        var limits = new ReachabilityLimits(128, 100, 3, 1, 5000);
+        for (boolean fallback : List.of(true, false)) {
+            var calls = new AtomicInteger();
+            var options = new ReachabilityProcedure.Options(1, List.of(new ReachabilityProcedure.Source(id, "P")),
+                    ReachabilityProcedure.Direction.OUT, List.of("R"), 64);
+            var request = ReachabilityExploration.prepare("impact", schema, options);
+            var result = ReachabilityExploration.read(request, columns, plan -> {
+                calls.incrementAndGet();
+                if (plan.sql().contains("FROM `people` v")) return List.of(List.of(1L));
+                if (plan.parameters().isEmpty())
+                    return fallback ? List.of(List.of(1, 2), List.of(2, 3), List.of(4, 5), List.of(5, 6))
+                            : List.of(List.of(2, 3), List.of(1, 2));
+                int number = ((Number) plan.parameters().getFirst()).intValue();
+                return number == 3 ? List.of() : List.of(List.of(number, number + 1));
+            }, new QueryCancellation(), limits, 100, BYTES, Long.MAX_VALUE);
+            assertEquals(List.of(0L, 1L, 2L), result.stream().map(row -> row.get(1)).toList());
+            assertEquals(fallback ? 5 : 2, calls.get());
+            var cancelled = new QueryCancellation();
+            assertThrows(QueryCancellation.Cancelled.class, () -> ReachabilityExploration.read(request, columns, plan -> {
+                if (!plan.parameters().isEmpty()) return List.of(List.of(1L));
+                cancelled.cancel();
+                return List.of(List.of(1, 2));
+            }, cancelled, limits, 100, BYTES, Long.MAX_VALUE));
+        }
+        var options = new ReachabilityProcedure.Options(1, List.of(new ReachabilityProcedure.Source(id, "P")),
+                ReachabilityProcedure.Direction.BOTH, List.of("R"), 1);
+        var result = ReachabilityExploration.read(ReachabilityExploration.prepare("impact", schema, options), columns, plan -> {
+            if (plan.sql().contains("FROM `people` v")) return List.of(List.of(1L));
+            assertTrue(plan.sql().contains(" OR "));
+            return List.of(List.of(2, 1), List.of(1, 3), List.of(1, 1));
+        }, new QueryCancellation(), limits, 100, BYTES, Long.MAX_VALUE);
+        assertEquals(3, result.size());
+    }
+
+    @Test
     void read_missingDuplicateAndInvalidSource_rejectsEntireRequest() throws Exception {
         var fixture = new ReachabilityFixture();
         var options = fixture.options(fixture.document.get("cases").get(2));

@@ -96,7 +96,7 @@ public final class ReachabilityExploration {
             }
         }
         return MultiSourceReachability.read(request.schema, request.scope, List.copyOf(unique.values()), request.segment,
-                limits, maxRows, executionLimits, deadline, runner, cancellation);
+                limits, maxRows, executionLimits, deadline, runner, cancellation, columns);
     }
 
     private static Compiler.Plan seeds(Schema schema, ElementLookup.Target target, List<Object> keys) throws SQLException {

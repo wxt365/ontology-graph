@@ -271,10 +271,15 @@ class GraphController {
         }
         // 一次请求只读取一次发布版本，查询计划和响应中的版本号使用同一份映射。
         try {
+            String subject = request.getUserPrincipal() == null ? "anonymous-loopback" : request.getUserPrincipal().getName();
+            boolean asynchronous = org.ontograph.analysis.AnalysisProcedures.matches(body.cypher());
             if (request.getHeader(HttpExecutions.HEADER) == null)
-                return service.query(schema(graph), body.cypher(), body.parameters());
+                return asynchronous ? service.query(schema(graph), body.cypher(), body.parameters(), new QueryCancellation(), subject)
+                        : service.query(schema(graph), body.cypher(), body.parameters());
             return ExecutionRequests.run(executions, graph, request,
-                    cancellation -> service.query(schema(graph), body.cypher(), body.parameters(), cancellation));
+                    cancellation -> asynchronous
+                            ? service.query(schema(graph), body.cypher(), body.parameters(), cancellation, subject)
+                            : service.query(schema(graph), body.cypher(), body.parameters(), cancellation));
         } catch (IllegalArgumentException e) {
             throw new Failure(400, "INVALID_QUERY", e.getMessage());
         }
@@ -306,6 +311,11 @@ class GraphErrors {
     @ExceptionHandler(org.ontograph.workbench.QueryAssets.RevisionExpired.class)
     ResponseEntity<ErrorBody> expiredQuery(org.ontograph.workbench.QueryAssets.RevisionExpired error) {
         return failure(410, "QUERY_REVISION_EXPIRED", error.getMessage());
+    }
+
+    @ExceptionHandler(org.ontograph.analysis.AnalysisFailure.class)
+    ResponseEntity<ErrorBody> analysis(org.ontograph.analysis.AnalysisFailure error) {
+        return failure(error.status(), error.detail().code(), error.getMessage());
     }
 
     @ExceptionHandler(org.ontograph.cluster.ClusterFailure.class)

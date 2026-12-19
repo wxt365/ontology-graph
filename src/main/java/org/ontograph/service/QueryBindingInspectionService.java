@@ -18,6 +18,7 @@ import org.ontograph.parser.CypherSyntax;
 import org.ontograph.planner.Compiler;
 import org.ontograph.planner.ReachabilityProcedure;
 import org.ontograph.planner.LocalGraphProcedures;
+import org.ontograph.planner.WeightedShortestPathProcedure;
 import org.ontograph.service.GraphService.PublishedSchema;
 import org.ontograph.workbench.DraftInspection;
 import org.ontograph.workbench.LogicalModel;
@@ -98,6 +99,7 @@ final class QueryBindingInspectionService {
             var bindings = analysis.bindings();
             MappingStore.validateColumns(new Schema(assetMappings(bindings.vertices()), assetMappings(bindings.edges()),
                     bindings.identityLabels()), db, cache, deadline, cancellation);
+            analysis.validateTypes(graph, cache);
             return new PublicationReview.Assessment(
                     new QueryAssets.Validation(version, bindings, GraphPublicationService.reviewTypes(bindings, cache)),
                     null);
@@ -133,6 +135,7 @@ final class QueryBindingInspectionService {
                 cancellation.check();
                 MappingStore.validateColumns(new Schema(vertices, edges, bindings.identityLabels()), db, tables,
                         deadline, cancellation);
+                analysis.validateTypes(published.graph(), tables);
                 var types = new java.util.TreeMap<String, Map<String, String>>();
                 GraphPublicationService.assetTypes("VERTEX", bindings.vertices(), tables, types);
                 GraphPublicationService.assetTypes("EDGE", bindings.edges(), tables, types);
@@ -143,7 +146,19 @@ final class QueryBindingInspectionService {
         }
     }
 
-    private record AssetAnalysis(Schema bindings, java.util.Set<String> parameters) {
+    private record AssetAnalysis(Schema bindings, java.util.Set<String> parameters,
+                                 WeightedShortestPathProcedure.Options weighted) {
+        AssetAnalysis(Schema bindings, java.util.Set<String> parameters) {
+            this(bindings, parameters, null);
+        }
+
+        void validateTypes(String graph, Map<String, Map<String, String>> columns) {
+            if (weighted == null) return;
+            WeightedShortestPathProcedure.weightType(bindings, weighted, columns);
+            for (var endpoint : List.of(weighted.source(), weighted.target()))
+                org.ontograph.exploration.ElementLookup.decode(graph, bindings, endpoint.elementId(), endpoint.label())
+                        .key(bindings, columns);
+        }
     }
 
     /** 过程与MATCH共用绑定检查作用域，过程只分析映射，不执行种子或邻接SQL。 */
@@ -156,6 +171,14 @@ final class QueryBindingInspectionService {
             if (expectedVersion != null && options.mappingVersion() != expectedVersion)
                 throw new IllegalArgumentException("局部分析options.mappingVersion与当前映射不同，请更新参数并核对口径");
             return new AssetAnalysis(LocalGraphProcedures.bindings(graph, schema, options), syntax.parameters());
+        }
+        if (call != null && WeightedShortestPathProcedure.matches(call)) {
+            var options = WeightedShortestPathProcedure.parse(call, parameters,
+                    resultLimits.maxListValues(), resultLimits.executionLimits());
+            if (expectedVersion != null && options.mappingVersion() != expectedVersion)
+                throw new IllegalArgumentException("加权路径options.mappingVersion与当前映射不同，请显式更新并核对口径");
+            return new AssetAnalysis(WeightedShortestPathProcedure.bindings(graph, schema, options),
+                    syntax.parameters(), options);
         }
         if (call != null) {
             var options = ReachabilityProcedure.parse(call, parameters, reachabilityLimits,

@@ -13,6 +13,8 @@ public class WorkbenchUiDatabase {
             statement.execute("CREATE DATABASE " + name); statement.execute("USE " + name);
             for (String file : new String[]{"examples/modern/doris.sql", "examples/workbench-exploration/doris.sql", "examples/workbench-mvp/doris.sql"})
                 for (String sql : Files.readString(Path.of(file)).split(";")) if (!sql.isBlank()) statement.execute(sql);
+            statement.execute("CREATE VIEW weighted_knows AS SELECT edge_id,source_id,target_id,"
+                    + "CAST(weight AS DECIMAL(10,2)) AS cost FROM knows");
             statement.execute("CREATE VIEW people_mirror AS SELECT * FROM people");
             statement.execute("CREATE VIEW cancel_slow AS SELECT number AS id,SLEEP(15) AS delayed FROM numbers(\"number\"=\"1\")");
         }

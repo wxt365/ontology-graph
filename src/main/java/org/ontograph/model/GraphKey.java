@@ -36,15 +36,20 @@ public final class GraphKey {
     }
 
     public static Object read(List<Object> row, int offset, int width, boolean nullable) throws SQLException {
-        var values = row.subList(offset, offset + width);
-        if (nullable && values.stream().allMatch(Objects::isNull)) return null;
-        if (values.stream().anyMatch(Objects::isNull)) throw new SQLException("Doris 返回了不完整的图身份键");
+        // 单键是邻接与图元素的常见路径，避免每行创建切片和两条 Stream。
         if (width == 1) {
-            Object value = values.getFirst();
+            Object value = row.get(offset);
+            if (value == null) {
+                if (nullable) return null;
+                throw new SQLException("Doris 返回了不完整的图身份键");
+            }
             if (!(value instanceof Number || value instanceof String))
                 throw new SQLException("图身份键只支持数值或字符串");
             return value;
         }
+        var values = row.subList(offset, offset + width);
+        if (nullable && values.stream().allMatch(Objects::isNull)) return null;
+        if (values.stream().anyMatch(Objects::isNull)) throw new SQLException("Doris 返回了不完整的图身份键");
         try {
             return new Tuple(values);
         } catch (IllegalArgumentException error) {

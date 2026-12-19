@@ -485,6 +485,11 @@ public final class MappingStore {
         new GraphName(graph);
     }
 
+    public static Map<String, Map<String, String>> nativeColumns(Schema schema, Connection db,
+            long deadline, QueryCancellation cancellation) throws SQLException {
+        return DorisSchemaValidator.nativeColumns(schema, db, deadline, cancellation);
+    }
+
     private static void validateColumns(Schema schema, Connection db) throws SQLException {
         DorisSchemaValidator.validate(schema, db);
     }

@@ -4,19 +4,19 @@
 
 ## 查询阶段与执行方式
 
-保留原有 `ontograph_query_duration_seconds_*`、`ontograph_query_inflight`、`ontograph_query_rows_total`、`ontograph_query_truncated_total` 合同。新增执行方式为 `sql`、`frontier`、`shortest`、`unknown`；解析或编译失败等尚未确定执行计划的请求归入 unknown。
+保留原有 `ontograph_query_duration_seconds_*`、`ontograph_query_inflight`、`ontograph_query_rows_total`、`ontograph_query_truncated_total` 合同。执行方式有 `sql`、`frontier`、`shortest`、`reachability`、`similarity`、`cycle`。尚未确定执行方式的请求归入 `unknown`。按跳数和按权重的最短路径共用 `shortest`，在[单次摘要](query-execution-summary.md#加权路径模式)中按 reason 区分。
 
 | 阶段 | 含义 |
 |---|---|
 | compile | Cypher 编译与执行方式选择 |
-| acquire | 等待连接池并借用 Doris 连接 |
-| execute | 单 SQL 或 Frontier/BFS，包含 SQL 读取、图元素回填、内部组装及取消等待 |
+| acquire | 启用有界等待时统计编译前的共享额度准入，另统计编译后借用 Doris 连接。一次成功查询可记录两次 |
+| execute | 单 SQL、Frontier 或同步图算法，包含 SQL 读取、图元素回填、内部组装及取消等待 |
 | normalize | 最终服务结果的图身份隔离、日期规范化及负载检查 |
 | release | 关闭或归还 JDBC 连接 |
 
 阶段进入次数、耗时和当前活动量单独计数。阶段正常完成才记录 success，异常退出记录 error；查询总 outcome 仍区分 invalid、busy、cancelled、timeout 等原有状态。服务总耗时包含上述阶段及阶段间开销，阶段总和不等于网络端到端耗时。普通查询、发布/回滚和质量检查共享执行额度，但本批查询观测只包含 Cypher，不将管理或质量操作混入查询量。
 
-2026-12-12起普通查询在compile前取得共享额度；满额直接记录mode=unknown、outcome=busy，不启动compile阶段、不借连接或发送SQL。空/超长文本及预先取消也先于编译拒绝。运行作用域已从GraphService提取为包内DorisQueryExecution，指标名称和阶段合同保持不变，见[查询准入](query-admission.md)。
+2026-12-12起普通查询在compile前取得共享额度；额度已满且无法排队或等待超时时记录mode=unknown、outcome=busy，不启动compile阶段、不借连接或发送SQL。空/超长文本及预先取消也先于编译拒绝。运行作用域已从GraphService提取为包内DorisQueryExecution，指标名称和阶段合同保持不变，见[查询准入](query-admission.md)。
 
 | Prometheus 指标 | 标签及含义 |
 |---|---|

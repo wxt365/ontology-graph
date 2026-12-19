@@ -42,6 +42,22 @@ final class DorisSchemaValidator {
         metadataBudget(deadline, cancellation);
     }
 
+    /** 影响范围仅需当前请求内的原生键类型。DESC 由 FE 直接返回，不调度列目录扫描。 */
+    static Map<String, Map<String, String>> nativeColumns(Schema schema, Connection db, long deadline,
+                                                          QueryCancellation cancellation) throws SQLException {
+        var tables = new HashMap<String, Map<String, String>>();
+        var mappings = new ArrayList<>(schema.vertices().values());
+        mappings.addAll(schema.edges().values());
+        for (var mapping : mappings) {
+            if (tables.containsKey(mapping.table())) continue;
+            var columns = new HashMap<String, String>();
+            describe(db, mapping.table(), columns, null, deadline, cancellation);
+            tables.put(mapping.table(), columns);
+        }
+        validate(schema, db, tables, deadline, cancellation);
+        return tables;
+    }
+
     private static Map<String, String> validateElement(Connection db, Map<String, Map<String, String>> tables,
                                                        String label, Schema.Mapping element, long deadline, QueryCancellation cancellation) throws SQLException {
         metadataBudget(deadline, cancellation);
@@ -103,6 +119,11 @@ final class DorisSchemaValidator {
             if (type != null && type.replace(" ", "").equalsIgnoreCase("tinyint(1)")) ambiguous.add(name);
         });
         if (ambiguous.isEmpty()) return;
+        describe(db, table, columns, ambiguous, deadline, cancellation);
+    }
+
+    private static void describe(Connection db, String table, Map<String, String> columns, Set<String> ambiguous,
+                                 long deadline, QueryCancellation cancellation) throws SQLException {
         metadataBudget(deadline, cancellation);
         try (var call = cancellation == null ? QueryObservation.StatementCall.NONE : cancellation.statement()) {
             var statement = db.prepareStatement("DESC " + Schema.ident(table));
@@ -117,7 +138,7 @@ final class DorisSchemaValidator {
                             call.row();
                             metadataBudget(deadline, cancellation);
                             String name = rows.getString(1), type = rows.getString(2);
-                            if (ambiguous.remove(name)) {
+                            if (ambiguous == null || ambiguous.remove(name)) {
                                 if (type == null || type.isBlank()) throw new SQLException("Doris 原生列类型缺失");
                                 columns.put(name, type);
                             }
@@ -128,7 +149,7 @@ final class DorisSchemaValidator {
             call.success();
         }
         metadataBudget(deadline, cancellation);
-        if (!ambiguous.isEmpty()) throw new SQLException("无法确认 Doris 原生列类型");
+        if (ambiguous != null && !ambiguous.isEmpty()) throw new SQLException("无法确认 Doris 原生列类型");
     }
 
     private static void checkEndpoint(String label, Map<String, String> columns, List<String> endpoints,

@@ -97,6 +97,14 @@ RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END AS distance
 
 `CALL algo.reachability($options)`使用独立的options对象，返回可达身份、最近跳数及一个稳定来源。受限语法、映射版本、输入/结果合同、预算和REST/Bolt示例见[多起点影响范围](multi-source-reachability.md)。普通MATCH的标量/列表参数合同不变；过程不支持组合RETURN、YIELD或LIMIT。
 
+## 非负权最短路径过程
+
+`CALL algo.weightedShortestPath($options)` 在一种关系上返回总成本最低的一条路径。必须指定映射版本、端点、方向和成本属性。权重只接受非负整数或支持的 DECIMAL，用十进制字符串返回精确总成本。输入约束、不可达结果及查询资产见[非负权最短路径](weighted-shortest-path.md)。
+
 ## 局部关系分析过程
 
 `CALL algo.jaccard($options)`返回指定节点对的共同邻居、并集及Jaccard；`CALL algo.cycleDetection($options)`在显式顶点的有向诱导子图上返回一条闭合证据或完整拓扑序。两者均要求非空关系集合及映射版本，不组合MATCH、RETURN、YIELD或LIMIT；REST/Bolt、专用资产参数、预算及工作台入口见[3C使用合同](local-graph-analysis.md)。
+
+## 异步弱连通分量作业
+
+Bolt 客户端用 `CALL algo.wccSubmit($options)` 提交作业，经 `wccStatus`、`wccResults`、`wccCancel` 查询状态、分页读取或取消。Bolt 连接需指向作业所属实例。REST 使用工作台的独立分析接口。参数、作业归属与恢复规则见[异步 WCC](asynchronous-wcc.md)。

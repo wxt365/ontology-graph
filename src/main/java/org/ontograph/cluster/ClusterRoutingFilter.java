@@ -111,6 +111,25 @@ public final class ClusterRoutingFilter extends OncePerRequestFilter {
         String subject = request.getUserPrincipal() == null ? null : request.getUserPrincipal().getName();
         if (subject == null) throw new ClusterFailure(401, "UNAUTHORIZED", "集群请求必须认证");
         String path = request.getRequestURI(), method = request.getMethod();
+        String analysisNode;
+        try {
+            analysisNode = org.ontograph.analysis.AnalysisRoutes.owner(path, request.getParameter("node"), properties.node());
+        } catch (IllegalArgumentException error) {
+            throw new ClusterFailure(400, "INVALID_ANALYSIS_OWNER", "分析节点名称不合法");
+        }
+        if (analysisNode != null) {
+            if (!properties.peers().containsKey(analysisNode))
+                throw new ClusterFailure(400, "INVALID_ANALYSIS_OWNER", "分析节点不在可信配置内");
+            if (analysisNode.equals(properties.node())) {
+                // 作业服务自行拒绝新提交；原作业状态/取消/结果在排空或元数据库故障时仍可访问。
+                chain.doFilter(request, response);
+            } else {
+                if (hop != null) throw ClusterFailure.unknown();
+                var node = new ClusterRepository.Node(analysisNode, identity.id(), "READY", true);
+                forward(request, response, node, null, null, !method.equals("PUT"));
+            }
+            return;
+        }
         var match = EXECUTION.matcher(path);
         boolean reservation = match.matches() && method.equals("PUT") && match.group(3) == null;
         boolean observation = match.matches() && (method.equals("GET") && !"cancel".equals(match.group(3)) || method.equals("POST") && "cancel".equals(match.group(3)));
@@ -219,12 +238,13 @@ public final class ClusterRoutingFilter extends OncePerRequestFilter {
         try {
             URI root = properties.peers().get(node.name());
             String base = root.toString().replaceFirst("/$", "");
-            outgoing = new HttpUriRequestBase(request.getMethod(), URI.create(base + request.getRequestURI()));
+            String query = instance == null && request.getQueryString() != null ? "?" + request.getQueryString() : "";
+            outgoing = new HttpUriRequestBase(request.getMethod(), URI.create(base + request.getRequestURI() + query));
             for (String header : List.of("Authorization", "Content-Type", "Accept", HttpExecutions.HEADER)) {
                 String value = single(request, header);
                 if (value != null) outgoing.setHeader(header, value);
             }
-            outgoing.setHeader(HttpExecutions.INSTANCE_HEADER, instance);
+            if (instance != null) outgoing.setHeader(HttpExecutions.INSTANCE_HEADER, instance);
             outgoing.setHeader(HOP, "1");
             if (!request.getMethod().equals("GET"))
                 outgoing.setEntity(new ByteArrayEntity(supplied == null ? body(request, requestLimits.bytes()) : supplied, ContentType.APPLICATION_JSON));
@@ -241,7 +261,7 @@ public final class ClusterRoutingFilter extends OncePerRequestFilter {
                         throw new ClusterFailure(502, "CLUSTER_BAD_RESPONSE", "原实例响应超过路由上限，执行状态未知");
                 }
                 response.setStatus(upstream.getCode());
-                response.setHeader(HttpExecutions.INSTANCE_HEADER, instance);
+                if (instance != null) response.setHeader(HttpExecutions.INSTANCE_HEADER, instance);
                 response.setHeader("Cache-Control", "no-store");
                 for (String header : List.of("Content-Type", "WWW-Authenticate")) {
                     var selected = upstream.getFirstHeader(header);

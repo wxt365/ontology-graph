@@ -20,6 +20,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.ontograph.api.RuntimeCapabilitiesController;
+import org.ontograph.cluster.ClusterProperties;
+import org.ontograph.cluster.InstanceIdentity;
+import org.ontograph.cluster.WorkAdmission;
 import org.ontograph.metadata.storage.MetadataMigration;
 import org.ontograph.metadata.storage.MetadataSnapshots;
 import org.ontograph.metadata.storage.RuntimeCapabilityReview;
@@ -127,6 +131,33 @@ class RuntimeCapabilityReviewTest {
             }
         }
         DatabaseExpirationTest.assertBytes(before, DatabaseExpirationTest.files(fixture.result()));
+    }
+
+    @Test
+    void review_weightedSnapshot_requiresExplicitRuntimeSupport() throws Exception {
+        var bundle = WeightedPathAssetsTest.exportWeightedSnapshot(root).bundle();
+        var cluster = new ClusterProperties(false, "", Map.of(), 1000, 15000, 3600000, 60000, 60000, 8);
+        var identity = new InstanceIdentity();
+        var controller = new RuntimeCapabilitiesController(identity, new WorkAdmission(cluster), cluster);
+        try (var node = new Node()) {
+            var target = new RuntimeCapabilityReview.Target("a", node.uri(), identity.id());
+            var config = targets(List.of(target), 5000, 2000);
+            // 用控制器的实际响应验证快照，再模拟只缺加权路径能力的旧节点。
+            var current = controller.capabilities().getBody();
+            assertNotNull(current);
+            node.handler = exchange -> reply(exchange, 200, JSON.writeValueAsBytes(current));
+            var accepted = review(bundle, config).assessment();
+            assertEquals(List.of(WeightedPathAssets.CAPABILITY), accepted.requiredCapabilities());
+            assertTrue(accepted.passed(), () -> accepted.nodes().toString());
+            assertTrue(accepted.nodes().getFirst().readerCapabilities().containsAll(current.readerCapabilities()));
+
+            var old = current.readerCapabilities().stream()
+                    .filter(value -> !WeightedPathAssets.CAPABILITY.equals(value)).toList();
+            node.handler = exchange -> reply(exchange, 200, body(identity.id(), "READY", old));
+            var rejected = review(bundle, config).assessment();
+            assertFalse(rejected.passed());
+            assertEquals("UNSUPPORTED_CAPABILITY", rejected.nodes().getFirst().code());
+        }
     }
 
     @Test

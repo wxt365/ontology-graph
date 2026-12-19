@@ -409,3 +409,44 @@ export type ExecutionSummaryData = {
   execution: ExecutionStatus;
   query: QueryExecutionSummary | null;
 };
+
+/** 节点持久异步WCC作业，不与在线查询执行账本混用。 */
+export type WccProjection = {
+  mappingVersion: Version;
+  vertexLabels: string[];
+  relationshipTypes: string[];
+  sourceVersion?: string | null;
+};
+export type AnalysisJobStatus = {
+  id: string;
+  graph: string;
+  ownerNode: string;
+  ownerInstance: string;
+  projection: WccProjection;
+  submittedAt: string;
+  updatedAt: string;
+  expiresAt: string | null;
+  state: string;
+  progress: {vertices: Version; edges: Version; sqlExecutions: Version; jdbcRows: Version; workBytes: Version; stageMs: Record<string, Version>};
+  failure: {code: string; constraint: string | null; maximum: Version | null; observed: Version | null} | null;
+  resultRows: Version | null;
+  resultBytes: Version | null;
+  components: Version | null;
+  inputDigest: string | null;
+  mappingDigest: string | null;
+  consistency: string | null;
+};
+export type AnalysisJobListing = {
+  ownerNode: string;
+  instanceId: string;
+  availableNodes: string[];
+  items: AnalysisJobStatus[];
+  nextAfter: string | null;
+};
+export type AnalysisJobPage = {
+  columns: string[];
+  rows: unknown[][];
+  nextAfter: string | null;
+  inputDigest: string;
+  mappingVersion: Version;
+};
