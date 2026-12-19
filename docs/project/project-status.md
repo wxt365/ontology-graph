@@ -7,6 +7,7 @@
 - **映射与模型**：Vertex、Edge、Property映射到Doris表或视图，支持1～8分量身份键、逐分量类型与端点校验、稳定逻辑UUID、未完成草稿、条件发布、历史版本与回滚。详见[逻辑模型](../usage/logical-model.md)、[复合键](../usage/composite-keys.md)和[映射版本](../usage/schema-versions.md)。
 - **查询**：短固定模式及身份键锚定的4～8跳单固定链下推为Doris SQL；其余深固定模式和有界变长路径采用逐层Frontier；按跳数求一条最短路径使用BFS，无向纯距离在前沿出现分支后可切换为双向搜索。支持范围见[查询策略](../usage/query-reference.md)、[多模式](../usage/multi-pattern.md)、[变长路径](../usage/variable-path.md)、[最短路径](../usage/shortest-path.md)和[列表量词](../usage/list-predicates.md)。
 - **多起点影响范围**：固定`CALL algo.reachability($options)`，REST/Bolt共用多源BFS、批量身份校验、最近距离/稳定来源与完整结果预算；工作台支持画布多选、参数表单、固定过程补全、结果分页查看及导出。单源和零跳包含在内；不返回全部来源/路径；已接入专用资产参数、过程依赖/版本检查、看板复用及读取能力声明。详见[使用合同](../usage/multi-source-reachability.md)。
+- **有界局部分析（3C）**：指定节点对的共同邻居/Jaccard，以及显式顶点有向诱导子图的判环/稳定拓扑；REST/Bolt共用执行、取消、可调预算和摘要，接通专用资产、固定卡片、读取门槛、快照迁移及工作台按需表单。见[3C使用合同](../usage/local-graph-analysis.md)。
 - **图聚合分析模板**：六份已有Cypher查询覆盖入/出度、不同邻居及关系类型分布，编译为单条Doris SQL；示例报告按完整身份补零并核对版本和计数一致性。查询可保存为资产及看板卡片，完整补零报告由独立只读脚本生成。详见[使用说明](../usage/graph-analytics.md)。
 - **协议与治理**：Spring Boot REST、官方Neo4j Bolt 5.0自动提交只读查询、独立认证、Doris连接池、公共并发额度、可配置查询预算、取消、执行账本、健康与阶段指标、单次执行摘要。详见[查询准入](../usage/query-admission.md)、[执行标识](../usage/http-executions.md)和[资源预算](../usage/resource-budgets.md)。
 - **工作台**：模型与映射、校验/预览/质量报告、Cypher编辑与补全、查询资产与参数修订、结果图与导出、节点/邻居/路径探索、多看板及卡片口径确认。详见[实现合同](../usage/workbench.md)和[MVP验收矩阵](../testing/mvp-acceptance.md)。
@@ -54,6 +55,20 @@
 ### 3B功能开发进展
 
 3B非负权最短路径首版已实现：固定过程`CALL algo.weightedShortestPath($options)`接入REST/Bolt共享执行，支持请求内完整顶点/边投影、全量非负权校验、精确BigDecimal Dijkstra、稳定前驱、平行边、IN/OUT/BOTH方向、不可达结果、输入摘要和`MATERIALIZED_OBSERVATION`说明。工作台查询资产增加`WEIGHTED_PATH_OPTIONS`及`weighted-path-assets-v1`读取能力，Cypher补全已注册过程。真实Doris测试覆盖REST与官方Bolt驱动、高成本直达与低成本多跳、平行边、不可达和不连通负权边，测试通过。详见[3B使用说明](../usage/weighted-shortest-path.md)。3B容量和大图短窗仍需独立补充。
+
+### 3C功能开发收口
+
+2026-12-19，按用户确认同时完成共同邻居/Jaccard与有向依赖诱导子图判环。固定过程为`algo.jaccard`、`algo.cycleDetection`：前者按显式节点对分身份域下推原生键集合去重、交集与计数；后者完整读取有界诱导投影后，返回一条真实闭合环证据或覆盖全部输入的稳定拓扑序。两者均不把截断结果作为完整成功，不提供全库节点对、全部环或全图异步作业。
+
+已接入共享REST/Bolt执行作用域、映射版本/原生列检查、总期限与取消、数量/字节/绑定预算、执行账本和低基数摘要；工作台按需选择范围、完整结果查看、冻结来源导出和交给编辑器保存。新增JACCARD_OPTIONS/CYCLE_OPTIONS、固定查询修订卡片、依赖检查、local-graph-analysis-assets-v1读取能力及快照显式确认；普通启动不自动提升持久门槛。合同及复现入口见[使用说明](../usage/local-graph-analysis.md)、[架构](../architecture/local-graph-analysis.md)和[专项验收](../testing/local-graph-analysis.md)。
+
+本轮普通Java组698项通过；随后最终变更的23项定向Java、77项前端逻辑测试、类型检查及含工作台整包构建通过，不将重复执行相加为不同用例数。真实Doris定向8项通过，包含3C三项、多源及资产/加权路径回归；最终摘要/映射编码变更后，3C三项再次通过。补充资产映射升级后，旧options/固定卡片拒绝及显式更新后执行亦通过。Doris验收复用本机Docker的4.1.5单FE/单BE，不操作节点生命周期。
+
+正确性证据包括三方向Jaccard与独立Set参考、平行/重复边、自环、孤立点、跨身份同ID、复合LARGEINT和子标签成员；250组随机图与独立传递闭包比较，核对每条证据边的存在、方向及闭合，并验证2万节点深链和断开环的非递归处理。低额度真实实例核对节点对/端点/邻居/边四类超限、具体失败摘要、后续合法请求恢复及活跃查询/语句/取消/借出连接归零。单元覆盖字节、期限、取消和准入释放；不将这些反例称为大图性能证明。
+
+最终JAR的13个关键后端类及全部当前前端构建资源已与构建目录逐字节核对，SHA-256为`ed6c180a5fb949dd4c522731eaf5c4407fdb17a4eda1f07d4abc53719bbb3fcc`。真实浏览器的3C表单、导出、拓扑结果、专用定义和资产保存通过；既有影响范围资产、Cypher编辑器两个浏览器组回归通过，专用应用/随机测试库由夹具结束清理。首次默认Playwright浏览器缺失及脚本重复点击抽屉导致的失败记录保留，使用本机已有Chromium并修正脚本后通过。
+
+该结论是3C功能研发收口。共享元数据库新增读取能力使用公共合同及受控单元验证，本轮未重新做真实数据库迁移、跨主机混跑或HA专项；3C容量、SF1、更大数据与持续负载未验收，未运行一小时。多SQL观察及输入摘要不代表源端时点快照；3A的PERF-006继续按原条件跟踪。
 
 ## 阶段二本轮交付结论
 

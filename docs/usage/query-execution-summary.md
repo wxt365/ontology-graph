@@ -23,7 +23,7 @@ Authorization: Basic ...
 | 字段 | 含义 |
 |---|---|
 | schemaVersion | 查询服务实际采用的映射版本；0为尚未采集 |
-| mode / reason | sql/frontier/shortest/unknown及实际计划选择理由，shortest在界面显示为BFS |
+| mode / reason | sql/frontier/shortest/reachability/similarity/cycle/unknown及实际计划选择理由，shortest在界面显示为BFS |
 | outcome | 查询执行服务的成功、失败等状态，与HTTP结果送达和取消账本分别解释 |
 | stage / stageMs | 当前阶段及各阶段累计毫秒；活跃阶段包含截至读取时的已耗时间 |
 | elapsedMs | 受控执行累计时间，包含认领后的前置工作及查询服务时间，不含认证、请求解码和响应网络传输 |
@@ -89,3 +89,7 @@ npm run test:e2e
 多起点影响范围的摘要模式为`reachability`，固定理由为`MULTI_SOURCE_REACHABILITY`。种子数是去重并完成校验后的身份数，候选数是各层合并后的新身份数；单层邻接记录累计跨全部关系、方向与批次，不能解读为Doris扫描行数。查询超限后不返回成功前缀，失败摘要仍保留已经观察到的工作。
 
 `reachability`各层沿用`BFS_GROUPED_RECORDS`标记，但记录口径为每次SQL去重后的不同源/目标键对，不使用两点最短路径的按目标选单前驱聚合；页面显示“不同源/目标键对”。一层只有完整读完全部关系、方向和批次后才标记完成，不标记提前找到终点。
+
+## 局部分析模式
+
+共同邻居/Jaccard使用`similarity`模式和`BOUNDED_JACCARD`固定理由；诱导子图判环使用`cycle`模式和`INDUCED_DEPENDENCY_CYCLE`理由。seeds是已校验的不同端点，Jaccard的candidates是尝试的节点对、neighbors是各对左右侧的累计邻居观察量；判环的neighbors是尝试纳入的诱导边。没有Frontier层明细，JDBC行数主要是身份或聚合结果，不代表Doris扫描量。数量、字节或期限超限时整条失败，摘要保留具体限制。详见[局部分析预算](local-graph-analysis.md#资源与一致性)。

@@ -4,6 +4,8 @@ import { parse } from "lossless-json";
 import { api, ApiError, pretty, resource } from "../model/client";
 import { randomId } from "../model/ids.mjs";
 import { sameJson } from "../model/equality.mjs";
+import { localAnalysisDefinitions } from "../model/local-analysis.mjs";
+import { weightedShortestPathDefinitions } from "../model/weighted-shortest-path.mjs";
 import { reachabilityDefinitions } from "../model/reachability.mjs";
 import type {
   Published,
@@ -388,9 +390,9 @@ export function QueryLibrary({
           />
         </label>
         <p className="subtle">
-          类型：STRING、INTEGER、DECIMAL、STRING_LIST、NUMBER_LIST、REACHABILITY_OPTIONS。每项声明
+          类型：STRING、INTEGER、DECIMAL、STRING_LIST、NUMBER_LIST、REACHABILITY_OPTIONS、WEIGHTED_PATH_OPTIONS、JACCARD_OPTIONS、CYCLE_OPTIONS。每项声明
           type、required；defaultJson
-          为JSON值原文，影响范围必须设置完整默认值。默认值不覆盖本次输入
+          为JSON值原文，算法参数必须设置完整默认值。默认值不覆盖本次输入
         </p>
         <div className="actions">
           <button
@@ -402,7 +404,11 @@ export function QueryLibrary({
                   throw new Error("查询参数必须为JSON对象");
                 setDefinitions(
                   pretty(
-                    reachabilityDefinitions(
+                    (/\balgo\.(jaccard|cycleDetection)\s*\(/i.test(input.cypher)
+                      ? localAnalysisDefinitions
+                      : /\balgo\.weightedShortestPath\s*\(/i.test(input.cypher)
+                        ? weightedShortestPathDefinitions
+                        : reachabilityDefinitions)(
                       input.cypher,
                       value as Record<string, unknown>,
                     ),
@@ -414,7 +420,7 @@ export function QueryLibrary({
               }
             }}
           >
-            从当前参数生成影响范围定义
+            从当前参数生成算法定义
           </button>
           <button
             disabled={!name.trim() || saveAttempt != null}

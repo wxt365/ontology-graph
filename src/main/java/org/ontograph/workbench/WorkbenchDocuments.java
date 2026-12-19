@@ -220,18 +220,21 @@ public final class WorkbenchDocuments {
                     if (value.isObject()) {
                         require(parameters.size() == 1, "影响范围卡片必须且只能包含一个options参数");
                         Object typed = QueryAssets.mapper(json).convertValue(value, Object.class);
-                        try {
-                            ReachabilityAssets.validateValue(typed);
-                        } catch (IllegalArgumentException reachabilityError) {
-                            WeightedPathAssets.validateValue(typed);
-                        }
+                        var localKind = LocalAnalysisAssets.objectKind(typed);
+                        if (localKind != null) LocalAnalysisAssets.validate(localKind, typed);
+                        else if (value.has("weightProperty")) WeightedPathAssets.validateValue(typed);
+                        else ReachabilityAssets.validateValue(typed);
                         if (!card.bound()) {
                             var call = org.ontograph.parser.CypherSyntax.parse(card.cypher).statement().procedureQuery();
-                                    require(call != null && "algo".equalsIgnoreCase(call.namespace.getText())
-                                            && ("reachability".equalsIgnoreCase(call.procedure.getText())
-                                            || "weightedShortestPath".equalsIgnoreCase(call.procedure.getText()))
+                            require(call != null && "algo".equalsIgnoreCase(call.namespace.getText())
                                             && call.argument.getText().substring(1).equals(entry.getKey()),
-                                    "对象参数仅用于独立的图算法过程");
+                                    "对象参数仅用于唯一同名参数的固定图算法过程");
+                            if (localKind != null)
+                                require(org.ontograph.planner.LocalGraphProcedures.kind(call) == localKind,
+                                        "局部分析卡片参数与过程不匹配");
+                            else require((value.has("weightProperty") ? "weightedShortestPath" : "reachability")
+                                            .equalsIgnoreCase(call.procedure.getText()),
+                                    "算法卡片参数与过程不匹配");
                         }
                         values++;
                     } else if (value.isArray()) {

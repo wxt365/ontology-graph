@@ -1446,3 +1446,11 @@ tr:hover td {
   max-height: 160px;
   overflow: auto;
 }
+
+/* 诱导顶点显式选择保留在有界滚动区，避免大量节点展开挤走查询结果。 */
+.analysis-vertex-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+}

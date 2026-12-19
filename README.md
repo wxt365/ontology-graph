@@ -4,7 +4,7 @@
 
 OntoGraph 是专为 Apache Doris 设计的只读属性图引擎。把现有表或视图映射为点、边和属性，就能在浏览器中探索关系，也可以通过 REST 或 Neo4j 驱动查询。业务数据留在 Doris，无需同步到另一套图数据库。
 
-[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/usage/query-reference.md) · [REST 与 Bolt](docs/usage/service-reference.md) · [参与开发](#参与开发)
+[快速开始](#快速开始) · [图工作台](#图工作台) · [Cypher 参考](docs/usage/query-reference.md) · [REST 与 Bolt](docs/usage/service-reference.md) · [局部关系分析](docs/usage/local-graph-analysis.md) · [参与开发](#参与开发)
 
 ## 从一个问题开始
 
@@ -118,6 +118,7 @@ RETURN p
 | 固定路径，合计不超过 3 跳；或符合[身份键锚定条件](docs/usage/query-reference.md#身份键锚定的深固定链)的 4～8 跳单链 | 编译成一条 Doris SQL，由 Doris 执行连接、过滤、聚合和排序 |
 | [有界变长路径、深层路径](docs/usage/variable-path.md)或[列表量词](docs/usage/list-predicates.md) | 引擎逐层维护待扩展的点和路径，分批向 Doris 查询下一跳 |
 | [多起点影响范围](docs/usage/multi-source-reachability.md) | 多源BFS返回范围、最近距离及稳定来源；工作台支持多选起点、结果导出、保存查询及看板复用 |
+| [共同邻居/Jaccard、依赖判环](docs/usage/local-graph-analysis.md) | 显式节点对或有界诱导子图；集合计数下推Doris，完整投影上判环并返回证据或拓扑序 |
 | [最短路径](docs/usage/shortest-path.md) | 按跳数做广度优先搜索，返回一条最短路径 |
 
 当前支持 [Cypher 子集](docs/usage/query-reference.md)，不支持图数据写入或显式事务；加权最短路按[3B使用合同](docs/usage/weighted-shortest-path.md)提供固定过程。多次 SQL 查询之间没有统一快照。
@@ -130,7 +131,7 @@ RETURN p
 
 - **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [阶段三图算法规划](docs/architecture/graph-algorithm-scope.md) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
 - **阶段二验收** · [跨主机、N−1容量、主备切换与版本升级回退](docs/testing/phase-2-ha-acceptance.md)
-- **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B非负权最短路径](docs/usage/weighted-shortest-path.md)
+- **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B非负权最短路径](docs/usage/weighted-shortest-path.md) · [3C相似度与判环](docs/usage/local-graph-analysis.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)
 - **探索与分享** · [工作台指南](docs/usage/workbench.md) · [保存查询](docs/usage/query-assets.md) · [结果导出](docs/usage/result-export.md) · [数据看板](docs/usage/dashboards.md)
 - **图分析模板** · [入度、出度、不同邻居及关系分布](docs/usage/graph-analytics.md) · [可运行示例](examples/graph-analytics/README.md)

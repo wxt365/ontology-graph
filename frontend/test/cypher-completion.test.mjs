@@ -151,9 +151,16 @@ test("超长文档停止语义补全，原型同名属性及候选上限安全�
 
 test("固定CALL补全只提供已实现过程及已知参数，不建议组合RETURN", () => {
   assert.ok(labels(complete("CA")).includes("CALL"));
-  assert.deepEqual(labels(complete("CALL ", true)), ["algo.reachability", "algo.weightedShortestPath"]);
+  assert.deepEqual(labels(complete("CALL ", true)), [
+    "algo.cycleDetection",
+    "algo.jaccard",
+    "algo.reachability",
+    "algo.weightedShortestPath",
+  ]);
   assert.equal(
-    complete("CALL alg").options[0].apply,
+    complete("CALL alg").options.find(
+      (value) => value.label === "algo.reachability",
+    ).apply,
     "algo.reachability($options)",
   );
   assert.deepEqual(labels(complete("call ALGO.rea")), ["reachability"]);

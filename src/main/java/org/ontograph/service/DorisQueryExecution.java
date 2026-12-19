@@ -16,6 +16,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.ontograph.executor.QueryCancellation;
+import org.ontograph.executor.analysis.AnalysisScope;
+import org.ontograph.executor.analysis.LocalAnalysisLimits;
+import org.ontograph.exploration.LocalGraphAnalysis;
+import org.ontograph.planner.LocalGraphProcedures;
 import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.ReachabilityLimits;
 import org.ontograph.executor.frontier.MultiSourceReachability;
@@ -55,6 +59,7 @@ final class DorisQueryExecution {
     private final ShortestPathLimits shortestLimits;
     private final ReachabilityLimits reachabilityLimits;
     private final WeightedShortestPathLimits weightedLimits;
+    private final LocalAnalysisLimits analysisLimits;
     private final QueryResultLimits resultLimits;
     private final Query.ExecutionLimits executionLimits;
     private final String instanceId;
@@ -82,6 +87,15 @@ final class DorisQueryExecution {
     DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
             TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
             String instanceId, ReachabilityLimits reachabilityLimits, WeightedShortestPathLimits weightedLimits) {
+        this(dataSource, querySlots, metrics, traversalLimits, shortestLimits, resultLimits, instanceId,
+                reachabilityLimits, weightedLimits, LocalAnalysisLimits.DEFAULT);
+    }
+
+    DorisQueryExecution(DataSource dataSource, QueryAdmission querySlots, QueryMetrics metrics,
+            TraversalLimits traversalLimits, ShortestPathLimits shortestLimits, QueryResultLimits resultLimits,
+            String instanceId, ReachabilityLimits reachabilityLimits, WeightedShortestPathLimits weightedLimits,
+            LocalAnalysisLimits analysisLimits) {
+        this.analysisLimits = java.util.Objects.requireNonNull(analysisLimits);
         this.reachabilityLimits = java.util.Objects.requireNonNull(reachabilityLimits);
         this.weightedLimits = java.util.Objects.requireNonNull(weightedLimits);
         this.dataSource = dataSource;
@@ -219,6 +233,9 @@ final class DorisQueryExecution {
                 querySlots.acquire(cancellation); admitted = true;
             }
             long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
+            var analysisScope = new AnalysisScope(cancellation, System.nanoTime()
+                    + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(analysisLimits.timeoutMs()), analysisLimits);
+            LocalGraphAnalysis.Request analysis = null;
             Compiler.ReadQuery compiled = null;
             ReachabilityExploration.Request reachability = null;
             WeightedShortestPathProcedure.Options weighted = null;
@@ -229,6 +246,14 @@ final class DorisQueryExecution {
                     compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
                             traversalLimits, shortestLimits, resultLimits.maxListValues());
                     observation.mode(compiled.execution());
+                } else if (LocalGraphProcedures.kind(call) != null) {
+                    var options = LocalGraphProcedures.parse(call, arguments, executionLimits);
+                    observation.localAnalysis(options.kind() == LocalGraphProcedures.Kind.JACCARD);
+                    if (options.mappingVersion() != published.version())
+                        throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "局部分析请求的映射版本与发布版本不一致");
+                    analysisScope.count("RESULT_ROWS", resultLimits.maxResultRows(),
+                            options.kind() == LocalGraphProcedures.Kind.JACCARD ? options.pairs().size() : 1);
+                    analysis = LocalGraphAnalysis.prepare(published.graph(), published.schema(), options, analysisScope);
                 } else if (WeightedShortestPathProcedure.matches(call)) {
                     observation.exploration(QueryObservation.Mode.SHORTEST);
                     weighted = WeightedShortestPathProcedure.parse(call, arguments, resultLimits.maxListValues(), executionLimits);
@@ -252,6 +277,7 @@ final class DorisQueryExecution {
             }
             try (var owned = new ObservedConnection(connection, observation, cancellation)) {
                 cancellation.check();
+                if (analysis != null) return localAnalysis(published, analysis, owned.value(), analysisScope, observation, check);
                 if (weighted != null) return weighted(published, weighted, owned.value(), cancellation, observation, check);
                 if (reachability != null) return reachability(published, reachability, owned.value(), deadline, cancellation, observation, check);
                 List<List<Object>> rows;
@@ -277,6 +303,38 @@ final class DorisQueryExecution {
             }
         } finally {
             if (admitted) querySlots.release();
+        }
+    }
+
+    /** 局部分析沿用已借连接，所有SQL和CPU段共享总期限，最终结果必须完整。 */
+    private Result localAnalysis(PublishedSchema published, LocalGraphAnalysis.Request request,
+                                 java.sql.Connection db, AnalysisScope scope, QueryObservation observation,
+                                 MappingCheck check) throws SQLException {
+        List<List<Object>> rows;
+        try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+            scope.check();
+            if (check != null) check.validate(db);
+            var columns = new java.util.HashMap<String, Map<String, String>>();
+            MappingStore.validateColumns(request.schema(), db, columns, scope.deadline(), scope.cancellation());
+            rows = LocalGraphAnalysis.read(request, columns, plan -> {
+                scope.check();
+                scope.count("FINAL_PARAMETERS", executionLimits.maxFinalParameters(), plan.parameters().size());
+                long remaining = scope.deadline() - System.nanoTime();
+                int seconds = (int) Math.max(1, (remaining + 999999999L) / 1000000000L);
+                var values = Query.execute(db, plan, Math.min(seconds, executionLimits.timeoutSeconds()),
+                        scope.cancellation(), executionLimits);
+                scope.check(); return values;
+            }, executionLimits, scope);
+            phase.success();
+        }
+        try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+            var budget = resultBudget();
+            for (var row : rows) { scope.check(); budget.addRow(row); }
+            scope.check();
+            var columns = request.options().kind() == LocalGraphProcedures.Kind.JACCARD
+                    ? LocalGraphProcedures.JACCARD_COLUMNS : LocalGraphProcedures.CYCLE_COLUMNS;
+            var result = new Result(published.version(), columns, rows, false);
+            phase.success(); return result;
         }
     }
 

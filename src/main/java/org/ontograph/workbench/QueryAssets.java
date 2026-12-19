@@ -15,7 +15,7 @@ public final class QueryAssets {
     private QueryAssets() {
     }
 
-    public enum Type {STRING, INTEGER, DECIMAL, STRING_LIST, NUMBER_LIST, REACHABILITY_OPTIONS, WEIGHTED_PATH_OPTIONS}
+    public enum Type {STRING, INTEGER, DECIMAL, STRING_LIST, NUMBER_LIST, REACHABILITY_OPTIONS, WEIGHTED_PATH_OPTIONS, JACCARD_OPTIONS, CYCLE_OPTIONS}
 
     /**
      * defaultJson 是单个 JSON 值的原文，避免 DECIMAL/LARGEINT 经通用 Object 解析失真。
@@ -98,6 +98,7 @@ public final class QueryAssets {
         });
         ReachabilityAssets.declaration(content);
         WeightedPathAssets.declaration(content);
+        LocalAnalysisAssets.declaration(content);
         resolve(content, Map.of(), json, true);
     }
 
@@ -125,7 +126,7 @@ public final class QueryAssets {
                 case STRING -> "";
                 case INTEGER, DECIMAL -> BigDecimal.ZERO;
                 case STRING_LIST, NUMBER_LIST -> List.of();
-                case REACHABILITY_OPTIONS, WEIGHTED_PATH_OPTIONS -> throw new IllegalArgumentException("算法参数须提供完整默认值");
+                case REACHABILITY_OPTIONS, WEIGHTED_PATH_OPTIONS, JACCARD_OPTIONS, CYCLE_OPTIONS -> throw new IllegalArgumentException("算法参数须提供完整默认值");
             };
             else {
                 require(!definition.required, "缺少必填参数 " + name);
@@ -134,6 +135,8 @@ public final class QueryAssets {
             check(definition.type, value, name);
             if (definition.type == Type.REACHABILITY_OPTIONS) value = ReachabilityAssets.snapshot(value);
             if (definition.type == Type.WEIGHTED_PATH_OPTIONS) value = WeightedPathAssets.snapshot(value);
+            if (LocalAnalysisAssets.kind(definition.type) != null)
+                value = LocalAnalysisAssets.snapshot(LocalAnalysisAssets.kind(definition.type), value);
             count += value instanceof List<?> list ? list.size() : 1;
             require(count <= 4096, "参数值最多4096个");
             result.put(name, value);
@@ -163,6 +166,10 @@ public final class QueryAssets {
                     value instanceof List<?> list && list.stream().allMatch(Number.class::isInstance);
             case REACHABILITY_OPTIONS -> {
                 ReachabilityAssets.validateValue(value);
+                yield true;
+            }
+            case JACCARD_OPTIONS, CYCLE_OPTIONS -> {
+                LocalAnalysisAssets.validate(LocalAnalysisAssets.kind(type), value);
                 yield true;
             }
             case WEIGHTED_PATH_OPTIONS -> {

@@ -96,6 +96,13 @@ graph:
         max-neighbors: ${GRAPH_REACHABILITY_MAX_NEIGHBORS:100000}
         batch-size: ${GRAPH_REACHABILITY_BATCH_SIZE:512}
         timeout-ms: ${GRAPH_REACHABILITY_TIMEOUT_MS:5000}
+    local-analysis:
+        # 3C显式节点对/诱导顶点预算；数量均在去重前检查，邻居和边溢出整条失败。
+        max-pairs: ${GRAPH_LOCAL_ANALYSIS_MAX_PAIRS:128}
+        max-vertices: ${GRAPH_LOCAL_ANALYSIS_MAX_VERTICES:512}
+        max-neighbors: ${GRAPH_LOCAL_ANALYSIS_MAX_NEIGHBORS:10000}
+        max-edges: ${GRAPH_LOCAL_ANALYSIS_MAX_EDGES:20000}
+        timeout-ms: ${GRAPH_LOCAL_ANALYSIS_TIMEOUT_MS:10000}
     weighted-shortest-path:
         # 3B请求内完整物化的顶点、边、队列、成本有效数字和总期限预算。
         max-vertices: ${GRAPH_WEIGHTED_MAX_VERTICES:100000}

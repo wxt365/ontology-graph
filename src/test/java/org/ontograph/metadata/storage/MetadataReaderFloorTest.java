@@ -73,6 +73,16 @@ class MetadataReaderFloorTest {
     }
 
     @Test
+    void verify_localAnalysisCapabilityPreservesCombinedRequirements() throws Exception {
+        var required = List.of(org.ontograph.workbench.LocalAnalysisAssets.CAPABILITY,
+                QueryHistoryMaintenance.CAPABILITY, org.ontograph.workbench.ReachabilityAssets.CAPABILITY);
+        var fixture = fixture(3, required);
+        fixture.database().verify();
+        assertEquals(required, fixture.database().readerFloor().requiredCapabilities());
+        MetadataReaderFloor.validateCapability(org.ontograph.workbench.LocalAnalysisAssets.CAPABILITY);
+    }
+
+    @Test
     void verify_unknownStorageVersionsFailBeforeCapabilityLookup() throws Exception {
         for (int version : new int[]{0, 1, 4, Integer.MAX_VALUE}) {
             var fixture = fixture(version, List.of(QueryHistoryMaintenance.CAPABILITY));

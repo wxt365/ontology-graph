@@ -283,6 +283,18 @@ export function cypherCompletions(
         apply: "algo.weightedShortestPath($options)",
         detail: "3B非负权最短路径 · 需要options对象参数",
       },
+      {
+        label: "algo.jaccard",
+        type: "function",
+        apply: "algo.jaccard($options)",
+        detail: "有界共同邻居及Jaccard相似度",
+      },
+      {
+        label: "algo.cycleDetection",
+        type: "function",
+        apply: "algo.cycleDetection($options)",
+        detail: "有向诱导子图判环及拓扑排序",
+      },
     ];
   } else if (
     procedure &&
@@ -302,6 +314,18 @@ export function cypherCompletions(
         type: "function",
         apply: "weightedShortestPath($options)",
         detail: "非负权最短路径、精确总成本",
+      },
+      {
+        label: "jaccard",
+        type: "function",
+        apply: "jaccard($options)",
+        detail: "有界共同邻居及Jaccard相似度",
+      },
+      {
+        label: "cycleDetection",
+        type: "function",
+        apply: "cycleDetection($options)",
+        detail: "有向诱导子图判环及拓扑排序",
       },
     ];
   } else if (last === "$" && values.at(-1)?.end === from) {

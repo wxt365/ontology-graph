@@ -17,7 +17,7 @@ import org.ontograph.service.GraphService;
  * 请求级执行观测，显式随取消上下文传递，不依赖工作线程或 ThreadLocal。
  */
 public final class QueryObservation {
-    public enum Mode {UNKNOWN, SQL, FRONTIER, SHORTEST, REACHABILITY}
+    public enum Mode {UNKNOWN, SQL, FRONTIER, SHORTEST, REACHABILITY, SIMILARITY, CYCLE}
 
     public enum Stage {COMPILE, ACQUIRE, EXECUTE, NORMALIZE, RELEASE}
 
@@ -97,6 +97,12 @@ public final class QueryObservation {
             mode = Mode.REACHABILITY;
             reason = "MULTI_SOURCE_REACHABILITY";
         }
+    }
+
+    /** 固定低基数模式，不将业务标签或节点身份放入指标。 */
+    public synchronized void localAnalysis(boolean similarity) {
+        mode = similarity ? Mode.SIMILARITY : Mode.CYCLE;
+        reason = similarity ? "BOUNDED_JACCARD" : "INDUCED_DEPENDENCY_CYCLE";
     }
 
     public synchronized void exploration(Mode mode) {

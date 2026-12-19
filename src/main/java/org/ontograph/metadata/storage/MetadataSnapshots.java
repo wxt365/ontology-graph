@@ -13,6 +13,7 @@ import org.ontograph.metadata.Schema;
 import org.ontograph.workbench.MetadataSnapshotValidator;
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
+import org.ontograph.workbench.LocalAnalysisAssets;
 import org.ontograph.workbench.WeightedPathAssets;
 
 import static org.ontograph.metadata.storage.MetadataSizeLimits.*;
@@ -360,6 +361,8 @@ public final class MetadataSnapshots {
                 for (var parameter : node.path("value").path("content").path("parameters")) {
                     if ("REACHABILITY_OPTIONS".equals(parameter.path("type").asText()))
                         required.add(ReachabilityAssets.CAPABILITY);
+                    if (Set.of("JACCARD_OPTIONS", "CYCLE_OPTIONS").contains(parameter.path("type").asText()))
+                        required.add(LocalAnalysisAssets.CAPABILITY);
                     if ("WEIGHTED_PATH_OPTIONS".equals(parameter.path("type").asText()))
                         required.add(WeightedPathAssets.CAPABILITY);
                 }
@@ -369,7 +372,8 @@ public final class MetadataSnapshots {
                     var parameters = JSON.readTree(card.path("parameters").asText());
                     for (var value : parameters)
                         if (value.isObject()) {
-                            if (value.has("weightProperty")) required.add(WeightedPathAssets.CAPABILITY);
+                            if (value.has("pairs") || value.has("vertices")) required.add(LocalAnalysisAssets.CAPABILITY);
+                            else if (value.has("weightProperty")) required.add(WeightedPathAssets.CAPABILITY);
                             else required.add(ReachabilityAssets.CAPABILITY);
                         }
                 }

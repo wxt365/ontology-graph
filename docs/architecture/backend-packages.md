@@ -15,7 +15,8 @@
 | `parser` | `Cypher.g4` 生成类与 `CypherSyntax`；语法、参数名提取及文本/词法单元/嵌套护栏 |
 | `planner` | `Compiler`协调入口、绑定及策略；包内`ProjectionPlanner`编译投影/聚合/排序/分页、`FrontierPlanner`构建分段/种子、`QueryPredicates`编译谓词并计量参数、`MatchPattern`保存模式位置；`DorisQuerySql`装配最终SQL、`ShortestPathPlanner`构建BFS、`ListPredicatePlanner`构建量词、`QueryParameters`解析值、`QueryBindings`管理绑定/依赖、`DorisScanSql`生成扫描/联接表达式 |
 | `executor` | `QueryCancellation`；查询级取消、语句注册、资源关闭和观测上下文传递 |
-| `executor.sql` | `Query`、`KeySql`、`TraversalSql`、`GraphElements`、`ResultShape`；JDBC 执行、Doris 键/邻接 SQL、结果装配与属性回填 |
+| `executor.sql` | `Query`、`KeySql`、`TraversalSql`、`GraphElements`、`ResultShape`、`LocalGraphSql`；JDBC 执行、Doris 键/邻接 SQL、结果装配与属性回填 |
+| `executor.analysis` | `LocalAnalysisLimits`、`AnalysisScope`、`DependencyAnalysis`；局部分析预算、共同总期限及冻结投影的非递归判环/稳定拓扑 |
 | `executor.frontier` | `VariablePath`、`ShortestPath` 及预算配置；逐层遍历和按跳数 BFS |
 | `service` | `GraphService`管理映射与工作台校验；包内`DorisQueryExecution`承担查询/探索运行作用域，共用原连接池与额度 |
 | `quality` | `DataQuality`；显式数据质量计划、检查与完整性报告 |

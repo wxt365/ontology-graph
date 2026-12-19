@@ -17,6 +17,7 @@ import org.ontograph.observability.MetadataMetrics.Operation;
 import org.ontograph.parser.CypherSyntax;
 import org.ontograph.planner.Compiler;
 import org.ontograph.planner.ReachabilityProcedure;
+import org.ontograph.planner.LocalGraphProcedures;
 import org.ontograph.service.GraphService.PublishedSchema;
 import org.ontograph.workbench.DraftInspection;
 import org.ontograph.workbench.LogicalModel;
@@ -150,6 +151,12 @@ final class QueryBindingInspectionService {
                                   Long expectedVersion) {
         var syntax = CypherSyntax.parse(cypher);
         var call = syntax.statement().procedureQuery();
+        if (LocalGraphProcedures.kind(call) != null) {
+            var options = LocalGraphProcedures.parse(call, parameters, resultLimits.executionLimits());
+            if (expectedVersion != null && options.mappingVersion() != expectedVersion)
+                throw new IllegalArgumentException("局部分析options.mappingVersion与当前映射不同，请更新参数并核对口径");
+            return new AssetAnalysis(LocalGraphProcedures.bindings(graph, schema, options), syntax.parameters());
+        }
         if (call != null) {
             var options = ReachabilityProcedure.parse(call, parameters, reachabilityLimits,
                     resultLimits.maxListValues(), resultLimits.executionLimits());

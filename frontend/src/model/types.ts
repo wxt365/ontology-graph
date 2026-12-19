@@ -177,7 +177,9 @@ export type QueryParameter = {
     | "STRING_LIST"
     | "NUMBER_LIST"
     | "REACHABILITY_OPTIONS"
-    | "WEIGHTED_PATH_OPTIONS";
+    | "WEIGHTED_PATH_OPTIONS"
+    | "JACCARD_OPTIONS"
+    | "CYCLE_OPTIONS";
   required: boolean;
   defaultJson?: string | null;
 };

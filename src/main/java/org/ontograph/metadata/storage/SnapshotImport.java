@@ -9,6 +9,7 @@ import java.util.SortedMap;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
+import org.ontograph.workbench.LocalAnalysisAssets;
 import org.ontograph.workbench.WeightedPathAssets;
 
 /**
@@ -16,7 +17,7 @@ import org.ontograph.workbench.WeightedPathAssets;
  */
 final class SnapshotImport {
     private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
-            WeightedPathAssets.CAPABILITY);
+            WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
 
     private SnapshotImport() {
     }

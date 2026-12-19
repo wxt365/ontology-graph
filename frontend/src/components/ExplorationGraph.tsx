@@ -14,6 +14,7 @@ import type {
 } from "../model/types";
 import { GraphCanvas } from "./GraphCanvas";
 import { VertexInspector } from "./VertexInspector";
+import { LocalAnalysisExplorer } from "./LocalAnalysisExplorer";
 import { ReachabilityExplorer } from "./ReachabilityExplorer";
 import { toggleReachabilitySource } from "../model/reachability.mjs";
 import type { ReachabilitySource } from "../model/reachability.mjs";
@@ -310,6 +311,13 @@ function ExplorationCanvas({
         onStart={setStart}
         onFinish={setFinish}
         onBatch={add}
+      />
+      <LocalAnalysisExplorer
+        key={`analysis-${epoch.current}`}
+        graph={context.graph}
+        version={context.version}
+        vertices={vertices}
+        onQuery={context.onQuery}
       />
       <ReachabilityExplorer
         key={`reachability-${epoch.current}`}

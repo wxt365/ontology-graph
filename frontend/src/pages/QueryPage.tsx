@@ -258,7 +258,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
                 busy ||
                 assetBusy ||
                 !window.confirm(
-                  "将本次影响范围的实际执行参数载入查询编辑器？当前查询编辑将被替换，原结果仍保留。",
+                  "将本次分析的实际执行参数载入查询编辑器？当前查询编辑将被替换，原结果仍保留。",
                 )
               )
                 return;

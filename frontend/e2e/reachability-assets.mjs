@@ -83,7 +83,7 @@ try {
     .getByLabel("保存查询名称", { exact: true })
     .fill("协作影响范围");
   await library
-    .getByRole("button", { name: "从当前参数生成影响范围定义", exact: true })
+    .getByRole("button", { name: "从当前参数生成算法定义", exact: true })
     .click();
   const definition = JSON.parse(
     await library.getByLabel("查询参数定义", { exact: true }).inputValue(),

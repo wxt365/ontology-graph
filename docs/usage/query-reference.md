@@ -96,3 +96,7 @@ RETURN CASE p IS NULL WHEN true THEN -1 ELSE length(p) END AS distance
 ## 多起点影响范围过程
 
 `CALL algo.reachability($options)`使用独立的options对象，返回可达身份、最近跳数及一个稳定来源。受限语法、映射版本、输入/结果合同、预算和REST/Bolt示例见[多起点影响范围](multi-source-reachability.md)。普通MATCH的标量/列表参数合同不变；过程不支持组合RETURN、YIELD或LIMIT。
+
+## 局部关系分析过程
+
+`CALL algo.jaccard($options)`返回指定节点对的共同邻居、并集及Jaccard；`CALL algo.cycleDetection($options)`在显式顶点的有向诱导子图上返回一条闭合证据或完整拓扑序。两者均要求非空关系集合及映射版本，不组合MATCH、RETURN、YIELD或LIMIT；REST/Bolt、专用资产参数、预算及工作台入口见[3C使用合同](local-graph-analysis.md)。

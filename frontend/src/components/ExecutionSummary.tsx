@@ -13,6 +13,8 @@ const reasons: Record<string, string> = {
   DEEP_FIXED_PATTERN: "固定关系段合计超过3段，按层分批扩展Frontier",
   ANCHORED_FIXED_SQL: "完整身份键已定位端点，由Doris单条SQL执行有界固定路径",
   LIST_PREDICATE: "列表量词需要路径状态，使用Frontier",
+  BOUNDED_JACCARD: "有界节点对的共同邻居及Jaccard，集合计数下推Doris",
+  INDUCED_DEPENDENCY_CYCLE: "完整有界诱导子图的判环及稳定拓扑排序",
   MULTI_SOURCE_REACHABILITY: "多起点分层BFS，返回完整范围、最近距离和稳定来源",
   SHORTEST_HOPS: "按跳数寻找一条最短路径，使用BFS",
   EXPLORATION_SHORTEST_HOPS: "画布两点按跳数寻找最短路径，使用BFS",
@@ -130,7 +132,11 @@ function ExecutionSummaryContent({ value }: { value: ExecutionView }) {
                         ? "BFS"
                         : query.mode === "reachability"
                           ? "多源BFS"
-                          : "未选定"}
+                          : query.mode === "similarity"
+                            ? "Jaccard"
+                            : query.mode === "cycle"
+                              ? "依赖判环"
+                              : "未选定"}
                 </strong>{" "}
                 · {reasons[query.reason] ?? query.reason}
               </p>

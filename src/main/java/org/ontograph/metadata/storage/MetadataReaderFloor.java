@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
+import org.ontograph.workbench.LocalAnalysisAssets;
 import org.ontograph.workbench.WeightedPathAssets;
 
 /**
@@ -15,7 +16,7 @@ import org.ontograph.workbench.WeightedPathAssets;
  */
 public final class MetadataReaderFloor {
     private static final Set<String> SUPPORTED = Set.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
-            WeightedPathAssets.CAPABILITY);
+            WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
 
     private MetadataReaderFloor() {
     }

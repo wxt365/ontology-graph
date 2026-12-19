@@ -50,6 +50,7 @@ mappingVersion 必须是服务读取到的当前发布版本，过时返回 409 
 | DECIMAL | JSON 数值，以 BigDecimal/BigInteger 精确解析 |
 | STRING_LIST | 一维字符串列表，运行上限默认 1000 项，可配置 |
 | NUMBER_LIST | 一维数值列表，运行上限默认 1000 项，可配置 |
+| JACCARD_OPTIONS / CYCLE_OPTIONS | 仅用于同类3C固定过程的唯一必填options对象，须提供完整defaultJson；见[相似度与判环](local-graph-analysis.md) |
 | REACHABILITY_OPTIONS | 仅用于独立algo.reachability过程的固定options对象，必须设置required=true及完整defaultJson |
 
 required 必须显式为 JSON 布尔值；类型使用枚举名称，不接受序号。`defaultJson` 是单个 JSON 值的原文字符串，省略/null 表示未设置默认值；原文 `"null"` 不作为合法参数值。比如字符串默认值是 `"\"marko\""`，精确数值默认值是 `"1234567890123456.7890"`。不隐式把数字字符串转换为数值，普通参数不接受 null、布尔值、对象、嵌套列表或非有限数。专用过程对象只按下述固定结构开放。
