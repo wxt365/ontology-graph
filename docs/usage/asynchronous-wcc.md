@@ -6,6 +6,8 @@
 
 工作台选择图后打开“图分析作业”，展开“新建分析作业”，明确选择顶点标签和关系类型。范围是Doris中的所选标签集合，不是画布当前显示的节点。确认版本后提交，页面保留UUID，再观察进度；刷新页面可以从作业列表或原UUID恢复读取，不重新提交。
 
+提交响应丢失时，先在原图、原节点按原 UUID 读取。待确认期间工作台锁定其他作业的选择，迟到的旧状态不会替换待确认标识。结束恢复不会取消后台任务。若服务明确返回映射版本冲突，工作台会重新读取映射。刷新作业列表也会检查映射。版本发生变化后需重新核对顶点和关系再提交。
+
 REST路径前缀为`/workbench/api/graphs/{graph}/analysis`，沿用业务HTTP认证：
 
 | 方法与路径 | 作用 |
@@ -15,7 +17,7 @@ REST路径前缀为`/workbench/api/graphs/{graph}/analysis`，沿用业务HTTP�
 | GET `/{ownerNode}/{jobId}` | 回读持久状态和实际进度 |
 | POST `/{ownerNode}/{jobId}/cancel` | 请求停止；读取原状态直到终态，不自动提交替代任务 |
 | GET `/{ownerNode}/{jobId}/results?after={cursor}&limit=100` | 成功后读取结果页；limit为1～1000，还受2MiB响应行负载限制 |
-| DELETE `/{ownerNode}/{jobId}` | 显式删除终态作业和结果；活动作业返回409 |
+| DELETE `/{ownerNode}/{jobId}` | 显式删除终态作业和结果；活动作业返回409，正在读取结果时返回409 `ANALYSIS_READING`，等读取结束后再删除 |
 
 提交使用严格JSON及既有HTTP请求体预算；取消只接受空正文或空JSON对象，正文最多4KiB。提交正文示例：
 
@@ -125,7 +127,7 @@ python3 tools/wcc_export.py \
 | max-edges | GRAPH_ANALYSIS_MAX_EDGES | 200000 | 1～20000000 |
 | max-work-bytes | GRAPH_ANALYSIS_MAX_WORK_BYTES | 256MiB | 正值且不小于max-row-bytes |
 | max-result-bytes | GRAPH_ANALYSIS_MAX_RESULT_BYTES | 64MiB | 不小于max-row-bytes、不大于max-disk-bytes |
-| max-disk-bytes | GRAPH_ANALYSIS_MAX_DISK_BYTES | 1GiB | 不大于1TiB，包含临时/状态/结果/删除凭据 |
+| max-disk-bytes | GRAPH_ANALYSIS_MAX_DISK_BYTES | 1GiB | 须大于 `(workers + 1) × 4 MiB` 且不大于1TiB，包含临时/状态/结果/删除凭据 |
 | max-row-bytes | GRAPH_ANALYSIS_MAX_ROW_BYTES | 512KiB | 256字节～8MiB；结果物理页仍受2MiB护栏 |
 | timeout-ms | GRAPH_ANALYSIS_TIMEOUT_MS | 300000毫秒 | 100～3600000 |
 | sql-timeout-seconds | GRAPH_ANALYSIS_SQL_TIMEOUT_SECONDS | 30秒 | 1～3600 |
@@ -133,6 +135,10 @@ python3 tools/wcc_export.py \
 | shutdown-ms | GRAPH_ANALYSIS_SHUTDOWN_MS | 30000毫秒 | 100～120000 |
 | page-rows | GRAPH_ANALYSIS_PAGE_ROWS | 1000 | 1～1000，宽行会自动减少每物理页行数 |
 
-工作集是保守估算，不是JVM堆精确上限；磁盘额度统计文件内容字节，不代表文件系统块占用；独立线程/连接池也不隔离Doris自身CPU、IO和扫描竞争。磁盘写页额外保留每运行线程及一份记录的4MiB余量，避免结果写满后无法保存失败/取消终态；调低磁盘额度须给这部分留空间。固定格式护栏为单记录4MiB、单页2MiB、每作业最多16384页；超过护栏失败，不截断。更大输入、并发与生产SLO需按目标环境单独验收。
+工作集是保守估算，不是JVM堆精确上限；磁盘额度统计文件内容字节，不代表文件系统块占用；独立线程/连接池也不隔离Doris自身CPU、IO和扫描竞争。首次接收作业和写入结果页时，额外保留每运行线程及一份记录的4MiB余量，避免结果写满后无法保存失败/取消终态；调低磁盘额度须给这部分留空间。固定格式护栏为单记录4MiB、单页2MiB、每作业最多16384页；超过护栏失败，不截断。更大输入、并发与生产SLO需按目标环境单独验收。
+
+节点目录内的文件及目录总数上限为 211,072，含根目录、锁、格式标记、作业目录、状态、结果页、删除凭据和临时文件。新建作业和写结果页须留出原子替换或删除的临时位置。触发 `DIRECTORY_ENTRIES` 时应先检查保留作业数和分页设置，适当增加 `page-rows` 可减少后续文件数量。删除凭据保障旧请求不能重放，不能手工清除来腾出名额。
+
+排队作业离队后，如果结果清理或终态写入失败，节点暂停接收新作业。恢复维护会检查原记录，仍未写入终态的作业标记为 `INTERRUPTED`，不会重新执行。处理存储异常后应按原 UUID 查询，不能把取消请求当作已取消的证据。
 
 设计及复现方法见[3D架构](../architecture/asynchronous-wcc.md)和[专项验收](../testing/asynchronous-wcc.md)。

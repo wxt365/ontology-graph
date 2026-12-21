@@ -288,9 +288,20 @@ const neighbors = shape({
 });
 
 /** 按真实API路径验证成功响应，不补默认值、不重试、不改写版本和发布证据。未知诊断接口保持独立合同。
- * @param {string} path @param {unknown} value @returns {unknown} */
-export function decodeResponse(path, value) {
+ * @param {string} path @param {unknown} value @param {string} [method] @returns {unknown} */
+export function decodeResponse(path, value, method = "GET") {
   const route = path.split("?")[0];
+  // 与其他资源隔离，图名可以是 analysis，节点名也可以是 queries 等合法名称。
+  const analysis = /^\/workbench\/api\/graphs\/[^/]+\/analysis(?:\/([^/]+)\/[^/]+(?:\/(results|cancel))?)?$/.exec(route);
+  if (analysis) {
+    if (!analysis[1]) assertAnalysisListing(value);
+    else if (analysis[2] === "results") assertAnalysisPage(value);
+    else if (method === "DELETE") {
+      if (!object(value) || value.deleted !== true)
+        throw new Error("删除作业缺少成功确认，请按原标识核对");
+    } else assertAnalysisStatus(value);
+    return value;
+  }
   if (/\/executions\/[^/]+\/summary$/.test(route)) return assertExecutionSummary(value);
   /** @type {Check|undefined} */
   let check;
@@ -336,9 +347,6 @@ export function decodeResponse(path, value) {
     check = shape({ boardRevision: version, cardId: text, previous: asset, candidate: asset, inspection });
   else if (/\/(?:dashboard|dashboards\/[^/]+)(?:\/cards\/[^/]+\/(?:confirm|upgrade))?$/.test(route)) check = dashboard;
   else if (/\/dashboards$/.test(route)) check = page(shape({ id: text, title: text, revision: version }));
-  if (/\/analysis$/.test(route)) assertAnalysisListing(value);
-  else if (/\/analysis\/[^/]+\/[^/]+\/results$/.test(route)) assertAnalysisPage(value);
-  else if (/\/analysis\/[^/]+\/[^/]+(?:\/cancel)?$/.test(route) && !(value && typeof value === "object" && "deleted" in value)) assertAnalysisStatus(value);
   if (check && !check(value)) throw new Error("响应字段不符合接口合同，请保留原操作标识并重新读取状态");
   return value;
 }

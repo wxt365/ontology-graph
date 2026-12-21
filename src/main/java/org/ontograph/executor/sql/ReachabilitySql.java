@@ -11,6 +11,9 @@ import static org.ontograph.metadata.Schema.ident;
 
 /** 多源BFS只读取不同的原生键对，不能按目标MIN(source)丢掉来源候选。 */
 public final class ReachabilitySql {
+    /** 两个带符号 long 加分隔符最多 42 字节，256 对的载荷小于 11 KiB。 */
+    public static final int PAIRS_PER_ROW = 256;
+
     private ReachabilitySql() {
     }
 
@@ -29,6 +32,15 @@ public final class ReachabilitySql {
     public static Compiler.Plan projection(Schema schema, VariablePath.Expansion expansion, int maximum)
             throws SQLException {
         return pairs(schema, expansion, null, maximum, false);
+    }
+
+    /** 在成员校验、去重和探测上限之后分组。分组次序不参与 BFS 距离和来源的裁决。 */
+    public static Compiler.Plan integerBatches(Compiler.Plan pairs) {
+        String sql = "SELECT COUNT(*), GROUP_CONCAT(CONCAT(CAST(source_id AS STRING), ',', "
+                + "CAST(target_id AS STRING), ';'), '') FROM ("
+                + "SELECT source_id, target_id, ROW_NUMBER() OVER () AS pos FROM (" + pairs.sql()
+                + ") pairs) numbered GROUP BY ((pos - 1) DIV " + PAIRS_PER_ROW + ")";
+        return new Compiler.Plan(sql, pairs.parameters());
     }
 
     private static Compiler.Plan pairs(Schema schema, VariablePath.Expansion expansion,

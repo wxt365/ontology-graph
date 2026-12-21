@@ -172,7 +172,7 @@ class GraphControllerValidationTest {
     void query_validRequest_preservesResultContract() throws Exception {
         var published = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(published));
-        when(service.query(eq(published), any(), any()))
+        when(service.query(eq(published), any(), any(), any(), anyString()))
                 .thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(4)), false));
         mvc.perform(post("/graphs/modern/query").contentType("application/json")
                         .content("{\"cypher\":\"MATCH (p:person) RETURN count(p) AS n\"}"))
@@ -186,7 +186,7 @@ class GraphControllerValidationTest {
         var error = assertThrows(Query.ResultLimit.class, () ->
                 new Query.ResultBudget(new Query.ExecutionLimits(30, 8, 16)).addRow(List.of("abcdef")));
         when(service.schema("modern")).thenReturn(Optional.of(published));
-        when(service.query(eq(published), any(), any())).thenThrow(error);
+        when(service.query(eq(published), any(), any(), any(), anyString())).thenThrow(error);
         mvc.perform(post("/graphs/modern/query").contentType("application/json")
                         .content("{\"cypher\":\"MATCH (p:person) RETURN p.name\"}"))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("RESULT_LIMIT"))
@@ -198,7 +198,7 @@ class GraphControllerValidationTest {
     void query_busy_returnsServiceUnavailable() throws Exception {
         var published = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(published));
-        when(service.query(eq(published), any(), any())).thenThrow(new Query.Busy());
+        when(service.query(eq(published), any(), any(), any(), anyString())).thenThrow(new Query.Busy());
         mvc.perform(post("/graphs/modern/query").contentType("application/json")
                         .content("{\"cypher\":\"MATCH (p:person) RETURN p.name\"}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("QUERY_BUSY"));

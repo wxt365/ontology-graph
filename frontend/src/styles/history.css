@@ -1,0 +1,173 @@
+.publication-history {
+  margin: 16px 0;
+}
+.publication-history > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.publication-history .table-scroll {
+  margin-top: 16px;
+  max-height: 320px;
+}
+.publication-recovery {
+  margin: 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.publication-recovery code {
+  overflow-wrap: anywhere;
+}
+.version-list {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.history-preview {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.history-preview pre {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.draft-review {
+  margin: 16px 0;
+}
+.draft-review > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.draft-diagnostic,
+.draft-sample {
+  margin: 16px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.draft-diagnostic .table-scroll {
+  max-height: 360px;
+}
+.preview-options {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+}
+.preview-options label {
+  min-width: 140px;
+  margin: 0;
+}
+.preview-options button {
+  margin-bottom: 0;
+}
+.stale {
+  color: #8a5b20;
+  font-weight: 500;
+}
+
+.query-library {
+  margin: 16px 0;
+}
+.query-asset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+.query-library details > button {
+  margin: 8px 8px 8px 0;
+}
+.query-library pre {
+  max-height: 360px;
+  overflow: auto;
+}
+
+.board-selector {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.board-selector label {
+  min-width: 260px;
+  margin: 0;
+}
+.bound-card-panel {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.bound-card-panel > summary {
+  cursor: pointer;
+}
+.bound-card-panel pre {
+  max-height: 320px;
+  overflow: auto;
+}
+.bound-card-panel button {
+  margin: 8px 8px 8px 0;
+}
+.runtime-parameters {
+  margin-top: 16px;
+}
+
+.publication-review {
+  margin: 16px 0;
+}
+.publication-review .table-scroll {
+  max-height: 360px;
+  margin: 16px 0;
+}
+.publication-review details {
+  margin: 16px 0;
+}
+.publication-review pre {
+  max-height: 320px;
+  max-width: 600px;
+  overflow: auto;
+}
+.publication-review .confirmation {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.publication-review .confirmation input {
+  width: auto;
+}
+.result-export {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logical-property {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.draft-reconciliation details {
+  margin: 12px 0;
+}
+.draft-reconciliation summary {
+  cursor: pointer;
+}
+.draft-reconciliation button {
+  margin: 8px 8px 8px 0;
+}
+.draft-diff-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.draft-diff-values pre {
+  max-height: 260px;
+  overflow: auto;
+}

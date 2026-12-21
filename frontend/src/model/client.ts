@@ -84,7 +84,7 @@ export async function api<T>(
       );
     }
     try {
-      return decodeResponse(path, value) as T;
+      return decodeResponse(path, value, method) as T;
     } catch (error) {
       throw new ApiError(response.status, "INVALID_RESPONSE", error instanceof Error ? error.message : "响应字段不符合接口合同");
     }

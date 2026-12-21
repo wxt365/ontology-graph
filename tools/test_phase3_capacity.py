@@ -91,6 +91,25 @@ class Phase3CapacityTest(unittest.TestCase):
         value = CapacityFailure(case, 'rest', 502, 'contains a secret or source SQL')
         self.assertEqual(value.record['errorCode'], 'UNKNOWN')
 
+    def test_bolt_reader_unavailable_is_not_query_admission(self):
+        class DriverError(Exception):
+            code = 'Neo.TransientError.General.DatabaseUnavailable'
+
+            def __init__(self, message):
+                self.message = message
+
+        exceptions = ModuleType('neo4j.exceptions')
+        exceptions.Neo4jError = DriverError
+        case = dict(id='test', cypher='MATCH (n) RETURN n', parameters={})
+        with patch.dict('sys.modules', {'neo4j': ModuleType('neo4j'), 'neo4j.exceptions': exceptions}):
+            for message, expected in [('实例正在排空或暂不可接收新Bolt RUN', CapacityFailure),
+                                      ('并发查询已达到上限，请稍后重试', QueryBusy)]:
+                session = Mock()
+                session.run.side_effect = DriverError(message)
+                with self.assertRaises(expected):
+                    query(None, case, 'bolt', session)
+                session.run.assert_called_once()
+
     def test_bolt_node_identity_keeps_full_labels_and_properties_without_driver_numeric_id(self):
         class Node(dict):
             element_id = element_id('person', 42)
@@ -102,11 +121,14 @@ class Phase3CapacityTest(unittest.TestCase):
                              id='42', labels=['person'], properties={'name': 'person-42'}))
 
     def test_warmup_completes_every_case_and_protocol_even_when_one_query_exceeds_old_five_seconds(self):
-        service = SimpleNamespace(bolt_driver=MagicMock())
+        service = SimpleNamespace(bolt_driver=MagicMock(), execution_snapshot=MagicMock(
+            side_effect=[dict(acquire=i * 0.003, borrow=i * 0.001) for i in range(6)]))
         cases = [{'id': 'slow'}, {'id': 'small'}]
         with patch('phase3_capacity.query', return_value=(14000, None)) as execute:
             result = warm_up(service, cases)
         self.assertEqual(execute.call_count, 4)
+        for entry in result['cases']:
+            self.assertAlmostEqual(entry['stagesMs']['admissionEstimate'], 2)
         self.assertEqual({(value['id'], value['protocol']) for value in result['cases']},
                          {(case['id'], protocol) for case in cases for protocol in ('rest', 'bolt')})
         self.assertEqual(result['status'], 'PASS')
@@ -121,7 +143,10 @@ class Phase3CapacityTest(unittest.TestCase):
         lines = [name + '{stage="' + stage + '",outcome="success"} 2.5' for stage in stages]
         lines += [name + '{outcome="error",stage="acquire"} 100',
                   'ontograph_doris_statement_duration_seconds_sum{outcome="success"} 1.5']
-        self.assertEqual(execution_seconds('\n'.join(lines)), dict.fromkeys(stages, 2.5) | {'statement': 1.5})
+        jdbc = ('borrow', 'first', 'drain')
+        lines += ['ontograph_doris_jdbc_duration_seconds_sum{stage="' + key + '"} 1.0' for key in jdbc]
+        expected = dict.fromkeys(stages, 2.5) | {'statement': 1.5} | dict.fromkeys(jdbc, 1.0)
+        self.assertEqual(execution_seconds('\n'.join(lines)), expected)
         with self.assertRaises(AssertionError):
             execution_seconds('\n'.join(lines[1:]))
 

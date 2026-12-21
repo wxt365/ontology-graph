@@ -18,7 +18,7 @@
 | `executor` | `QueryCancellation`；查询级取消、语句注册、资源关闭和观测上下文传递 |
 | `executor.sql` | `Query`、`KeySql`、`TraversalSql`、`GraphElements`、`ResultShape`、`LocalGraphSql`；JDBC 执行、Doris 键/邻接 SQL、结果装配与属性回填 |
 | `executor.analysis` | `LocalAnalysisLimits`、`AnalysisScope`、`DependencyAnalysis`；局部分析预算、共同总期限及冻结投影的非递归判环/稳定拓扑 |
-| `executor.frontier` | `VariablePath`、`ShortestPath` 及预算配置；逐层遍历和按跳数 BFS |
+| `executor.frontier` | `VariablePath` 协调逐层遍历，`PathCandidateSql` 生成最终候选 SQL 并检查绑定值和单元格预算，`PathBackfill` 回填路径。各步骤共享一次请求的取消信号与期限。`ShortestPath` 负责按跳数 BFS |
 | `service` | `GraphService`管理映射与工作台校验；包内`DorisQueryExecution`承担查询/探索运行作用域，共用原连接池与额度 |
 | `quality` | `DataQuality`；显式数据质量计划、检查与完整性报告 |
 | `exploration` | `ElementLookup`、`NeighborExpansion`、`PathExploration`；画布身份、邻居游标及两点路径 |
@@ -30,6 +30,10 @@
 工作台的查询资产、看板、发布和草稿检查共用存储协调器，职责见[工作台服务](workbench-services.md)。编译状态属于单次编译，字段登记、语义绑定及执行策略见[编译器职责](compiler-structure.md)；FILE/JDBC端口及编解码见[元数据存储职责](metadata-storage-structure.md)。
 
 ## 跨包调用与执行合同
+
+工作台的登录初始化与目录路由位于 `WorkbenchController`。查询资产、草稿、默认看板和发布分别由 `QueryAssetController`、`DraftController`、`DefaultDashboardController`、`PublicationController` 处理。`WorkbenchRequests` 统一检查写请求大小、JSON 和字段，分页入口共用同一套 limit 校验。
+
+REST 和 Bolt 查询入口将调用主体、语句、参数和取消上下文交给 `GraphService`。服务根据前四个词法单元识别 WCC 管理过程，完整语法由选中的入口校验。在线查询取得执行额度后构造语法树。WCC 管理过程使用独立作业资源，在线额度耗尽时仍可查状态和取消。
 
 模块间使用明确导入及必要的公开类型、构造器和方法。存储内部字段、锁、JDBC 状态和遍历请求状态保持封装；原来同包才能调用的存储写入替身、取消调度替身及账本测试时钟构造器继续保持包级访问。跨包测试通过 `src/test` 中的夹具复用这些能力，夹具不进入运行包。
 

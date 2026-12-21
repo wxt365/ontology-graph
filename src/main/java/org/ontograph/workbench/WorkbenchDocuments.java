@@ -212,9 +212,7 @@ public final class WorkbenchDocuments {
                 var parameters = Schema.strictMapper(json).readTree(card.parameters);
                 require(parameters != null && parameters.isObject() && parameters.size() <= 128, "参数必须为不超过 128 项的 JSON 对象");
                 int values = 0;
-                var entries = parameters.fields();
-                while (entries.hasNext()) {
-                    var entry = entries.next();
+                for (var entry : parameters.properties()) {
                     Schema.ident(entry.getKey());
                     var value = entry.getValue();
                     if (value.isObject()) {

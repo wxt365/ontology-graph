@@ -77,14 +77,17 @@ sum by (operation, stage) (ontograph_metadata_stage_active)
 
 | Prometheus 指标 | 含义 |
 |---|---|
+| `ontograph_doris_jdbc_duration_seconds_count/sum/max` | `stage=borrow` 记录在线查询成功获取连接的耗时，成功语句按 `first`（开始执行至首次 next 返回，含空结果）与 `drain`（此后到读完，含行组装及预算检查）分段。均为已有计时的子阶段，不重复相加 |
 | `ontograph_doris_statement_duration_seconds_count/sum/max` | outcome=success/error；一个 JDBC 计划尝试，包含 prepare、绑定、执行、读取、取消等待和语句关闭 |
 | `ontograph_doris_statements_active` | 当前仍在上述生命周期内的语句尝试 |
 | `ontograph_doris_executions_total` | 实际调用 executeQuery 的次数；prepare/绑定失败不增加该计数，但不能据调用次数证明 Doris 已接收语句 |
-| `ontograph_doris_rows_total` | JDBC 已读取的原始行数，包含内部种子、邻接、候选及属性回填；失败时也保留已读取部分 |
+| `ontograph_doris_rows_total` | JDBC 已读取的物理行数，包含内部种子、邻接、候选及属性回填。失败时也保留已读取部分 |
 | `ontograph_doris_cancellations_requested_total` | 请求在观测有效期内首次收到取消信号；重复 RESET/关闭信号不重复计数 |
 | `ontograph_doris_cancellations_attempts_total` | 实际调用 Statement.cancel 的次数，可能因注册/执行竞争窗口多于取消请求数 |
 | `ontograph_doris_cancellations_active` | 已调度且尚未完成的取消任务数 |
 | `ontograph_doris_cancellation_duration_seconds_count/sum/max` | outcome=success/error；取消任务的调度、调用及等待语句退出耗时 |
+
+使用批量传输时，单个 JDBC 物理行可包含最多 256 对有符号整数邻接键，或最多 16 行顶点清单及计数。相同查询的首次执行和后续执行可能读取不同数量的物理行。核对完整性请使用实际返回行数、截断标志和预期结果，不能用 JDBC 行数推算逻辑结果数或 Doris 扫描量。
 
 取消耗时和 SQL 耗时可以重叠，不能简单相加。取消任务没有抛异常不等于 Doris 已停止所有执行；服务器查询是否消失仍需独立核验。取消线程启动失败时也完成等待信号、保留取消失败原因，避免资源关闭永久等待未启动任务。归还连接前继续等待实际取消任务结束，防止迟到取消误伤后续借用。
 

@@ -98,7 +98,7 @@ class HttpSecurityTest {
             var published = published();
             when(service.schema("modern")).thenReturn(Optional.of(published));
             when(service.publish(eq("modern"), any())).thenReturn(published);
-            when(service.query(eq(published), any(), any())).thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1)), false));
+            when(service.query(eq(published), any(), any(), any(), anyString())).thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1)), false));
             when(service.checkQuality(eq(published), any())).thenReturn(new QualityCheckResponse(1, true, true, 1, 1, 1, List.of()));
             var mvc = mvc(context);
             String credentials = basic(USER, PASSWORD);

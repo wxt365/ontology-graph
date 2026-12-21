@@ -33,6 +33,8 @@ class MappingVersionsDorisTest {
     private final HttpClient client = HttpClient.newHttpClient();
     @TempDir
     Path state;
+    @TempDir
+    Path analysis;
 
     private void populate(Statement setup) throws Exception {
         for (String command : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
@@ -133,7 +135,8 @@ class MappingVersionsDorisTest {
     void twoServices_sharedLocalDirectory_allowOneWriterAndObserveCommittedVersionsWithoutRestart() throws Exception {
         withDatabase((url, setup) -> {
             populate(setup);
-            try (var first = start(url); var second = start(url)) {
+            // 只共享映射目录。异步作业卷由各实例独占，不能用它模拟共享元数据。
+            try (var first = start(url); var second = start(url, analysis.resolve("second"))) {
                 request(first, "PUT", "schema?expectedVersion=0", json.writeValueAsString(original()), 200);
                 assertEquals(1, request(second, "GET", "schema", "", 200).get("version").asInt());
                 try (var executor = Executors.newFixedThreadPool(2)) {
@@ -163,7 +166,12 @@ class MappingVersionsDorisTest {
     }
 
     private ServletWebServerApplicationContext start(String url) {
+        return start(url, analysis.resolve("first"));
+    }
+
+    private ServletWebServerApplicationContext start(String url, Path analysisDirectory) {
         return (ServletWebServerApplicationContext) SpringApplication.run(GraphServer.class,
+                "--graph.analysis.state-dir=" + analysisDirectory,
                 "--server.port=0", "--management.server.port=0", "--graph.http.username=", "--graph.http.password=", "--graph.bolt.port=0",
                 "--graph.state-dir=" + state, "--graph.jdbc-url=" + url, "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }

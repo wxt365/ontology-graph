@@ -138,7 +138,7 @@ class OfficialBoltLifecycleTest {
         when(service.schema("modern")).thenReturn(Optional.of(schema));
         // 约 7.8 MiB，低于公共执行器的 8 MiB 结果预算；隔离验证网络发送，不冒充真实 Doris 负载。
         var large = new GraphService.Result(1, List.of("value"), Collections.nCopies(500, List.of("x".repeat(16384))), false);
-        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class))).thenAnswer(invocation ->
+        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString())).thenAnswer(invocation ->
                 invocation.<String>getArgument(1).equals("large") ? large
                         : new GraphService.Result(1, List.of("value"), List.of(List.of(1L)), false));
         return service;
@@ -170,7 +170,7 @@ class OfficialBoltLifecycleTest {
         var a = new GraphValue.Vertex("modern/v:person:a", "a", List.of("person"), Map.of("name", "marko"));
         var b = new GraphValue.Vertex("modern/v:person:b", "b", List.of("person"), Map.of("name", "vadas"));
         var edge = new GraphValue.Edge("modern/e:knows:e", "e", "knows", a.elementId(), b.elementId(), Map.of("weight", 0.5));
-        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class))).thenAnswer(invocation -> {
+        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString())).thenAnswer(invocation -> {
             String query = invocation.getArgument(1);
             if (query.equals("invalid")) throw new IllegalArgumentException("无效查询");
             if (query.equals("graph")) return new GraphService.Result(1, List.of("a", "r", "p"),
@@ -371,7 +371,7 @@ class OfficialBoltLifecycleTest {
                 cancelled.countDown();
                 return null;
             }).when(statement).cancel();
-            when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class))).thenAnswer(invocation -> {
+            when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString())).thenAnswer(invocation -> {
                 if (invocation.<String>getArgument(1).equals("slow")) {
                     try {
                         Query.execute(connection, new Compiler.Plan("SELECT slow", List.of()), 5, invocation.getArgument(3));

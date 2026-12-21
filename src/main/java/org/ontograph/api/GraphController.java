@@ -272,14 +272,10 @@ class GraphController {
         // 一次请求只读取一次发布版本，查询计划和响应中的版本号使用同一份映射。
         try {
             String subject = request.getUserPrincipal() == null ? "anonymous-loopback" : request.getUserPrincipal().getName();
-            boolean asynchronous = org.ontograph.analysis.AnalysisProcedures.matches(body.cypher());
             if (request.getHeader(HttpExecutions.HEADER) == null)
-                return asynchronous ? service.query(schema(graph), body.cypher(), body.parameters(), new QueryCancellation(), subject)
-                        : service.query(schema(graph), body.cypher(), body.parameters());
+                return service.query(schema(graph), body.cypher(), body.parameters(), new QueryCancellation(), subject);
             return ExecutionRequests.run(executions, graph, request,
-                    cancellation -> asynchronous
-                            ? service.query(schema(graph), body.cypher(), body.parameters(), cancellation, subject)
-                            : service.query(schema(graph), body.cypher(), body.parameters(), cancellation));
+                    cancellation -> service.query(schema(graph), body.cypher(), body.parameters(), cancellation, subject));
         } catch (IllegalArgumentException e) {
             throw new Failure(400, "INVALID_QUERY", e.getMessage());
         }

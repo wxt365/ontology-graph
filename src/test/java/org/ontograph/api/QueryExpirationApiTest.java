@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
 import org.ontograph.api.execution.HttpExecutions;
-import org.ontograph.security.HttpAuthProperties;
 import org.ontograph.service.GraphService;
 import org.ontograph.workbench.QueryAssets;
 import org.ontograph.workbench.WorkbenchService;
@@ -32,8 +31,9 @@ class QueryExpirationApiTest {
         when(service.queryAsset("example", ID, 2L)).thenThrow(new QueryAssets.RevisionExpired());
         when(service.queryAsset("example", ID, 3L)).thenThrow(new IOException("不输出内部存储内容"));
         try (var validators = Validation.buildDefaultValidatorFactory()) {
-            var mvc = MockMvcBuilders.standaloneSetup(new WorkbenchController(service, graphs,
-                            new HttpAuthProperties(), json, validators.getValidator(), new HttpExecutions(8, 30000, 120000)))
+            var mvc = MockMvcBuilders.standaloneSetup(new QueryAssetController(service,
+                            new WorkbenchRequests(json, validators.getValidator(), HttpRequestLimits.DEFAULT),
+                            new HttpExecutions(8, 30000, 120000)))
                     .setControllerAdvice(new GraphErrors()).build();
             mvc.perform(get(QUERY).param("revision", "2"))
                     .andExpect(status().isGone()).andExpect(jsonPath("$.code").value("QUERY_REVISION_EXPIRED"));
@@ -58,8 +58,9 @@ class QueryExpirationApiTest {
                 .thenThrow(new QueryAssets.RevisionExpired());
         try (var validators = Validation.buildDefaultValidatorFactory()) {
             var executions = new HttpExecutions(8, 30000, 120000);
-            var mvc = MockMvcBuilders.standaloneSetup(new WorkbenchController(service, graphs,
-                                    new HttpAuthProperties(), json, validators.getValidator(), executions),
+            var mvc = MockMvcBuilders.standaloneSetup(new QueryAssetController(service,
+                            new WorkbenchRequests(json, validators.getValidator(), HttpRequestLimits.DEFAULT),
+                            executions),
                             new DashboardController(service, json, validators.getValidator(), executions))
                     .setControllerAdvice(new GraphErrors()).build();
             for (String action : new String[]{"inspect", "execute"}) {

@@ -1,0 +1,101 @@
+/* 编辑区沿用工作台配色，行号与补全说明不占额外卡片。 */
+.query-code-label {
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+.cypher-code {
+  border: 1px solid #cbd4d2;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.cypher-code:focus-within {
+  outline: 2px solid #126e65;
+  outline-offset: 1px;
+}
+.cypher-code .cm-editor {
+  height: 180px;
+  min-height: 144px;
+  max-height: 600px;
+  resize: vertical;
+  overflow: hidden;
+  font-size: 13px;
+}
+.cypher-code .cm-editor.cm-focused {
+  outline: none;
+}
+.cypher-code .cm-scroller {
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.7;
+}
+.cypher-code .cm-content {
+  padding: 12px 0;
+}
+.cypher-code .cm-line {
+  padding: 0 12px;
+}
+.cypher-code .cm-gutters {
+  background: #f7f9f8;
+  color: #78837f;
+  border-right: 1px solid var(--line);
+}
+.cypher-code .cm-gutterElement {
+  padding-left: 12px;
+  min-width: 32px;
+}
+.cypher-code .cm-activeLineGutter {
+  background: #e8efed;
+  color: #126e65;
+}
+.cypher-code .cm-selectionBackground,
+.cypher-code .cm-focused .cm-selectionBackground {
+  background: #cfe3dd;
+}
+.cypher-code .cm-tooltip-autocomplete {
+  border: 1px solid #cbd4d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #272c2f;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+  max-width: min(620px, 90vw);
+}
+.cypher-code .cm-tooltip-autocomplete ul {
+  font-family: inherit;
+  max-width: min(620px, 90vw);
+}
+.cypher-code .cm-tooltip-autocomplete ul li {
+  padding: 4px 8px;
+}
+.cypher-code .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: #e8efed;
+  color: #144c45;
+}
+.cypher-code .cm-completionDetail {
+  color: #63726e;
+  font-style: normal;
+  margin-left: 16px;
+}
+.cypher-editor-help {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cypher-editor-help .actions {
+  gap: 8px;
+}
+.cypher-editor-help button {
+  background: transparent;
+  border-color: transparent;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .cypher-editor-help .actions {
+    flex-wrap: wrap;
+  }
+}

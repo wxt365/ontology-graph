@@ -234,3 +234,18 @@ test("邻居返回嵌套结果与续页信息，路径和节点定位直接返�
   assert.throws(()=>check(path+'neighbors',{...page,nextCursor:1}));
   assert.throws(()=>check(path+'path',{...result,rows:[[]]}));
 });
+
+test("图名 analysis 不改变发布、看板及查询资产的响应类型", () => {
+  const base = "/workbench/api/graphs/analysis";
+  const receipt = {publicationId:"p", modelRevision:"m", expectedVersion:0, status:"COMMITTED", version:1};
+  check(base + "/publications/p", receipt);
+  check(base + "/dashboards/default", {revision:1, content:{title:"看板",cards:[]}});
+  assert.throws(() => check(base + "/queries/q", {}));
+});
+
+test("作业回执按完整路径及方法校验，不能用 deleted 字段代替作业状态", () => {
+  const path = "/workbench/api/graphs/g/analysis/queries/01234567-0000-4000-8000-000000000001";
+  assert.throws(() => decodeResponse(path, {deleted:true}, "GET"));
+  assert.throws(() => decodeResponse(path, {deleted:false}, "DELETE"));
+  assert.deepEqual(decodeResponse(path, {deleted:true}, "DELETE"), {deleted:true});
+});

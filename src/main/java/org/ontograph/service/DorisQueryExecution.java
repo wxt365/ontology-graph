@@ -28,6 +28,7 @@ import org.ontograph.executor.frontier.WeightedShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.executor.sql.GraphElements;
 import org.ontograph.executor.sql.Query;
+import org.ontograph.executor.sql.VertexBatches;
 import org.ontograph.exploration.ElementLookup;
 import org.ontograph.exploration.ReachabilityExploration;
 import org.ontograph.planner.ReachabilityProcedure;
@@ -62,6 +63,7 @@ final class DorisQueryExecution {
     private final LocalAnalysisLimits analysisLimits;
     private final QueryResultLimits resultLimits;
     private final Query.ExecutionLimits executionLimits;
+    private final VertexBatches vertexBatches = new VertexBatches();
     private final String instanceId;
 
     DorisQueryExecution(DataSource dataSource, Semaphore querySlots, QueryMetrics metrics,
@@ -236,17 +238,15 @@ final class DorisQueryExecution {
             long deadline = started + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(reachabilityLimits.timeoutMs());
             var analysisScope = new AnalysisScope(cancellation, System.nanoTime()
                     + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(analysisLimits.timeoutMs()), analysisLimits);
-            LocalGraphAnalysis.Request analysis = null;
-            Compiler.ReadQuery compiled = null;
-            ReachabilityExploration.Request reachability = null;
-            WeightedShortestPathProcedure.Options weighted = null;
+            PreparedQuery prepared;
             try (var phase = observation.phase(QueryObservation.Stage.COMPILE)) {
                 // 多取一行判断是否超过服务上限，调用方显式设置的较小LIMIT仍会生效。
                 var call = CypherSyntax.procedure(cypher);
                 if (call == null) {
-                    compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
+                    var compiled = Compiler.compile(published.schema(), cypher, arguments, resultLimits.probeRows(),
                             traversalLimits, shortestLimits, resultLimits.maxListValues());
                     observation.mode(compiled.execution());
+                    prepared = db -> executeCompiled(published, compiled, db, cancellation, observation, check);
                 } else if (LocalGraphProcedures.kind(call) != null) {
                     var options = LocalGraphProcedures.parse(call, arguments, executionLimits);
                     observation.localAnalysis(options.kind() == LocalGraphProcedures.Kind.JACCARD);
@@ -254,61 +254,77 @@ final class DorisQueryExecution {
                         throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "局部分析请求的映射版本与发布版本不一致");
                     analysisScope.count("RESULT_ROWS", resultLimits.maxResultRows(),
                             options.kind() == LocalGraphProcedures.Kind.JACCARD ? options.pairs().size() : 1);
-                    analysis = LocalGraphAnalysis.prepare(published.graph(), published.schema(), options, analysisScope);
+                    var analysis = LocalGraphAnalysis.prepare(published.graph(), published.schema(), options, analysisScope);
+                    prepared = db -> localAnalysis(published, analysis, db, analysisScope, observation, check);
                 } else if (WeightedShortestPathProcedure.matches(call)) {
                     observation.weightedPath();
-                    weighted = WeightedShortestPathProcedure.parse(call, arguments, resultLimits.maxListValues(), executionLimits);
+                    var weighted = WeightedShortestPathProcedure.parse(call, arguments, resultLimits.maxListValues(), executionLimits);
                     if (weighted.mappingVersion() != published.version())
                         throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "加权最短路径请求的映射版本与本次发布版本不一致");
+                    prepared = db -> weighted(published, weighted, db, cancellation, observation, check, started);
                 } else {
                     observation.reachability();
                     var options = ReachabilityProcedure.parse(call, arguments, reachabilityLimits,
                             resultLimits.maxListValues(), executionLimits);
                     if (options.mappingVersion() != published.version())
                         throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "影响范围请求的映射版本与本次发布版本不一致");
-                    reachability = ReachabilityExploration.prepare(published.graph(), published.schema(), options);
+                    var reachability = ReachabilityExploration.prepare(published.graph(), published.schema(), options);
                     MultiSourceReachability.check(cancellation, deadline, reachabilityLimits);
+                    prepared = db -> reachability(published, reachability, db, deadline, cancellation, observation, check);
                 }
                 phase.success();
             }
             cancellation.check();
             java.sql.Connection connection;
             try (var phase = observation.phase(QueryObservation.Stage.ACQUIRE)) {
-                connection = dataSource.getConnection(); phase.success();
+                long borrowing = System.nanoTime();
+                connection = dataSource.getConnection();
+                observation.borrowed(borrowing);
+                phase.success();
             }
             try (var owned = new ObservedConnection(connection, observation, cancellation)) {
                 cancellation.check();
-                if (analysis != null) return localAnalysis(published, analysis, owned.value(), analysisScope, observation, check);
-                if (weighted != null) return weighted(published, weighted, owned.value(), cancellation, observation, check, started);
-                if (reachability != null) return reachability(published, reachability, owned.value(), deadline, cancellation, observation, check);
-                List<List<Object>> rows;
-                try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
-                    if (check != null) check.validate(owned.value());
-                    rows = Query.execute(owned.value(), compiled.execution(), cancellation, executionLimits); phase.success();
-                }
-                try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
-                    String scope = java.util.Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(published.graph().getBytes(StandardCharsets.UTF_8)) + "/";
-                    var budget = resultBudget();
-                    // 按行转换并检查取消，避免为每个结果行反复创建流对象。
-                    int size = Math.min(rows.size(), resultLimits.maxResultRows());
-                    var result = new java.util.ArrayList<List<Object>>(size);
-                    for (int index = 0; index < size; index++) {
-                        cancellation.check();
-                        var row = rows.get(index);
-                        var normalized = new java.util.ArrayList<Object>(row.size());
-                        for (Object value : row) normalized.add(jsonValue(value, scope));
-                        budget.addRow(normalized);
-                        result.add(java.util.Collections.unmodifiableList(normalized));
-                    }
-                    cancellation.check();
-                    phase.success();
-                    return new Result(published.version(), compiled.columns(), List.copyOf(result),
-                            rows.size() > resultLimits.maxResultRows());
-                }
+                return prepared.run(owned.value());
             }
         } finally {
             if (admitted) querySlots.release();
+        }
+    }
+
+    /** 准入后只准备一种查询，借到连接后在原取消、预算和观测上下文中执行。 */
+    @FunctionalInterface
+    private interface PreparedQuery {
+        Result run(java.sql.Connection db) throws SQLException;
+    }
+
+    private Result executeCompiled(PublishedSchema published, Compiler.ReadQuery compiled, java.sql.Connection db,
+            QueryCancellation cancellation, QueryObservation observation, MappingCheck check) throws SQLException {
+        List<List<Object>> rows;
+        try (var phase = observation.phase(QueryObservation.Stage.EXECUTE)) {
+            if (check != null) check.validate(db);
+            rows = vertexBatches.execute(db, published.graph(), published.version(), compiled,
+                    cancellation, executionLimits, resultLimits.maxResultRows());
+            phase.success();
+        }
+        try (var phase = observation.phase(QueryObservation.Stage.NORMALIZE)) {
+            String scope = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(published.graph().getBytes(StandardCharsets.UTF_8)) + "/";
+            var budget = resultBudget();
+            // 按行转换并检查取消，避免为每个结果行反复创建流对象。
+            int size = Math.min(rows.size(), resultLimits.maxResultRows());
+            var result = new java.util.ArrayList<List<Object>>(size);
+            for (int index = 0; index < size; index++) {
+                cancellation.check();
+                var row = rows.get(index);
+                var normalized = new java.util.ArrayList<Object>(row.size());
+                for (Object value : row) normalized.add(jsonValue(value, scope));
+                budget.addRow(normalized);
+                result.add(java.util.Collections.unmodifiableList(normalized));
+            }
+            cancellation.check();
+            phase.success();
+            return new Result(published.version(), compiled.columns(), List.copyOf(result),
+                    rows.size() > resultLimits.maxResultRows());
         }
     }
 

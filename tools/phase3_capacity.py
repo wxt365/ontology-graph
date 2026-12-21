@@ -62,6 +62,8 @@ def execution_seconds(text):
     for stage in stages:
         values[stage] = metric(lines, name, 'stage="' + stage + '"')
     values['statement'] = metric(text, 'ontograph_doris_statement_duration_seconds_sum', 'outcome="success"')
+    for stage in ('borrow', 'first', 'drain'):
+        values[stage] = metric(text, 'ontograph_doris_jdbc_duration_seconds_sum', 'stage="' + stage + '"')
     if any(value is None for value in values.values()):
         raise AssertionError('执行阶段计时指标不完整')
     return values
@@ -110,6 +112,12 @@ class CapacityService(LdbcService):
                 raise RuntimeError('建库请求结果未知，缺少所有权确认，不能声明源端清理通过')
             return {'notCreated': True}
         return super().data(action, marker, *args)
+
+    def execution_snapshot(self):
+        status, raw = self.request(self.management, 'GET', '/actuator/prometheus')
+        if status != 200:
+            raise AssertionError('预热阶段计时读取失败')
+        return execution_seconds(raw.decode())
 
     def sample(self):
         values = super().sample()
@@ -227,10 +235,13 @@ def query(service, case, protocol, connection=None, tracked=False):
             rows = [[bolt_value(value) for value in record.values()] for record in result]
             result.consume()
         except Neo4jError as error:
-            if error.code in ('Neo.TransientError.General.DatabaseUnavailable',
-                              'Neo.TransientError.Request.NoThreadsAvailable'):
-                reason = 'bolt-worker' if error.code.endswith('NoThreadsAvailable') else 'query-admission'
-                raise QueryBusy((time.monotonic() - started) * 1000, reason) from None
+            # 同一个 DatabaseUnavailable 也可能来自排空、元数据故障或结果缓冲耗尽。
+            # 必须有查询额度拒绝的明确信号，未知原因按执行失败保留。
+            if error.code == 'Neo.TransientError.Request.NoThreadsAvailable':
+                raise QueryBusy((time.monotonic() - started) * 1000, 'bolt-worker') from None
+            if (error.code == 'Neo.TransientError.General.DatabaseUnavailable'
+                    and '并发查询已达到上限' in str(error.message)):
+                raise QueryBusy((time.monotonic() - started) * 1000, 'query-admission') from None
             raise CapacityFailure(case, protocol, None, error.code) from None
     try:
         verify(case, columns, rows)
@@ -251,12 +262,20 @@ def query(service, case, protocol, connection=None, tracked=False):
 def warm_up(service, cases):
     """每个用例/协议完整执行一次；慢查询不能因固定短时窗而永远无法完成预热覆盖。"""
     values = []
+    # 独占服务仅在串行预热中可按用例归因，混合并发窗口仍取整体差值。
+    before = service.execution_snapshot()
     for case in cases:
-        elapsed, _ = query(service, case, 'rest')
-        values.append({'id': case['id'], 'protocol': 'rest', 'elapsedMs': elapsed})
-        with service.bolt_driver.session(database=GRAPH) as session:
-            elapsed, _ = query(service, case, 'bolt', session)
-        values.append({'id': case['id'], 'protocol': 'bolt', 'elapsedMs': elapsed})
+        for protocol in ('rest', 'bolt'):
+            if protocol == 'rest':
+                elapsed, _ = query(service, case, protocol)
+            else:
+                with service.bolt_driver.session(database=GRAPH) as session:
+                    elapsed, _ = query(service, case, protocol, session)
+            after = service.execution_snapshot()
+            stages = {key: (value - before[key]) * 1000 for key, value in after.items()}
+            stages['admissionEstimate'] = max(0, stages['acquire'] - stages['borrow'])
+            values.append(dict(id=case['id'], protocol=protocol, elapsedMs=elapsed, stagesMs=stages))
+            before = after
     return {'status': 'PASS', 'method': 'one-complete-pass-per-case-and-protocol', 'cases': values}
 
 

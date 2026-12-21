@@ -19,8 +19,12 @@ class AnalysisStoreTest {
     private final Schema schema = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of())),
             Map.of("R", new Schema.Mapping("relations", "id", "P", "P", "src", "dst", Map.of())));
     private AnalysisJob.Record record(String id, AnalysisJob.State state, AnalysisJob.ResultInfo result) {
+        return record(id, state, result, "user");
+    }
+
+    private AnalysisJob.Record record(String id, AnalysisJob.State state, AnalysisJob.ResultInfo result, String subject) {
         String now = Instant.now().toString();
-        return new AnalysisJob.Record(1, id, "g", "local", "00000000-0000-0000-0000-000000000001", "user",
+        return new AnalysisJob.Record(1, id, "g", "local", "00000000-0000-0000-0000-000000000001", subject,
                 new WccProjection(1, List.of("P"), List.of("R"), null), schema, now, now,
                 state.terminal() ? Instant.now().plusSeconds(60).toString() : null, state,
                 new AnalysisJob.Progress(0, 0, 0, 0, 0, Map.of("load", 3L, "compute", 1L, "write", 1L)), null, result);
@@ -107,15 +111,19 @@ class AnalysisStoreTest {
                 case "ROW_BYTES" -> small(256, 16L * 1024 * 1024, 1024 * 1024, 32L * 1024 * 1024);
                 case "WORK_BYTES" -> small(256, 256, 1024 * 1024, 32L * 1024 * 1024);
                 case "RESULT_BYTES" -> small(256, 16L * 1024 * 1024, 256, 32L * 1024 * 1024);
-                default -> small(256, 16L * 1024 * 1024, 256, 4L * 1024 * 1024);
+                // 给初始记录留足预算，但不足以再容纳一页结果。
+                default -> small(256, 16L * 1024 * 1024, 4096, 8L * 1024 * 1024 + 1200);
             };
             Path path = root.resolve(constraint);
             String id = UUID.randomUUID().toString();
             try (var store = new AnalysisStore(path, json, limits)) {
                 store.save(record(id, AnalysisJob.State.WRITING, null));
                 var rows = new ArrayList<WccEngine.Row>();
-                for (int i = 0; i < (constraint.equals("DISK_BYTES") ? 1 : 10); i++)
-                    rows.add(new WccEngine.Row(constraint.equals("ROW_BYTES") ? "v".repeat(400) : "vertex" + i + "x".repeat(24), "v", 1));
+                String suffix = "x".repeat(constraint.equals("DISK_BYTES") ? 160 : 24);
+                for (int i = 0; i < 10; i++) {
+                    String vertex = constraint.equals("ROW_BYTES") ? "v".repeat(400) : "vertex" + i + suffix;
+                    rows.add(new WccEngine.Row(vertex, "v", 1));
+                }
                 var run = new AnalysisRun(limits, new QueryCancellation(), ignored -> {});
                 var error = assertThrows(AnalysisFailure.class, () -> store.results(id,
                         new WccEngine.Result(rows, 10, "v1:" + "a".repeat(64)), "b".repeat(64), run));
@@ -146,4 +154,81 @@ class AnalysisStoreTest {
         assertEquals("{}", Files.readString(unmarked.resolve("unknown.json")));
     }
 
+
+    @Test
+    void save_rejectedFirstRecord_doesNotConsumeJobQuota() throws Exception {
+        String id = UUID.randomUUID().toString();
+        String next = UUID.randomUUID().toString();
+        // 仅有一个作业名额。预留之外的空间足以接收普通记录，但容不下合法的长主体。
+        var limits = small(256, 1024, 512, 8L * 1024 * 1024 + 1800);
+        var accepted = record(next, AnalysisJob.State.CANCELLED, null);
+        try (var store = new AnalysisStore(root, json, limits)) {
+            var failure = assertThrows(AnalysisFailure.class,
+                    () -> store.save(record(id, AnalysisJob.State.QUEUED, null, "测".repeat(800))));
+            assertEquals("DISK_BYTES", failure.detail().constraint());
+            assertTrue(store.ids().isEmpty());
+            assertFalse(Files.exists(root.resolve(id)));
+            store.save(accepted);
+            assertEquals(List.of(next), store.ids());
+        }
+        try (var store = new AnalysisStore(root, json, limits)) {
+            assertEquals(accepted, store.find(next));
+            assertNull(store.find(id));
+        }
+    }
+
+    @Test
+    void recovery_onlyRemovesOwnedTemporaryFiles() throws Exception {
+        String id = UUID.randomUUID().toString();
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT)) {
+            store.save(record(id, AnalysisJob.State.QUEUED, null));
+        }
+        Path orphan = Files.createFile(root.resolve(id).resolve(".tmp-" + UUID.randomUUID()));
+        Path unknown = Files.createFile(root.resolve(".tmp-user"));
+        Path nested = Files.createFile(Files.createDirectory(root.resolve(".other")).resolve(".tmp-" + UUID.randomUUID()));
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT)) {
+            assertFalse(Files.exists(orphan));
+            assertTrue(Files.exists(unknown));
+            assertTrue(Files.exists(nested));
+            assertEquals(AnalysisJob.State.INTERRUPTED, store.find(id).state());
+        }
+    }
+
+    @Test
+    void capacity_insufficientTerminalReserve_rejectedBeforeStartup() {
+        assertThrows(IllegalArgumentException.class,
+                () -> AnalysisStore.validateCapacity(small(256, 1024, 512, 8L * 1024 * 1024)));
+        AnalysisStore.validateCapacity(AnalysisProperties.DEFAULT);
+    }
+
+    @Test
+    void entries_resultPagesAndDeletionProofs_stayRecoverableAtLimit() throws Exception {
+        String id = UUID.randomUUID().toString();
+        // 根、锁、格式、目录、记录、结果页及一次替换或删除的预留空间。
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT, 7)) {
+            store.save(record(id, AnalysisJob.State.WRITING, null));
+            var result = new WccEngine.Result(List.of(new WccEngine.Row("p", "p", 1)), 1, "v1:" + "a".repeat(64));
+            var info = store.results(id, result, "b".repeat(64), run());
+            store.save(record(id, AnalysisJob.State.SUCCEEDED, info));
+            var rejected = assertThrows(AnalysisFailure.class,
+                    () -> store.save(record(UUID.randomUUID().toString(), AnalysisJob.State.QUEUED, null)));
+            assertEquals("DIRECTORY_ENTRIES", rejected.detail().constraint());
+            assertEquals(List.of(id), store.ids());
+        }
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT, 7)) {
+            assertEquals(1, store.page(store.find(id), null, 100).rows().size());
+            store.delete(id);
+            assertTrue(store.deleted(id, "g", "user"));
+            String next = UUID.randomUUID().toString();
+            store.save(record(next, AnalysisJob.State.WRITING, null));
+            var result = new WccEngine.Result(List.of(new WccEngine.Row("p", "p", 1)), 1, "v1:" + "a".repeat(64));
+            var rejected = assertThrows(AnalysisFailure.class,
+                    () -> store.results(next, result, "b".repeat(64), run()));
+            assertEquals("DIRECTORY_ENTRIES", rejected.detail().constraint());
+        }
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT, 7)) {
+            assertTrue(store.deleted(id, "g", "user"));
+            assertEquals(AnalysisJob.State.INTERRUPTED, store.find(store.ids().getFirst()).state());
+        }
+    }
 }

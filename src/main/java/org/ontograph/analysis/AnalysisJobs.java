@@ -44,6 +44,10 @@ public final class AnalysisJobs implements AutoCloseable {
     private final ThreadPoolExecutor executor;
     private final ScheduledExecutorService maintenance;
     private final Map<String, Task> active = new HashMap<>();
+    /** 读取不可变结果时仅固定当前作业，避免大页解码持有整个节点的调度锁。 */
+    private final Map<String, Integer> readers = new HashMap<>();
+    // 已过期的状态可能长期保留；只在清理成功后跳过后续目录扫描和同步。
+    private final Set<String> expiredCleaned = new HashSet<>();
     private volatile boolean closing;
     private volatile boolean storageHealthy = true;
 
@@ -59,6 +63,18 @@ public final class AnalysisJobs implements AutoCloseable {
     AnalysisJobs(AnalysisProperties limits, javax.sql.DataSource source, ObjectMapper json, Path metadataRoot,
                  org.ontograph.metadata.storage.MetadataDatabase database, WorkAdmission admission,
                  ClusterProperties cluster, InstanceIdentity identity, MeterRegistry metrics) throws IOException {
+        this(limits, source, json, metadataRoot, database, admission, cluster, identity, metrics, AnalysisStore::new);
+    }
+
+    /** 允许在独占目录中精确验证原子提交失败和慢读；生产入口始终使用真实存储。 */
+    @FunctionalInterface
+    interface StoreFactory {
+        AnalysisStore open(Path root, ObjectMapper json, AnalysisProperties limits) throws IOException;
+    }
+
+    AnalysisJobs(AnalysisProperties limits, javax.sql.DataSource source, ObjectMapper json, Path metadataRoot,
+                 org.ontograph.metadata.storage.MetadataDatabase database, WorkAdmission admission,
+                 ClusterProperties cluster, InstanceIdentity identity, MeterRegistry metrics, StoreFactory stores) throws IOException {
         this.limits = limits;
         this.source = source;
         this.admission = admission;
@@ -72,7 +88,8 @@ public final class AnalysisJobs implements AutoCloseable {
         Path realState = canonical(state), realArtifacts = canonical(artifacts);
         if (realArtifacts.startsWith(realState) || realState.startsWith(realArtifacts))
             throw new IllegalArgumentException("graph.analysis.state-dir须与元数据目录分离，不能嵌套");
-        store = new AnalysisStore(artifacts.resolve(ownerNode), json, limits);
+        AnalysisStore.validateCapacity(limits);
+        store = stores.open(artifacts.resolve(ownerNode), json, limits);
         BlockingQueue<Runnable> queue = limits.maxQueued() == 0 ? new SynchronousQueue<>() : new ArrayBlockingQueue<>(limits.maxQueued());
         executor = new ThreadPoolExecutor(limits.workers(), limits.workers(), 0, TimeUnit.MILLISECONDS, queue,
                 Thread.ofPlatform().name("ontograph-analysis-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
@@ -116,7 +133,7 @@ public final class AnalysisJobs implements AutoCloseable {
             throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "实例当前不接受新图分析作业");
         if (active.size() >= limits.workers() + limits.maxQueued())
             throw new AnalysisFailure(503, "ANALYSIS_BUSY", "后台运行及排队额度已满，不自动重试作业");
-        AnalysisFailure.limit("JOBS", limits.maxJobs(), store.ids().size() + 1L);
+        AnalysisFailure.limit("JOBS", limits.maxJobs(), store.size() + 1L);
         var published = mappings.current(graph);
         if (published == null) throw new MetadataFailure(MetadataFailure.Reason.GRAPH_NOT_FOUND, "图尚未发布");
         if (published.version() != projection.mappingVersion())
@@ -125,7 +142,13 @@ public final class AnalysisJobs implements AutoCloseable {
         String now = Instant.now().toString();
         var record = new AnalysisJob.Record(AnalysisJob.FORMAT, id, graph, ownerNode, instance, subject, projection,
                 schema, now, now, null, AnalysisJob.State.QUEUED, AnalysisJob.Progress.EMPTY, null, null);
-        store.save(record);
+        try {
+            store.save(record);
+        } catch (IOException error) {
+            // 原子移动后的目录同步也可能失败，保留原标识，交由维护线程检查磁盘状态。
+            storageFailed();
+            throw error;
+        }
         var task = new Task(id);
         active.put(id, task);
         try { executor.execute(task); }
@@ -141,7 +164,7 @@ public final class AnalysisJobs implements AutoCloseable {
         return AnalysisJob.status(expire(required(graph, owner, id, subject)));
     }
 
-    public synchronized AnalysisJob.Listing list(String graph, String owner, String subject, String after, int limit) throws IOException {
+    public AnalysisJob.Listing list(String graph, String owner, String subject, String after, int limit) throws IOException {
         MappingStore.validateGraph(graph);
         if (!ownerNode.equals(owner)) throw new AnalysisFailure(409, "ANALYSIS_OWNER", "请选择作业所属节点");
         if (after != null) SchemaPublication.validateId(after);
@@ -151,14 +174,24 @@ public final class AnalysisJobs implements AutoCloseable {
         int scanned = 0;
         // 页游标按扫描槽位前进，跨图/主体条目也消耗扫描额度，不无界读完整正文。
         int scanLimit = Math.min(400, Math.max(20, limit * 4));
-        for (String id : store.ids()) {
-            if (after != null && id.compareTo(after) <= 0) continue;
+        for (String id : store.idsAfter(after, scanLimit + 1)) {
             if (result.size() == limit || scanned == scanLimit)
                 return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, last);
             scanned++; last = id;
+            if (closing) throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "作业服务正在关闭");
             var record = store.find(id);
             if (record == null || !record.graph().equals(graph) || !record.subject().equals(subject)) continue;
-            result.add(AnalysisJob.status(expire(record)));
+            if (due(record)) {
+                // 只在过期转换时竞争调度锁。锁外读到的记录可能已删除，不能用旧快照回写。
+                synchronized (this) {
+                    if (closing) throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "作业服务正在关闭");
+                    record = store.find(id);
+                    if (record == null) continue;
+                    requireScope(record, graph, subject);
+                    record = expire(record);
+                }
+            }
+            result.add(AnalysisJob.status(record));
         }
         return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, null);
     }
@@ -172,23 +205,48 @@ public final class AnalysisJobs implements AutoCloseable {
         store.save(record);
         task.cancellation.cancel();
         if (executor.remove(task)) {
-            store.discardResults(id);
-            record = change(record, AnalysisJob.State.CANCELLED, record.progress(), null, null);
-            store.save(record); active.remove(id);
+            // 任务已成功离队，工作线程不会再执行 finally。终态写失败时交给维护线程恢复。
+            try {
+                store.discardResults(id);
+                record = change(record, AnalysisJob.State.CANCELLED, record.progress(), null, null);
+                store.save(record);
+            } catch (IOException | RuntimeException error) {
+                storageFailed();
+                throw error;
+            } finally {
+                active.remove(id);
+            }
         }
         return AnalysisJob.status(record);
     }
 
-    public synchronized AnalysisJob.Page page(String graph, String owner, String id, String subject,
-                                               String after, int limit) throws IOException {
-        return store.page(expire(required(graph, owner, id, subject)), after, limit);
+    public AnalysisJob.Page page(String graph, String owner, String id, String subject,
+                                 String after, int limit) throws IOException {
+        AnalysisJob.Record job;
+        synchronized (this) {
+            if (closing) throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "作业服务正在关闭");
+            job = expire(required(graph, owner, id, subject));
+            if (job.state() != AnalysisJob.State.SUCCEEDED) return store.page(job, after, limit);
+            readers.merge(id, 1, Integer::sum);
+        }
+        try {
+            return store.page(job, after, limit);
+        } finally {
+            synchronized (this) {
+                readers.compute(id, (key, count) -> count == 1 ? null : count - 1);
+                if (closing && readers.isEmpty()) notifyAll();
+            }
+        }
     }
 
     public synchronized void delete(String graph, String owner, String id, String subject) throws IOException {
         var value = required(graph, owner, id, subject);
         if (!value.state().terminal() || active.containsKey(id))
             throw new AnalysisFailure(409, "ANALYSIS_ACTIVE", "活动作业须先取消并确认终态，不能直接删除");
+        if (readers.containsKey(id))
+            throw new AnalysisFailure(409, "ANALYSIS_READING", "结果页正在读取，请稍后再删除");
         store.delete(id);
+        expiredCleaned.remove(id);
     }
 
     private void validate(String graph, String owner, String id, String subject) {
@@ -209,48 +267,70 @@ public final class AnalysisJobs implements AutoCloseable {
             throw new AnalysisFailure(404, "ANALYSIS_NOT_FOUND", "作业不存在或不属于当前主体和图");
     }
 
+    private static boolean due(AnalysisJob.Record record) {
+        return record.state().terminal() && record.state() != AnalysisJob.State.EXPIRED && record.expiresAt() != null
+                && !Instant.now().isBefore(Instant.parse(record.expiresAt()));
+    }
+
     private AnalysisJob.Record expire(AnalysisJob.Record record) throws IOException {
-        if (record.state().terminal() && record.state() != AnalysisJob.State.EXPIRED && record.expiresAt() != null
-                && !Instant.now().isBefore(Instant.parse(record.expiresAt()))) {
+        if (due(record)) {
             // 先撤销成功可读标记，再清理结果；任意中断均可在下轮继续，不出现成功空结果。
             record = change(record, AnalysisJob.State.EXPIRED, record.progress(), record.failure(), null);
-            store.save(record); store.discardResults(record.id());
-        } else if (record.state() == AnalysisJob.State.EXPIRED) store.discardResults(record.id());
+            store.save(record);
+        }
+        if (record.state() == AnalysisJob.State.EXPIRED && !readers.containsKey(record.id())
+                && !expiredCleaned.contains(record.id())) {
+            store.discardResults(record.id());
+            expiredCleaned.add(record.id());
+        }
         return record;
     }
 
     private void maintainSafely() {
-        synchronized (this) {
-            if (closing) return;
-            try {
-                var ids = store.ids();
-                int start = maintenanceAfter == null ? 0 : Collections.binarySearch(ids, maintenanceAfter);
-                if (maintenanceAfter != null) start = start < 0 ? -start - 1 : start + 1;
-                int end = Math.min(ids.size(), start + MAINTENANCE_BATCH);
-                for (int index = start; index < end; index++) {
-                    String id = ids.get(index); maintenanceAfter = id;
+        try {
+            var ids = store.idsAfter(maintenanceAfter, MAINTENANCE_BATCH + 1);
+            int end = Math.min(ids.size(), MAINTENANCE_BATCH);
+            for (int index = 0; index < end; index++) {
+                // 每条作业单独进行状态转换，取消和提交无需等整批维护结束。
+                synchronized (this) {
+                    if (closing) return;
+                    maintenanceAfter = ids.get(index);
                     try {
-                        var record = store.find(id);
-                        if (record != null && !active.containsKey(id)) {
-                            if (!record.state().terminal()) {
-                                store.discardResults(id);
-                                store.save(change(record, AnalysisJob.State.INTERRUPTED, record.progress(),
-                                        new AnalysisJob.Failure("STATE_PERSISTENCE_INTERRUPTED", null, null, null), null));
-                            } else expire(record);
-                        }
+                        maintain(maintenanceAfter);
                     } catch (IOException | RuntimeException error) {
-                        maintenanceSweepFailed = true; storageHealthy = false;
-                        LOG.warn("图分析作业维护失败 jobId={} type={}", id, error.getClass().getSimpleName());
+                        storageFailed();
+                        LOG.warn("图分析作业维护失败 jobId={} type={}", maintenanceAfter, error.getClass().getSimpleName());
                     }
                 }
-                if (end == ids.size()) {
-                    storageHealthy = !maintenanceSweepFailed;
-                    maintenanceAfter = null; maintenanceSweepFailed = false;
-                }
-            } catch (IOException | RuntimeException error) {
-                storageHealthy = false; maintenanceSweepFailed = true;
-                LOG.warn("图分析保留维护失败，暂停新作业 type={}", error.getClass().getSimpleName());
             }
+            if (end == ids.size()) {
+                synchronized (this) {
+                    storageHealthy = !maintenanceSweepFailed;
+                    maintenanceAfter = null;
+                    maintenanceSweepFailed = false;
+                }
+            }
+        } catch (RuntimeException error) {
+            storageFailed();
+            LOG.warn("图分析保留维护失败，暂停新作业 type={}", error.getClass().getSimpleName());
+        }
+    }
+
+    private synchronized void storageFailed() {
+        storageHealthy = false;
+        maintenanceSweepFailed = true;
+    }
+
+    private void maintain(String id) throws IOException {
+        if (active.containsKey(id)) return;
+        var record = store.find(id);
+        if (record == null) return;
+        if (record.state().terminal()) {
+            expire(record);
+        } else {
+            store.discardResults(id);
+            store.save(change(record, AnalysisJob.State.INTERRUPTED, record.progress(),
+                    new AnalysisJob.Failure("STATE_PERSISTENCE_INTERRUPTED", null, null, null), null));
         }
     }
 
@@ -328,7 +408,7 @@ public final class AnalysisJobs implements AutoCloseable {
                                     run.snapshot(), detail, null));
                         }
                     } catch (IOException | RuntimeException persistence) {
-                        storageHealthy = false;
+                        storageFailed();
                         LOG.warn("图分析终态落盘失败 jobId={} type={}", id, persistence.getClass().getSimpleName());
                     }
                 }
@@ -357,7 +437,17 @@ public final class AnalysisJobs implements AutoCloseable {
         maintenance.shutdownNow();
         executor.shutdown();
         boolean finished;
-        try { finished = executor.awaitTermination(limits.shutdownMs(), TimeUnit.MILLISECONDS); }
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(limits.shutdownMs());
+        try {
+            finished = executor.awaitTermination(limits.shutdownMs(), TimeUnit.MILLISECONDS);
+            synchronized (this) {
+                while (finished && !readers.isEmpty()) {
+                    long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0) { finished = false; break; }
+                    TimeUnit.NANOSECONDS.timedWait(this, remaining);
+                }
+            }
+        }
         catch (InterruptedException error) { Thread.currentThread().interrupt(); finished = false; }
         if (!finished) {
             executor.shutdownNow();

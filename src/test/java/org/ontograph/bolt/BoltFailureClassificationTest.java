@@ -41,7 +41,7 @@ class BoltFailureClassificationTest {
         when(login.subject().getAuthenticationResult()).thenReturn(AuthenticationResult.SUCCESS);
         for (int i = 0; i < errors.size(); i++) {
             var error = errors.get(i);
-            doAnswer(call -> { throw error; }).when(service).query(eq(published), anyString(), anyMap(), any());
+            doAnswer(call -> { throw error; }).when(service).query(eq(published), anyString(), anyMap(), any(), anyString());
             var tx = database.beginTransaction(KernelTransaction.Type.IMPLICIT, login, null, List.of(), null,
                     org.neo4j.boltmessages.AccessMode.READ, Map.of(), null, null);
             var wrapped = assertThrows(QueryExecutionKernelException.class,

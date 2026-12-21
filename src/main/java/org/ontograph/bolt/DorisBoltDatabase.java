@@ -105,9 +105,7 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 reserved = true;
                 lease = metrics.reserve();
                 var parameters = BoltQueryParameters.decode(arguments);
-                var result = org.ontograph.analysis.AnalysisProcedures.matches(cypher)
-                        ? service.query(published, cypher, parameters, cancellation, subject)
-                        : service.query(published, cypher, parameters, cancellation);
+                var result = service.query(published, cypher, parameters, cancellation, subject);
                 cancellation.check();
                 var execution = new Execution(result, subscriber, cancellation, lease);
                 reserved = false; // 结果对象接管额度；其 close 负责归还。

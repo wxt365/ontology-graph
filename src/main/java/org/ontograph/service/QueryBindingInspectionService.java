@@ -187,7 +187,7 @@ final class QueryBindingInspectionService {
                 throw new IllegalArgumentException("影响范围options.mappingVersion与当前映射不同，请显式更新参数并核对口径");
             return new AssetAnalysis(ReachabilityAssets.bindings(graph, schema, options), syntax.parameters());
         }
-        var analysis = Compiler.analyze(schema, cypher, parameters, resultLimits.probeRows(),
+        var analysis = Compiler.analyzeParsed(schema, syntax, parameters, resultLimits.probeRows(),
                 traversalLimits, shortestLimits, resultLimits.maxListValues());
         return new AssetAnalysis(analysis.bindings(), analysis.parameters());
     }

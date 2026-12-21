@@ -29,7 +29,7 @@ class BoltServerTest {
         when(service.schema("modern")).thenReturn(Optional.of(schema));
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(service.query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class))).thenAnswer(call -> {
+        when(service.query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class), anyString())).thenAnswer(call -> {
             entered.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS), "未释放受控查询");
             return new GraphService.Result(1, List.of("n"), List.of(List.of(1L)), false);
@@ -57,12 +57,12 @@ class BoltServerTest {
                             () -> session.run("rejected").consume());
                     assertEquals("Neo.TransientError.Request.NoThreadsAvailable", failure.code());
                 }
-                verify(service, never()).query(eq(schema), eq("rejected"), anyMap(), any(QueryCancellation.class));
+                verify(service, never()).query(eq(schema), eq("rejected"), anyMap(), any(QueryCancellation.class), anyString());
             } finally {
                 release.countDown();
             }
             assertEquals(1L, query.get(5, TimeUnit.SECONDS));
-            verify(service, times(1)).query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class));
+            verify(service, times(1)).query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class), anyString());
         } finally {
             release.countDown();
             server.stop();
@@ -77,7 +77,7 @@ class BoltServerTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class)))
+        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString()))
                 .thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1L), List.of(2L)), false));
         var properties = new org.ontograph.cluster.ClusterProperties(false, "", Map.of(), 1000, 15000, 3600000, 60000, 60000, 8);
         var admission = new org.ontograph.cluster.WorkAdmission(properties);
@@ -89,7 +89,7 @@ class BoltServerTest {
             admission.drain();
             assertThrows(org.neo4j.driver.exceptions.TransientException.class, () -> second.run("query").consume());
             assertEquals(2, pending.list().size());
-            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class));
+            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString());
         } finally {
             server.stop();
         }
@@ -107,13 +107,13 @@ class BoltServerTest {
                 doThrow(new MetadataFailure(reason, "元数据暂不可用")).when(service).schema("modern");
                 var error = assertThrows(org.neo4j.driver.exceptions.TransientException.class, () -> session.run("query").consume());
                 assertEquals("Neo.TransientError.General.DatabaseUnavailable", error.code());
-                verify(service, never()).query(any(GraphService.PublishedSchema.class), anyString(), anyMap(), any(QueryCancellation.class));
+                verify(service, never()).query(any(GraphService.PublishedSchema.class), anyString(), anyMap(), any(QueryCancellation.class), anyString());
             }
             doReturn(Optional.of(schema)).when(service).schema("modern");
-            when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class)))
+            when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString()))
                     .thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1L)), false));
             assertEquals(1, session.run("query").single().get("n").asLong());
-            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class));
+            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString());
         } finally {
             server.stop();
         }
@@ -159,7 +159,7 @@ class BoltServerTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class))).thenAnswer(invocation -> {
+        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class), anyString())).thenAnswer(invocation -> {
             Object second = invocation.<String>getArgument(1).equals("invalid") ? new Object()
                     : new java.math.BigDecimal("12345678901234567890.123456789");
             return new GraphService.Result(1, List.of("value"), List.of(List.of(1L), List.of(second)), false);
@@ -189,7 +189,7 @@ class BoltServerTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(7, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class))).thenAnswer(invocation -> {
+        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class), anyString())).thenAnswer(invocation -> {
             Map<String, Object> parameters = invocation.getArgument(2);
             return new GraphService.Result(7, List.of("name", "index"),
                     List.of(List.of(parameters.get("name"), 1L), List.of("second", 2L), List.of("third", 3L)), false);
@@ -208,7 +208,7 @@ class BoltServerTest {
                 assertEquals("中文", rows.get(0).get("name").asString());
                 assertEquals(3L, rows.get(2).get("index").asLong());
             }
-            verify(service).query(eq(schema), anyString(), eq(Map.of("name", "中文")), any(org.ontograph.executor.QueryCancellation.class));
+            verify(service).query(eq(schema), anyString(), eq(Map.of("name", "中文")), any(org.ontograph.executor.QueryCancellation.class), anyString());
         } finally {
             server.stop();
         }
@@ -219,7 +219,7 @@ class BoltServerTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class))).thenAnswer(invocation -> {
+        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class), anyString())).thenAnswer(invocation -> {
             if (invocation.<String>getArgument(1).equals("invalid"))
                 throw new IllegalArgumentException("查询语法错误");
             return new GraphService.Result(1, List.of("n"), List.of(List.of(1L), List.of(2L)), false);
@@ -317,7 +317,7 @@ class BoltServerTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class)))
+        when(service.query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class), anyString()))
                 .thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1L), List.of(2L), List.of(3L)), false));
         var options = options();
         options.setMaxBufferedResults(1);
@@ -332,7 +332,7 @@ class BoltServerTest {
             assertEquals(1, registry.get("ontograph.bolt.results.buffered").gauge().value());
             assertTrue(registry.get("ontograph.bolt.rows.buffered").gauge().value() > 0);
             assertThrows(org.neo4j.driver.exceptions.TransientException.class, () -> second.run("query").consume());
-            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class));
+            verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(org.ontograph.executor.QueryCancellation.class), anyString());
             assertEquals(1, registry.get("ontograph.bolt.results.rejected").counter().count());
             pending.consume();
             assertEquals(0, registry.get("ontograph.bolt.rows.buffered").gauge().value());

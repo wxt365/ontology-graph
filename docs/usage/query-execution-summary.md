@@ -30,7 +30,7 @@ Authorization: Basic ...
 | backfillMs | 实际属性回填SQL与读取的累计时间，是execute的子项，不再加到总时间；未记录到回填时为null |
 | sqlAttempts | 实际JDBC计划尝试数，包含prepare/绑定失败的尝试 |
 | sqlExecutions | 实际调用executeQuery的次数，不证明Doris已接收或成功完成 |
-| jdbcRows | 已经通过ResultSet.next读取的记录数，包括前置元数据、种子、邻接、候选和回填，失败也保留已读取部分 |
+| jdbcRows | 已读取的 JDBC 物理行数，包括前置元数据、种子、邻接、候选和回填。失败也保留已读取部分。[批量传输](execution-observation.md#jdbc-与取消)时一行可包含多条逻辑记录 |
 | work | 既有种子/状态/层次/完整候选等工作量，另含实际邻接JDBC记录与SQL调用累计量 |
 | layers / omittedLayers | 按执行顺序保留前N层明细，默认128，可通过graph.diagnostics.max-detail-layers调整；超过时明确省略数量，累计工作量仍保留 |
 | failure | 安全错误类别、失败阶段、失败层序号，以及由本地预算检查直接提供的结构化限制 |

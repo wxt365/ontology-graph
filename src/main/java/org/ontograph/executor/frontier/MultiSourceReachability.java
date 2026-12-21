@@ -12,6 +12,7 @@ import org.ontograph.metadata.Schema;
 import org.ontograph.model.GraphValue;
 import org.ontograph.observability.QueryObservation.Work;
 import org.ontograph.observability.QuerySummary;
+import org.ontograph.planner.Compiler;
 
 /** 请求内的多源分层搜索，只保留最短距离及一个稳定来源，不保存或枚举完整路径。 */
 public final class MultiSourceReachability {
@@ -112,7 +113,12 @@ public final class MultiSourceReachability {
                                 var pairs = runner.run(ReachabilitySql.incident(schema, expansion, batch, remaining));
                                 rows = orient(pairs, batch, remaining, cancellation, deadline, limits);
                             } else if (projection != null) rows = projectedBatch(projection, batch);
-                            else rows = runner.run(ReachabilitySql.neighbors(schema, expansion, batch, remaining));
+                            else {
+                                var plan = ReachabilitySql.neighbors(schema, expansion, batch, remaining);
+                                rows = !edge.from().equals(edge.to()) && integerPair(edge, columns)
+                                        ? readIntegerPairs(plan, remaining, runner, executionLimits, cancellation, deadline, limits)
+                                        : runner.run(plan);
+                            }
                             var bufferBudget = new Query.ResultBudget(executionLimits);
                             for (var row : rows) {
                                 check(cancellation, deadline, limits);
@@ -197,7 +203,8 @@ public final class MultiSourceReachability {
                 bytes.maxResultBytes() / PAIR_BYTES - 1);
         if (maximum < limits.batchSize()) return null;
         var expansion = TraversalSql.expansions(schema, segment, schema.identityLabel(edge.from())).getFirst();
-        var pairs = runner.run(ReachabilitySql.projection(schema, expansion, maximum));
+        var plan = ReachabilitySql.projection(schema, expansion, maximum);
+        var pairs = readIntegerPairs(plan, maximum, runner, bytes, cancellation, deadline, limits);
         if (pairs.size() > maximum) return null;
         var index = new HashMap<String, List<List<Object>>>();
         for (var pair : pairs) {
@@ -208,9 +215,29 @@ public final class MultiSourceReachability {
     }
 
     private static boolean integerPair(Schema.Mapping edge, Map<String, Map<String, String>> columns) {
-        if (edge.sources().size() != 1 || !columns.containsKey(edge.table())) return false;
-        String type = columns.get(edge.table()).get(edge.sources().getFirst());
+        if (edge.sources().size() != 1 || edge.targets().size() != 1) return false;
+        var types = columns.get(edge.table());
+        return types != null && signedInteger(types.get(edge.sources().getFirst()))
+                && signedInteger(types.get(edge.targets().getFirst()));
+    }
+
+    private static boolean signedInteger(String type) {
         return type != null && type.toLowerCase(Locale.ROOT).matches("(tinyint|smallint|int|bigint)(\\(\\d+\\))?");
+    }
+
+    private static List<List<Object>> readIntegerPairs(Compiler.Plan plan, int maximum, GraphElements.Runner runner,
+            Query.ExecutionLimits bytes, QueryCancellation cancellation, long deadline, ReachabilityLimits limits)
+            throws SQLException {
+        if (!IntegerPairBatch.fits(maximum, bytes)) return runner.run(plan);
+        var batches = runner.run(ReachabilitySql.integerBatches(plan));
+        var result = new ArrayList<List<Object>>();
+        var budget = new Query.ResultBudget(bytes);
+        for (var batch : batches) {
+            check(cancellation, deadline, limits);
+            IntegerPairBatch.append(batch, result, maximum + 1, budget);
+        }
+        check(cancellation, deadline, limits);
+        return result;
     }
 
     /** 两个端点都在本批时贡献两个方向，跨批时只计本批方向，和分开查询相同。 */

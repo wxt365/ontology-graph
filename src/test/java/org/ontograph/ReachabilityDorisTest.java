@@ -37,6 +37,48 @@ class ReachabilityDorisTest {
     @TempDir Path state;
 
     @Test
+    void query_integerPairsKeepSignedKeysAndReadNewEdgesWithoutPackingTextTargets() throws Exception {
+        GraphServerTest.withDatabase((url, setup) -> {
+            setup.execute("CREATE TABLE people (id BIGINT NOT NULL) UNIQUE KEY(id)" + PROPERTIES);
+            setup.execute("CREATE TABLE projects (id VARCHAR(40) NOT NULL) UNIQUE KEY(id)" + PROPERTIES);
+            setup.execute("CREATE TABLE links (id BIGINT NOT NULL,src BIGINT,dst BIGINT) UNIQUE KEY(id)" + PROPERTIES);
+            setup.execute("CREATE TABLE uses_text (id BIGINT NOT NULL,src BIGINT,dst VARCHAR(40)) UNIQUE KEY(id)" + PROPERTIES);
+            setup.execute("INSERT INTO people VALUES (-9223372036854775808),(0),(9223372036854775807)");
+            setup.execute("INSERT INTO projects VALUES ('1,2;')");
+            setup.execute("INSERT INTO links VALUES (1,0,-9223372036854775808),(2,0,-9223372036854775808),(3,0,15)");
+            setup.execute("INSERT INTO uses_text VALUES (1,0,'1,2;')");
+            var schema = new Schema(Map.of(
+                    "P", new Schema.Mapping("people", "id", null, null, null, null, Map.of()),
+                    "T", new Schema.Mapping("projects", "id", null, null, null, null, Map.of())),
+                    Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of()),
+                            "U", new Schema.Mapping("uses_text", "id", "P", "T", "src", "dst", Map.of())));
+            String scope = ElementLookup.scope("impact");
+            String rootId = scope + GraphValue.elementId(false, "P", 0L);
+            var options = new LinkedHashMap<String, Object>();
+            options.put("mappingVersion", 1);
+            options.put("sources", List.of(Map.of("elementId", rootId)));
+            options.put("direction", "OUT");
+            options.put("maxHops", 64);
+            options.put("relationshipTypes", List.of("R"));
+            var payload = Map.of("cypher", CALL, "parameters", Map.of("options", options));
+            try (var server = start(url)) {
+                request(server, "PUT", "schema", schema, 200);
+                var first = request(server, "POST", "query", payload, 200).get("rows");
+                assertEquals(2, first.size());
+                assertEquals(scope + GraphValue.elementId(false, "P", Long.MIN_VALUE), first.at("/1/0").asText());
+                setup.execute("INSERT INTO links VALUES (4,-9223372036854775808,9223372036854775807)");
+                var second = request(server, "POST", "query", payload, 200).get("rows");
+                assertEquals(3, second.size());
+                assertEquals(scope + GraphValue.elementId(false, "P", Long.MAX_VALUE), second.at("/2/0").asText());
+                assertEquals(2, second.at("/2/1").asInt());
+                options.put("relationshipTypes", List.of("U"));
+                var mixed = request(server, "POST", "query", payload, 200).get("rows");
+                assertEquals(scope + GraphValue.elementId(false, "T", "1,2;"), mixed.at("/1/0").asText());
+            }
+        });
+    }
+
+    @Test
     void query_fixtureThroughRestAndBolt_matchesOracleAndRecoversAfterClientFailures() throws Exception {
         GraphServerTest.withDatabase((url, setup) -> {
             var fixture = new ReachabilityFixture();

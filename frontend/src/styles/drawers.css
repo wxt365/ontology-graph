@@ -1,0 +1,210 @@
+/* 主工作区只展示当前任务；工具内容保持挂载，按需在抽屉中操作。 */
+.model-toolbar,
+.board-toolbar {
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+.workspace-toolstrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workspace-toolstrip button {
+  border-color: transparent;
+  background: transparent;
+}
+.workspace-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(620px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  color: inherit;
+  background: #fff;
+}
+.workspace-drawer::backdrop {
+  background: rgb(22 33 32 / 18%);
+}
+.drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  height: 64px;
+  padding: 16px 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-header button {
+  padding: 8px;
+  border: 0;
+}
+.drawer-body {
+  padding: 24px;
+}
+.drawer-body > .panel,
+.drawer-body > div > .panel {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  border-radius: 0;
+}
+.drawer-body .history {
+  display: block;
+}
+.model-more-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.task-query {
+  display: block;
+}
+.query-editor .query-code {
+  min-height: 144px;
+}
+.query-parameters {
+  margin: 12px 0;
+}
+.query-parameters > summary,
+.execution-details > summary,
+.card-tools > summary,
+.overview-definition > summary,
+.board-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 24px;
+}
+.query-editor .actions > button:not(.primary) {
+  background: transparent;
+  border-color: transparent;
+}
+.execution-control {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.execution-control > p {
+  margin: 0;
+  flex: 1;
+  min-width: 120px;
+}
+.execution-control > p.error {
+  flex-basis: 100%;
+}
+.execution-details {
+  width: 100%;
+}
+.execution-details:not([open]) {
+  width: auto;
+}
+.execution-details .execution-id {
+  overflow-wrap: anywhere;
+}
+.execution-details .execution-summary {
+  margin: 8px 0;
+}
+.task-dashboard .board-selector {
+  padding: 0;
+  margin-bottom: 16px;
+  justify-content: space-between;
+}
+.task-dashboard .board-selector > label {
+  margin: 0;
+  flex: 0 1 320px;
+}
+.board-more {
+  position: relative;
+}
+.board-more > .actions {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 32px;
+  min-width: 180px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+}
+.board-more button {
+  width: 100%;
+  justify-content: flex-start;
+  border: 0;
+}
+.overview-definition {
+  margin: 0 0 16px;
+}
+.task-dashboard .dashboard-card .scalar {
+  font-size: 32px;
+  padding: 12px 0;
+}
+.task-dashboard .dashboard-card .empty {
+  padding: 20px 0;
+}
+.card-tools {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.card-tools .runtime-parameters {
+  margin: 12px 0;
+}
+.card-attention {
+  color: #8a372c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.board-config-actions {
+  padding: 8px;
+  background: #e8efed;
+  border-radius: 6px;
+}
+@media (max-width: 1100px) {
+  .model-toolbar,
+  .board-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 760px) {
+  .drawer-body {
+    padding: 16px;
+  }
+  .drawer-header {
+    padding: 16px;
+  }
+  .task-dashboard .board-selector {
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .task-dashboard .board-selector > label {
+    flex-basis: 100%;
+  }
+  .workspace-toolstrip > span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .draft-diff-values {
+    grid-template-columns: 1fr;
+  }
+}

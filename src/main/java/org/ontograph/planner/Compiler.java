@@ -76,7 +76,10 @@ public final class Compiler {
     /**
      * columns是用户可见列，底层SQL的辅助身份列由结果形状负责折叠。
      */
-    public record ReadQuery(Execution execution, List<String> columns) {
+    public record ReadQuery(Execution execution, List<String> columns, boolean batchableVertices) {
+        public ReadQuery(Execution execution, List<String> columns) {
+            this(execution, columns, false);
+        }
     }
 
     /**
@@ -133,7 +136,18 @@ public final class Compiler {
         // HTTP 与命令行入口都先检查输入，再交给语法解析器。
         CypherSyntax.validateText(cypher);
         var inputs = QueryParameters.validate(arguments, maxListValues);
-        var syntax = CypherSyntax.parse(cypher);
+        return bind(schema, CypherSyntax.parse(cypher), inputs, limit, limits, shortestLimits, dependencies);
+    }
+
+    /** 资产入口已解析过语句以区分过程，继续使用同一语法树收集绑定依赖。 */
+    public static Analysis analyzeParsed(Schema schema, CypherSyntax.Parsed syntax, Map<String, Object> arguments,
+            int limit, TraversalLimits limits, ShortestPathLimits shortestLimits, int maxListValues) {
+        Schema.validate(schema);
+        return bind(schema, syntax, QueryParameters.validate(arguments, maxListValues), limit, limits, shortestLimits, true);
+    }
+
+    private static Analysis bind(Schema schema, CypherSyntax.Parsed syntax, QueryParameters inputs, int limit,
+            TraversalLimits limits, ShortestPathLimits shortestLimits, boolean dependencies) {
         var statement = syntax.statement();
         if (statement.procedureQuery() != null)
             throw new IllegalArgumentException("内置过程须使用查询执行入口，当前不支持资产绑定分析或SQL编译");
@@ -316,7 +330,10 @@ public final class Compiler {
                 conditions.parameters(), output.shape(), limit, output.skip());
         var rendered = DorisQuerySql.render(schema, match, selection, listPredicates);
         var resultPlan = rendered.plan();
-        if (!variable) return new ReadQuery(anchoredSql ? new FixedPathSql(resultPlan, limits.timeoutMs()) : resultPlan, output.columns());
+        if (!variable) {
+            if (anchoredSql) return new ReadQuery(new FixedPathSql(resultPlan, limits.timeoutMs()), output.columns());
+            return new ReadQuery(resultPlan, output.columns(), batchableVertices(query, selection));
+        }
         var segments = FrontierPlanner.segments(arguments, conditions.inputParameterCount(),
                 new FrontierPlanner.Segments(patterns, patternNodes, patternEdges, edges, directions, ranges));
         var nodeTypes = nodes.stream().map(node -> List.copyOf(node.types().keySet())).toList();
@@ -326,6 +343,20 @@ public final class Compiler {
         var execution = new VariablePath(schema, nodeTypes, segments, executionPatterns, sharedNodes, sharedEdges, rendered.listRules(), resultPlan,
                 rendered.matchTable(), Map.copyOf(output.pathColumns()), limits, limit);
         return new ReadQuery(execution, output.columns());
+    }
+
+    /** 仅无筛选、无顺序或分页要求的顶点清单与按顶点计数可改变物理传输顺序。 */
+    private static boolean batchableVertices(CypherParser.QueryContext query, DorisQuerySql.Selection selection) {
+        if (query.limit != null || query.skip != null || !selection.order().isEmpty()
+                || !selection.filters().isEmpty() || !selection.parameters().isEmpty()) return false;
+        var columns = selection.shape().columns();
+        if (!(columns.getFirst() instanceof ResultShape.Element vertex) || vertex.edge()) return false;
+        if (columns.size() == 1) return selection.distinct();
+        for (int i = 1; i < columns.size(); i++) {
+            var function = query.item(i).expr().function;
+            if (function == null || !"COUNT".equalsIgnoreCase(function.getText())) return false;
+        }
+        return selection.aggregated();
     }
 
     private static Map<String, Schema.Mapping> edgeTypes(Schema schema, CypherParser.EdgeContext edge) {

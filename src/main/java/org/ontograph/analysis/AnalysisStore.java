@@ -27,6 +27,14 @@ public final class AnalysisStore implements AutoCloseable {
     private static final int PAGE_BYTES = 2 * 1024 * 1024;
     private static final int MAX_PAGES = 16384;
     private static final int MAX_RECORDS = 10000;
+    /** 写入和恢复共用目录条目上限，包含目录、删除凭据及原子写入的临时文件。 */
+    private static final int MAX_ENTRIES = 8 * (MAX_RECORDS + MAX_PAGES);
+    private static final java.util.regex.Pattern TEMPORARY = java.util.regex.Pattern.compile(
+            "\\.tmp-[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}");
+    private final int entryLimit;
+    private int entries;
+    // 节点独占目录，启动时重建有序索引，运行中只在实际发布和删除时更新。
+    private final NavigableSet<String> retained = new TreeSet<>();
     private record Envelope(int format, String digest, AnalysisJob.Record value) {}
     private final Path root;
     private final ObjectMapper json;
@@ -35,7 +43,23 @@ public final class AnalysisStore implements AutoCloseable {
     private final FileLock lock;
     private long diskBytes;
 
+    /** 服务启动前排除连一页结果都无法落盘的磁盘配置。 */
+    static void validateCapacity(AnalysisProperties limits) {
+        if (limits.maxDiskBytes().toBytes() <= reservedBytes(limits))
+            throw new IllegalArgumentException("graph.analysis.max-disk-bytes 必须大于终态记录预留 "
+                    + reservedBytes(limits) + " 字节");
+    }
+
+    private static long reservedBytes(AnalysisProperties limits) {
+        return (long) RECORD_BYTES * (limits.workers() + 1);
+    }
+
     public AnalysisStore(Path root, ObjectMapper source, AnalysisProperties limits) throws IOException {
+        this(root, source, limits, MAX_ENTRIES);
+    }
+
+    AnalysisStore(Path root, ObjectMapper source, AnalysisProperties limits, int entryLimit) throws IOException {
+        this.entryLimit = entryLimit;
         Path requested = root.toAbsolutePath().normalize();
         Files.createDirectories(requested);
         if (Files.isSymbolicLink(requested)) throw new IOException("图分析根目录不接受符号链接");
@@ -81,10 +105,16 @@ public final class AnalysisStore implements AutoCloseable {
         return result;
     }
 
-    public synchronized AnalysisJob.Record find(String id) throws IOException {
-        Path file = directory(id).resolve("record.json");
-        if (!Files.exists(file, NOFOLLOW_LINKS)) return null;
-        var envelope = json.readValue(read(file, RECORD_BYTES), Envelope.class);
+    public AnalysisJob.Record find(String id) throws IOException {
+        byte[] snapshot;
+        synchronized (this) {
+            if (closed) throw new IOException("分析目录锁已释放");
+            Path file = directory(id).resolve("record.json");
+            if (!Files.exists(file, NOFOLLOW_LINKS)) return null;
+            snapshot = read(file, RECORD_BYTES);
+        }
+        // 记录按文件原子替换。解码和摘要校验只访问本次读取的字节，允许其他请求同时读写。
+        var envelope = json.readValue(snapshot, Envelope.class);
         if (envelope == null || envelope.format() != AnalysisJob.FORMAT || envelope.value() == null
                 || !WccEngine.hash(json.writeValueAsBytes(envelope.value())).equals(envelope.digest()))
             throw new IOException("图分析作业记录摘要不一致");
@@ -95,30 +125,56 @@ public final class AnalysisStore implements AutoCloseable {
 
     public synchronized void save(AnalysisJob.Record value) throws IOException {
         validate(value, value.id());
-        Path directory = directory(value.id());
-        if (!Files.exists(directory, NOFOLLOW_LINKS)) {
-            Files.createDirectory(directory); force(root);
-        }
-        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) throw new IOException("图分析作业目录损坏");
         byte[] bytes = json.writeValueAsBytes(new Envelope(AnalysisJob.FORMAT,
                 WccEngine.hash(json.writeValueAsBytes(value)), value));
         AnalysisFailure.limit("JOB_RECORD_BYTES", RECORD_BYTES, bytes.length);
-        write(directory.resolve("record.json"), bytes);
+        Path folder = directory(value.id());
+        Path record = folder.resolve("record.json");
+        boolean create = Files.notExists(folder, NOFOLLOW_LINKS);
+        if (create) {
+            AnalysisFailure.limit("JOBS", limits.maxJobs(), retained.size() + 1L);
+            // 提前检查新目录、初始记录和后续替换/删除所需的一个临时条目。
+            checkEntries(3);
+            // 新接收的作业不能消耗已有运行任务的终态写入预留。
+            checkDisk(bytes.length + reservedBytes(limits));
+            Files.createDirectory(folder);
+            entries++;
+        }
+        try {
+            if (create) force(root);
+            write(record, bytes);
+            retained.add(value.id());
+        } catch (IOException | RuntimeException error) {
+            // 原子替换可能已经完成。只清理由本次创建、确认没有发布记录的空目录。
+            if (Files.isRegularFile(record, NOFOLLOW_LINKS)) retained.add(value.id());
+            else if (create && Files.notExists(record, NOFOLLOW_LINKS)) {
+                try {
+                    Files.delete(folder);
+                    entries--;
+                    force(root);
+                } catch (IOException cleanup) {
+                    error.addSuppressed(cleanup);
+                }
+            }
+            throw error;
+        }
     }
 
-    public synchronized List<String> ids() throws IOException {
-        var result = new TreeSet<String>();
-        try (var files = Files.newDirectoryStream(root)) {
-            for (var path : files) {
-                if (path.getFileName().toString().startsWith(".")) continue;
-                String id = path.getFileName().toString();
-                SchemaPublication.validateId(id);
-                if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw new IOException("图分析目录含未知文件");
-                result.add(id);
-                if (result.size() > MAX_RECORDS) throw new IOException("图分析持久作业数超过结构护栏");
-            }
-        }
-        return List.copyOf(result);
+    synchronized int size() { return retained.size(); }
+
+    public synchronized List<String> ids() { return List.copyOf(retained); }
+
+    synchronized List<String> idsAfter(String after, int count) {
+        var tail = after == null ? retained : retained.tailSet(after, false);
+        return tail.stream().limit(count).toList();
+    }
+
+    private void checkEntries(int additional) {
+        AnalysisFailure.limit("DIRECTORY_ENTRIES", entryLimit, (long) entries + additional);
+    }
+
+    private void checkDisk(long additional) {
+        AnalysisFailure.limit("DISK_BYTES", limits.maxDiskBytes().toBytes(), diskBytes + additional);
     }
 
     public synchronized long diskBytes() { return diskBytes; }
@@ -152,8 +208,8 @@ public final class AnalysisStore implements AutoCloseable {
             int page = pages.size();
             synchronized (this) {
                 // 为活动作业终态记录留出空间，结果不能耗尽失败/取消状态的落盘余量。
-                AnalysisFailure.limit("DISK_BYTES", limits.maxDiskBytes().toBytes(),
-                        diskBytes + value.length + (long) RECORD_BYTES * (limits.workers() + 1));
+                checkEntries(2);
+                checkDisk(value.length + reservedBytes(limits));
                 write(directory(id).resolve("page-" + page + ".json"), value);
             }
             pages.add(new AnalysisJob.PageInfo(page, end - offset, value.length, WccEngine.hash(value)));
@@ -164,7 +220,8 @@ public final class AnalysisStore implements AutoCloseable {
                 result.inputDigest(), mappingDigest, AnalysisJob.CONSISTENCY);
     }
 
-    public synchronized AnalysisJob.Page page(AnalysisJob.Record job, String after, int limit) throws IOException {
+    // 成功结果页不可变，调用方在分页期间保证同一作业不被清理。
+    public AnalysisJob.Page page(AnalysisJob.Record job, String after, int limit) throws IOException {
         if (limit < 1 || limit > 1000) throw new IllegalArgumentException("结果limit必须为1..1000");
         if (job.state() == AnalysisJob.State.EXPIRED) throw new AnalysisFailure(410, "ANALYSIS_EXPIRED", "作业结果已到期");
         if (job.state() != AnalysisJob.State.SUCCEEDED || job.result() == null)
@@ -210,7 +267,7 @@ public final class AnalysisStore implements AutoCloseable {
         try (var files = Files.newDirectoryStream(folder)) {
             for (var path : files) {
                 String name = path.getFileName().toString();
-                if (name.matches("page-[0-9]+\\.json") || name.startsWith(".tmp-")) deleteFile(path);
+                if (name.matches("page-[0-9]+\\.json") || TEMPORARY.matcher(name).matches()) deleteFile(path);
                 else if (!name.equals("record.json")) throw new IOException("作业目录含未知文件");
             }
         }
@@ -236,27 +293,48 @@ public final class AnalysisStore implements AutoCloseable {
 
     public synchronized void delete(String id) throws IOException {
         var record = find(id);
-        if (record != null) write(root.resolve(".deleted-" + id), json.writeValueAsBytes(new Deleted(record.graph(), subjectHash(record.subject()))));
+        if (record != null && !deleted(id, record.graph(), record.subject()))
+            write(root.resolve(".deleted-" + id), json.writeValueAsBytes(new Deleted(record.graph(), subjectHash(record.subject()))));
         discardResults(id);
         Path folder = directory(id);
         deleteFile(folder.resolve("record.json"));
-        Files.deleteIfExists(folder); force(root);
+        retained.remove(id);
+        if (Files.deleteIfExists(folder)) entries--;
+        force(root);
     }
 
     private void recover() throws IOException {
         // 启动时先核对实际磁盘占用，包括临时文件；不相信上次进程的内存计数。
         diskBytes = 0;
+        var temporary = new ArrayList<Path>();
         try (var paths = Files.walk(root)) {
             var iterator = paths.iterator();
-            int entries = 0;
+            entries = 0;
             while (iterator.hasNext()) {
                 Path path = iterator.next();
-                if (++entries > MAX_RECORDS * 8L + MAX_PAGES * 8L) throw new IOException("分析状态目录条目过多");
+                if (++entries > entryLimit) throw new IOException("分析状态目录条目过多");
                 var attr = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
                 if (attr.isSymbolicLink() || !attr.isRegularFile() && !attr.isDirectory()) throw new IOException("分析目录含特殊文件");
-                if (attr.isRegularFile()) diskBytes += attr.size();
+                if (attr.isRegularFile()) {
+                    diskBytes += attr.size();
+                    // 只认本格式在根或直接作业目录下生成的临时文件，不删除未知文件。
+                    Path parent = path.getParent();
+                    if ((root.equals(parent) || root.equals(parent.getParent())
+                            && retained.contains(parent.getFileName().toString()))
+                            && TEMPORARY.matcher(path.getFileName().toString()).matches())
+                        temporary.add(path);
+                }
+                if (root.equals(path.getParent()) && !path.getFileName().toString().startsWith(".")) {
+                    String id = path.getFileName().toString();
+                    SchemaPublication.validateId(id);
+                    if (!attr.isDirectory()) throw new IOException("图分析目录含未知文件");
+                    retained.add(id);
+                    if (retained.size() > MAX_RECORDS) throw new IOException("图分析持久作业数超过结构护栏");
+                }
             }
         }
+        // 原子移动前崩溃时，遗留的临时文件不能挤占恢复写入预留位。
+        for (var path : temporary) deleteFile(path);
         for (String id : ids()) {
             var value = find(id);
             if (value == null || deleted(id, value.graph(), value.subject())) { delete(id); continue; }
@@ -331,8 +409,10 @@ public final class AnalysisStore implements AutoCloseable {
     private void write(Path path, byte[] bytes) throws IOException {
         if (Files.exists(path, NOFOLLOW_LINKS) && !Files.isRegularFile(path, NOFOLLOW_LINKS))
             throw new IOException("分析文件写入目标不是普通文件");
-        long old = Files.exists(path, NOFOLLOW_LINKS) ? Files.size(path) : 0;
-        AnalysisFailure.limit("DISK_BYTES", limits.maxDiskBytes().toBytes(), diskBytes + bytes.length);
+        boolean replacing = Files.exists(path, NOFOLLOW_LINKS);
+        long old = replacing ? Files.size(path) : 0;
+        checkEntries(1);
+        checkDisk(bytes.length);
         Path temporary = path.resolveSibling(".tmp-" + UUID.randomUUID());
         boolean moved = false;
         try {
@@ -343,6 +423,7 @@ public final class AnalysisStore implements AutoCloseable {
             }
             Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             moved = true;
+            if (!replacing) entries++;
             diskBytes += bytes.length - old;
             force(path.getParent());
         } finally {
@@ -354,7 +435,7 @@ public final class AnalysisStore implements AutoCloseable {
         if (!Files.exists(path, NOFOLLOW_LINKS)) return;
         if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw new IOException("删除分析产物时发现特殊文件");
         long size = Files.size(path);
-        Files.delete(path); diskBytes -= size;
+        Files.delete(path); diskBytes -= size; entries--;
     }
 
     private static void force(Path directory) throws IOException {

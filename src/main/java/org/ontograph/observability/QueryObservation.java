@@ -21,6 +21,13 @@ public final class QueryObservation {
 
     public enum Stage {COMPILE, ACQUIRE, EXECUTE, NORMALIZE, RELEASE}
 
+    /** 仅记录成功借连接和成功语句的子阶段。首行包括执行等待，空结果以首次EOF为界。 */
+    public enum JdbcStage {BORROW, FIRST, DRAIN}
+
+    public void borrowed(long startedNanos) {
+        if (metrics != null) metrics.recordJdbc(JdbcStage.BORROW, System.nanoTime() - startedNanos);
+    }
+
     public enum Work {SEEDS, STATES, LAYERS, NEIGHBORS, CANDIDATES}
 
     public static final QueryObservation NONE = new QueryObservation();
@@ -374,6 +381,15 @@ public final class QueryObservation {
         private int timeoutSeconds;
         private String failureCode;
         private boolean executed, success, closed, sourceCorrelated;
+        private long executingAt, firstAt, drainedAt;
+
+        public void firstResponse() {
+            if (owner != null) firstAt = owner.metrics.now();
+        }
+
+        public void drained() {
+            if (owner != null) drainedAt = owner.metrics.now();
+        }
 
         private StatementCall() {
             owner = null;
@@ -404,6 +420,7 @@ public final class QueryObservation {
         public void executing() {
             if (context != null) context.diagnosticExecuting();
             if (owner != null) {
+                executingAt = owner.metrics.now();
                 executed = true;
                 owner.sqlExecutions.incrementAndGet();
                 owner.metrics.sqlExecutions.increment();
@@ -441,6 +458,10 @@ public final class QueryObservation {
             owner.sqlActive.decrementAndGet();
             owner.metrics.statementsActive.decrementAndGet();
             owner.metrics.recordStatement(success, rows, owner.metrics.now() - started);
+            if (success && executed && drainedAt != 0) {
+                owner.metrics.recordJdbc(JdbcStage.FIRST, firstAt - executingAt);
+                owner.metrics.recordJdbc(JdbcStage.DRAIN, drainedAt - firstAt);
+            }
             if (owner.details)
                 owner.statementClosed(sequence, layer, owner.metrics.now() - started, rows,
                         timeoutSeconds, executed, success, failureCode, sourceCorrelated);

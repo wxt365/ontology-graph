@@ -179,7 +179,7 @@ class StandaloneReaderSecurityTest {
             var service = context.getBean(GraphService.class);
             var published = new GraphService.PublishedSchema(1, new org.ontograph.metadata.Schema(Map.of(), Map.of()));
             when(service.schema("modern")).thenReturn(java.util.Optional.of(published));
-            when(service.query(eq(published), anyString(), anyMap(), any())).thenReturn(
+            when(service.query(eq(published), anyString(), anyMap(), any(), anyString())).thenReturn(
                     new GraphService.Result(1, java.util.List.of("n"), java.util.List.of(java.util.List.of(1)), false));
             mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, basic()).header(HttpExecutions.HEADER, id)
                             .contentType("application/json").content("{\"cypher\":\"MATCH (n) RETURN n\",\"parameters\":{}}"))
@@ -188,7 +188,7 @@ class StandaloneReaderSecurityTest {
             mvc.perform(post(PATH).header(HttpHeaders.AUTHORIZATION, basic()).header(HttpExecutions.HEADER, id)
                             .contentType("application/json").content("{\"cypher\":\"MATCH (n) RETURN n\",\"parameters\":{}}"))
                     .andExpect(status().isConflict());
-            verify(service, times(1)).query(eq(published), anyString(), anyMap(), any());
+            verify(service, times(1)).query(eq(published), anyString(), anyMap(), any(), anyString());
         });
     }
 

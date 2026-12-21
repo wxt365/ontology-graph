@@ -32,7 +32,7 @@ class BoltHandshakeCapacityTest {
         when(service.schema("modern")).thenReturn(Optional.of(schema));
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class))).thenAnswer(call -> {
+        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString())).thenAnswer(call -> {
             if (call.<String>getArgument(1).equals("blocked")) {
                 entered.countDown();
                 assertTrue(release.await(15, TimeUnit.SECONDS), "受控查询未按时释放");
@@ -81,8 +81,8 @@ class BoltHandshakeCapacityTest {
                      var session = recovered.session(SessionConfig.forDatabase("modern"))) {
                     assertEquals(1L, session.run("recovered").single().get("n").asLong());
                 }
-                verify(service, times(1)).query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class));
-                verify(service, times(1)).query(eq(schema), eq("recovered"), anyMap(), any(QueryCancellation.class));
+                verify(service, times(1)).query(eq(schema), eq("blocked"), anyMap(), any(QueryCancellation.class), anyString());
+                verify(service, times(1)).query(eq(schema), eq("recovered"), anyMap(), any(QueryCancellation.class), anyString());
                 // 必须在服务仍运行时回收，避免stop掩盖运行期间的连接额度泄漏。
                 for (var metric : List.of("connections.active", "connections.unauthenticated",
                         "results.reserved", "results.buffered", "rows.buffered")) {

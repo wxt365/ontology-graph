@@ -99,6 +99,8 @@ class QueryAdmissionTest {
         var published = published();
         var first = new Arguments(true);
         var rejected = new Arguments(false);
+        var jobs = mock(org.ontograph.analysis.AnalysisJobs.class, withSettings().mockMaker("mock-maker-inline"));
+        service.analysisProcedures(new org.ontograph.analysis.AnalysisProcedures(jobs, new ObjectMapper()));
         when(pool.getConnection()).thenThrow(new SQLException("测试借连接失败"));
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
             var pending = workers.submit(() -> service.query(published, CYPHER, first));
@@ -106,6 +108,17 @@ class QueryAdmissionTest {
                 assertTrue(first.entered.await(2, TimeUnit.SECONDS));
                 assertEquals(1, registry.get("ontograph.query.stage.active").tag("stage", "compile").gauge().value());
                 assertThrows(Query.Busy.class, () -> service.query(published, "CREATE (n)", rejected));
+                assertThrows(Query.Busy.class, () -> service.query(published, "CALL algo.reachability(", rejected));
+                assertThrows(Query.Busy.class, () -> service.query(published, "CALL algo.wccStatusExtra(", rejected));
+                // 在线编译额度用尽时，管理过程仍可独立校验和执行。
+                String status = "  cAlL algo . WccStatus ($options)";
+                assertThrows(IllegalArgumentException.class, () -> service.query(published, status, Map.of()));
+                var options = Map.of("ownerNode", "local", "jobId", "test-id");
+                when(jobs.status(published.graph(), "local", "test-id", "operator"))
+                        .thenThrow(new java.io.IOException("模拟存储失败"));
+                assertThrows(SQLException.class, () -> service.query(published, status, Map.of("options", options),
+                        new org.ontograph.executor.QueryCancellation(), "operator"));
+                verify(jobs).status(published.graph(), "local", "test-id", "operator");
                 assertThrows(Query.Busy.class, () -> service.validateAsset(published, asset(CYPHER), rejected));
                 assertThrows(Query.Busy.class, () -> service.checkQuality(published,
                         new DataQuality.Options(null, null, null, 5000, 1, 128)));

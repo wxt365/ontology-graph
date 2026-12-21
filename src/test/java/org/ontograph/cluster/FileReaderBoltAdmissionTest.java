@@ -37,7 +37,7 @@ class FileReaderBoltAdmissionTest {
         var service = mock(GraphService.class);
         var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")));
         when(service.schema("modern")).thenReturn(Optional.of(schema));
-        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class)))
+        when(service.query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString()))
                 .thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1L), List.of(2L), List.of(3L)), false));
         var options = new BoltProperties();
         options.setPort(0);
@@ -64,15 +64,15 @@ class FileReaderBoltAdmissionTest {
                     var unavailable = assertThrows(TransientException.class, () -> second.run("query").consume());
                     assertEquals("Neo.TransientError.General.DatabaseUnavailable", unavailable.code());
                     assertEquals(3, pending.list().size());
-                    verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class));
+                    verify(service, times(1)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString());
                     Files.writeString(root.resolve(".metadata-reader-floor"),
                             "{\"format\":1,\"requiredCapabilities\":[\"query-history-expiration-v1\"]}");
                     FileReaderAdmissionTest.await(gate::accepting);
                     assertEquals(3, second.run("query").list().size());
-                    verify(service, times(2)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class));
+                    verify(service, times(2)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString());
                     lifecycle.close();
                     assertThrows(TransientException.class, () -> second.run("query").consume());
-                    verify(service, times(2)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class));
+                    verify(service, times(2)).query(eq(schema), anyString(), anyMap(), any(QueryCancellation.class), anyString());
                 }
             } finally {
                 lifecycle.close();

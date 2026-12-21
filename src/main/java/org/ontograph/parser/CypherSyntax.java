@@ -46,6 +46,21 @@ public final class CypherSyntax {
             throw new IllegalArgumentException("cypher 最多允许 " + MAX_CYPHER_LENGTH + " 个字符");
     }
 
+    /** 准入前只识别四个词法单元。完整语法和参数由选中的执行入口校验一次。 */
+    public static boolean procedurePrefix(String cypher, String namespace, Set<String> names) {
+        validateText(cypher);
+        int first = 0;
+        while (first < cypher.length() && " \t\r\n".indexOf(cypher.charAt(first)) >= 0) first++;
+        if (!cypher.regionMatches(true, first, "CALL", 0, 4)) return false;
+        var lexer = new CypherLexer(CharStreams.fromString(cypher));
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(ERRORS);
+        return "CALL".equalsIgnoreCase(lexer.nextToken().getText())
+                && namespace.equalsIgnoreCase(lexer.nextToken().getText())
+                && ".".equals(lexer.nextToken().getText())
+                && names.contains(lexer.nextToken().getText().toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** 只对CALL入口构建过程语法树；普通MATCH继续由原编译器解析，避免重复解析。 */
     public static CypherParser.ProcedureQueryContext procedure(String cypher) {
         validateText(cypher);

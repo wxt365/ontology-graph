@@ -1,8 +1,12 @@
 # 阶段3A容量与资源边界验收
 
+2026-12-20 [批量传输六窗复验](../project/project-status.md#批量传输六窗复验)在原预算下通过。16 客户端影响范围和聚合繁忙率分别为 4.13% 和 5.83%。以下保留此前各轮的判定。
+
 2026-12-18本机Doris 4.1.5的20,000顶点/49,998逻辑边实测已完成：2/8客户端通过，16客户端两组繁忙均超过原10%保护线，整轮FAILED_BUSY_PROTECTION；资源归零和清理通过。完整条件与窗口结果见[项目状态](../project/project-status.md#阶段三3a本轮验收与3b设计)，未通过项见[PERF-006](../project/known-issues.md#perf-006阶段3a的16客户端繁忙比例超过保护线)。
 
 2026-12-19 同预算复测见[六窗结果及分段计时](../project/project-status.md#补充分段计时后的完整复验)，两组 16 客户端窗口仍未通过。
+
+2026-12-20 补充[JDBC 分段复验](../project/project-status.md#jdbc-分段复验)，按同一预算和保护线核对交付包。
 
 本方案验证已有[多起点影响范围](../usage/multi-source-reachability.md)和[六份聚合模板](../usage/graph-analytics.md)，不新增算法接口。阶段二SF1最短路径负载不覆盖这两个执行场景，不能直接沿用其容量结论。
 
@@ -38,6 +42,8 @@
 
 边界实例仅用于反例，不混入普通容量窗口。取消、RESET、部分PULL及复合身份仍由[已有功能专项](checks.md)核对，当前容量工具不把自然完成冒充取消成功。需要新的故障或专项覆盖时另行执行并保存报告。
 
+物理传输专项使用 `IntegerPairBatchTest` 核对有符号整数边界、截断、声明数量与探测上限，使用 `VertexBatchesTest` 核对编译条件及异常批次。真实 Doris 组的 `VertexBatchesDorisTest` 对照 4,101 行清单与分组计数，首读 4,101 个物理行，后续为 257 个物理行。核对尾批、空值、特殊字符、图版本隔离与更新后重新读取。每次均只执行一条 SQL。物理行数变化不能代替完整结果核对。
+
 ## 运行方法
 
 使用Java 21和安装了Neo4j Python驱动的Python环境。先准备不含clean的固定JAR，避免覆盖历史验收数据；设置有建库/删库权限的测试账号，凭据不写进命令参数、正式文档或仓库文件。
@@ -47,7 +53,7 @@ export GRAPH_PHASE3_DISPOSABLE=true
 # JAVA_HOME、DORIS_TEST_URL、GRAPH_USER、GRAPH_PASSWORD由本地受限环境提供。
 python3 tools/phase3_capacity.py \
   --jar "$GRAPH_TEST_JAR" --output "$GRAPH_TEST_OUTPUT" \
-  --nodes 10000 --fanout 4 --seconds 30 --clients 2 8 16
+  --nodes 10000 --fanout 4 --seconds 60 --clients 2 8 16
 ```
 
 输出目录必须不存在。`--nodes`为每标签顶点数，允许129～50000、默认5000；fanout允许1～16、默认4；正式窗口允许5～60秒、默认30；慢聚合须预先选择能完整覆盖各操作和协议的窗口，覆盖不足仍判失败，不延长单条SQL期限。客户端数是总工作进程数，须为2～16的不重复偶数，默认2/8/16，其中一半REST、一半Bolt。进程启动及初始握手在计时窗口之外完成；进程间只汇总计数和直方图，不共享驱动连接或Doris凭据。节点数可配置不表示这些规模均已通过，超过服务预算时仍应失败。
@@ -58,9 +64,15 @@ python3 tools/phase3_capacity.py \
 
 ## 观测与通过条件
 
+Bolt 的 `NoThreadsAvailable` 计入工作线程繁忙。只有同时收到 `DatabaseUnavailable` 和“并发查询已达到上限”时才计入查询准入繁忙。其他数据库不可用错误按失败保留，避免将元数据异常或节点排空误报为容量拒绝。
+
+窗口期限和吞吐用单调时钟计算，报告同时保存单调时钟耗时 `elapsedSeconds` 和系统时间差 `wallElapsedSeconds`。两者明显偏离时应结合宿主机休眠、时钟调整和服务日志检查该窗口，不能仅凭时间差判定失败原因。
+
 每个正式窗口记录各协议/操作的成功数、成功吞吐、P50/P95/P99、繁忙原因及失败计数。延迟包括客户端完整消费、解码和独立结果校验，吞吐是这个客户端负载发生器的测量值；大量返回行可能使客户端成为瓶颈，不能直接解释为服务的最大处理能力。线程版客户端曾出现REST解码/校验与Bolt消费竞争，导致Bolt操作覆盖不全；这类报告不能当成引擎吞吐上限，正式方法使用独立进程保留协议覆盖。分位数使用固定1毫秒桶上界。
 
 运行中约1秒采样堆、RSS、直接缓冲、线程、连接池、查询/JDBC/Bolt占用，业务池与健康池分开，保存实际池上限。最大观测间隔超过3秒时完整证据不通过。样本最大值仅为点采样最大观测值，不能当作精确瞬时峰值；queryInflight包含等待准入的请求，不等于已占用执行额度。
+
+串行预热按模板和协议记录 `stagesMs`。独占服务在每次完整消费前后读取累计计时，`borrow` 为借连接，`admissionEstimate` 为 acquire 减 borrow 的近似值，含阶段计时开销。`first` 汇总各语句从开始执行至首次取行或空结果的耗时，`drain` 汇总后续读取和行组装至 EOF 的耗时。预热只提供单次归因，不能推断并发分位数。正式窗口保留各模板的客户端延迟，服务端阶段差值只按窗口统计，不按模板分摊。
 
 每份样本的 `executionSeconds` 记录成功的 acquire、compile、execute、normalize、release 阶段计时器及 statement 计时器累计秒数。窗口首尾差值除以成功请求数得到每次成功请求的阶段均耗。该口径适用于独占服务、只有成功与准入拒绝、没有执行失败的窗口。acquire 包含成功准入和借连接，statement 是 execute 内的子阶段，包含 JDBC 读取和行组装。不得重复相加或作为 Doris 源端独占耗时。服务端拒绝耗时另按 queryBusySeconds 和 queryBusyCount 的差值计算。
 

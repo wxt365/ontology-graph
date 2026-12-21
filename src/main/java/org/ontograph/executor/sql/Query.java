@@ -290,12 +290,17 @@ public final class Query {
     /** 显式期限用于遍历批次；字节预算沿用同一份实例配置。 */
     public static List<List<Object>> execute(Connection db, Compiler.Plan plan, int timeoutSeconds,
             QueryCancellation cancellation, ExecutionLimits limits) throws SQLException {
+        return execute(db, plan, timeoutSeconds, cancellation, limits, null);
+    }
+
+    static List<List<Object>> execute(Connection db, Compiler.Plan plan, int timeoutSeconds,
+            QueryCancellation cancellation, ExecutionLimits limits, VertexBatches.Transfer transfer) throws SQLException {
         cancellation.check();
         if (timeoutSeconds < 1) throw new IllegalArgumentException("SQL执行期限必须为正整数秒");
         Objects.requireNonNull(limits, "执行预算不能为空");
         try (var call = cancellation.statement()) {
             try {
-                var rows = executeStatement(db, plan, timeoutSeconds, cancellation, call, limits);
+                var rows = executeStatement(db, plan, timeoutSeconds, cancellation, call, limits, transfer);
                 call.success();
                 return rows;
             } catch (SQLException | RuntimeException error) {
@@ -306,9 +311,11 @@ public final class Query {
     }
 
     private static List<List<Object>> executeStatement(Connection db, Compiler.Plan plan, int timeoutSeconds,
-            QueryCancellation cancellation, QueryObservation.StatementCall call, ExecutionLimits limits) throws SQLException {
+            QueryCancellation cancellation, QueryObservation.StatementCall call, ExecutionLimits limits,
+            VertexBatches.Transfer transfer) throws SQLException {
         // 这里只关闭语句和结果集，连接由调用方管理，使多阶段查询可以复用它。
-        var stmt = db.prepareStatement(call.diagnosticSql(plan.sql(), timeoutSeconds));
+        String sql = transfer == null ? plan.sql() : transfer.sql(plan.sql());
+        var stmt = db.prepareStatement(call.diagnosticSql(sql, timeoutSeconds));
         try (var closedStatement = cancellation.closing(stmt)) {
             stmt.setQueryTimeout(timeoutSeconds);
             // Doris 使用 Connector/J 的逐行读取模式，避免先在驱动中缓存全部结果。
@@ -331,6 +338,9 @@ public final class Query {
                     var assembledBudget = new ResultBudget(limits);
                     var metadata = result.getMetaData();
                     int width = metadata.getColumnCount();
+                    if (transfer != null) transfer.inspect(metadata);
+                    boolean packed = transfer != null && transfer.packed;
+                    int logicalWidth = packed ? (width - 1) / VertexBatches.ROWS : width;
                     // 只对驱动明确返回 Long 的有符号 BIGINT 走原生读取。LARGEINT、无符号数等保留驱动类型。
                     var longs = new boolean[width];
                     for (int i = 1; i <= width; i++) {
@@ -341,23 +351,32 @@ public final class Query {
                     boolean unchanged = plan.shape().columns().stream().allMatch(column ->
                             column instanceof ResultShape.Scalar || column instanceof ResultShape.Key key && key.width() == 1);
                     boolean flat = plan.shape().columns().isEmpty();
-                    var row = new ArrayList<Object>(width);
-                    while (result.next()) {
-                        cancellation.check();
-                        if (flat) row = new ArrayList<>(width);
-                        else row.clear();
-                        for (int i = 1; i <= width; i++) {
-                            if (longs[i - 1]) {
-                                long value = result.getLong(i);
-                                row.add(result.wasNull() ? null : value);
-                            } else row.add(result.getObject(i));
+                    var row = new ArrayList<Object>(logicalWidth);
+                    boolean available = result.next();
+                    call.firstResponse();
+                    while (available) {
+                        // 指标按物理 JDBC 行计数。每个逻辑行仍执行取消、字节预算和原始类型校验。
+                        int count = packed ? transfer.count(result) : 1;
+                        for (int slot = 0; slot < count; slot++) {
+                            cancellation.check();
+                            if (flat) row = new ArrayList<>(logicalWidth);
+                            else row.clear();
+                            int offset = packed ? 2 + slot * logicalWidth : 1;
+                            for (int i = offset; i < offset + logicalWidth; i++) {
+                                if (longs[i - 1]) {
+                                    long value = result.getLong(i);
+                                    row.add(result.wasNull() ? null : value);
+                                } else row.add(result.getObject(i));
+                            }
+                            if (slot == 0) call.row();
+                            budget.addRow(row);
+                            var assembled = plan.shape().read(row);
+                            if (!unchanged) assembledBudget.addRow(assembled);
+                            rows.add(assembled);
                         }
-                        call.row();
-                        budget.addRow(row);
-                        var assembled = plan.shape().read(row);
-                        if (!unchanged) assembledBudget.addRow(assembled);
-                        rows.add(assembled);
+                        available = result.next();
                     }
+                    call.drained();
                     cancellation.check();
                     return rows;
                 }

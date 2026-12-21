@@ -1,0 +1,118 @@
+/* 从源表建图沿用工作区抽屉，以表、字段和映射顺序组织操作。 */
+.start-graph {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  margin: 24px auto;
+  max-width: 520px;
+  text-align: left;
+}
+.start-graph label {
+  flex: 1;
+  margin: 0;
+}
+.start-graph button {
+  white-space: nowrap;
+}
+.mapping-steps {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.workspace-empty .mapping-steps {
+  justify-content: center;
+}
+.mapping-steps li {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--line);
+}
+.mapping-steps li[aria-current] {
+  color: #126e65;
+  border-color: #126e65;
+}
+.source-builder h3 {
+  margin: 24px 0 12px;
+}
+.source-table-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.source-table-list button {
+  justify-content: space-between;
+  text-align: left;
+  min-height: 36px;
+}
+.source-table-list button.selected {
+  background: #e8efed;
+  border-color: #126e65;
+}
+.source-selection {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+}
+.source-endpoint {
+  margin: 16px 0;
+  padding: 0 0 0 16px;
+  border-left: 2px solid var(--line);
+}
+.source-properties {
+  border-top: 1px solid var(--line);
+}
+.source-property {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.source-property .check {
+  margin: 0;
+}
+.source-property input:not([type="checkbox"]) {
+  min-width: 0;
+}
+.source-builder-actions {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.mapping-summary {
+  display: grid;
+  grid-template-columns: 128px 1fr;
+  gap: 12px;
+}
+.mapping-summary dt {
+  color: var(--muted);
+}
+.mapping-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .start-graph {
+    flex-wrap: wrap;
+  }
+  .start-graph label {
+    flex-basis: 100%;
+  }
+  .mapping-steps {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .source-property {
+    grid-template-columns: 1fr 1fr;
+  }
+  .source-property input:not([type="checkbox"]) {
+    grid-column: 1 / -1;
+  }
+}

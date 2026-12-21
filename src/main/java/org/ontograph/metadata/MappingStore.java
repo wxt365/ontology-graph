@@ -58,8 +58,7 @@ public final class MappingStore {
     }
 
     private final Path lockDirectory;
-    private final MappingDocumentCodec codec;
-    private final AtomicWriter writer;
+    private final MappingHistory archive;
     private final ReentrantLock processLock;
     private final MetadataDocuments documents;
 
@@ -81,15 +80,14 @@ public final class MappingStore {
         this.lockDirectory = directory.toAbsolutePath().normalize();
         if (!documents.shared()) documents.createDirectories(DocumentKey.ROOT);
         this.processLock = !documents.shared() ? PROCESS_LOCKS.computeIfAbsent(lockDirectory.toRealPath(), path -> new ReentrantLock()) : null;
-        this.codec = new MappingDocumentCodec(json);
-        this.writer = Objects.requireNonNull(writer);
+        this.archive = new MappingHistory(documents, new MappingDocumentCodec(json), Objects.requireNonNull(writer));
     }
 
     /**
      * 未发布返回null；每次回读均走严格解码，不能用旧内存副本掩盖文档损坏或外部更新。
      */
     public Published current(String graph) throws IOException {
-        return read(file(graph));
+        return archive.read(archive.file(graph));
     }
 
     /**
@@ -98,7 +96,7 @@ public final class MappingStore {
     public Published snapshotDocument(String key) throws IOException {
         var document = new DocumentKey(key);
         document.graph();
-        var value = read(document);
+        var value = archive.read(document);
         if (value == null) throw new IOException("迁移映射文档缺失：" + key);
         return value;
     }
@@ -111,10 +109,10 @@ public final class MappingStore {
         var versions = new LinkedHashMap<String, Long>();
         for (int offset = 0; offset < names.size(); offset += 2) {
             var selected = names.subList(offset, Math.min(offset + 2, names.size()));
-            var paths = selected.stream().map(this::file).toList();
+            var paths = selected.stream().map(archive::file).toList();
             var encoded = documents.readBatch(paths, MAX_MAPPING_BYTES);
             for (int index = 0; index < selected.size(); index++) {
-                var value = readBytes(encoded.get(paths.get(index)));
+                var value = archive.readBytes(encoded.get(paths.get(index)));
                 if (value != null) versions.put(selected.get(index), value.version());
             }
         }
@@ -128,7 +126,7 @@ public final class MappingStore {
         MetadataDatabase.validateKey(key);
         String[] parts = key.split("/");
         String graph = MetadataDocuments.graphKey(key);
-        var value = read(new DocumentKey(key));
+        var value = archive.read(new DocumentKey(key));
         if (value == null) throw new IOException("迁移映射文档缺失：" + key);
         if (parts.length == 1) {
             if (!key.equals(graph + ".json")) throw new IOException("未知映射文档名称：" + key);
@@ -151,7 +149,7 @@ public final class MappingStore {
     public Published version(String graph, long version) throws IOException {
         validateVersion(version);
         var current = requireCurrent(graph);
-        return version(graph, version, current);
+        return archive.version(graph, version, current);
     }
 
     /**
@@ -164,7 +162,7 @@ public final class MappingStore {
         var current = requireCurrent(graph);
         var selected = new TreeSet<Long>();
         if (beforeVersion == null || current.version < beforeVersion) selected.add(current.version);
-        DocumentKey history = history(graph);
+        DocumentKey history = archive.history(graph);
         if (documents.exists(history)) try (var files = documents.entries(history, true)) {
             for (DocumentKey path : files) {
                 String name = path.name();
@@ -184,7 +182,7 @@ public final class MappingStore {
         boolean more = values.size() > limit;
         if (more) values.removeLast();
         // 仅验证当前页，不将所有历史映射读进内存；损坏版本不能伪装成可回滚版本。
-        for (long value : values) version(graph, value, current);
+        for (long value : values) archive.version(graph, value, current);
         return new Versions(current.version, List.copyOf(values), more ? values.getLast() : null);
     }
 
@@ -226,10 +224,10 @@ public final class MappingStore {
             checkExpected(previous, expectedVersion);
             var ordinary = next(previous, schema);
             var next = new Published(ordinary.version, schema, publication);
-            byte[] bytes = encode(next);
+            byte[] bytes = archive.encode(next);
             if (publication != null) reservePublication(graph, next, bytes);
             validateForPublication(schema, check, db);
-            commit(graph, previous, next, bytes);
+            archive.commit(graph, previous, next, bytes);
             return next;
         }
     }
@@ -265,9 +263,9 @@ public final class MappingStore {
         checkExpected(previous, expectedVersion);
         var ordinary = next(previous, schema);
         var next = new Published(ordinary.version, schema, publication);
-        byte[] bytes = encode(next);
+        byte[] bytes = archive.encode(next);
         if (publication != null) reservePublication(graph, next, bytes);
-        commit(graph, previous, next, bytes);
+        archive.commit(graph, previous, next, bytes);
         return next;
     }
 
@@ -310,7 +308,7 @@ public final class MappingStore {
 
     private Published publicationRecord(String graph, String id) throws IOException {
         DocumentKey path = publicationFile(graph, id);
-        var planned = read(path);
+        var planned = archive.read(path);
         if (planned != null && (planned.publication == null || !id.equals(planned.publication.publicationId())))
             throw new IOException("发布索引与标识不一致");
         return planned;
@@ -324,7 +322,7 @@ public final class MappingStore {
         if (current == null || current.version < planned.version) return false;
         Published actual;
         try {
-            actual = version(graph, planned.version, current);
+            actual = archive.version(graph, planned.version, current);
         } catch (MetadataFailure error) {
             throw new IOException("发布索引对应的历史缺失", error);
         }
@@ -338,7 +336,7 @@ public final class MappingStore {
         DocumentKey path = publicationFile(graph, planned.publication.publicationId());
         if (documents.exists(path)) return; // 已在同一写锁内校验绑定；不可覆盖已保留的标识。
         if (!documents.shared()) documents.createDirectories(path.parent());
-        write(path, bytes);
+        archive.write(path, bytes);
     }
 
     private DocumentKey publicationFile(String graph, String id) {
@@ -362,12 +360,12 @@ public final class MappingStore {
         try (var lock = MetadataFileLock.acquireDocuments(processLock, lockDirectory.resolve(".metadata.lock"), documents, MappingStore::busy)) {
             var previous = requireCurrent(graph);
             checkExpected(previous, expectedVersion);
-            var target = version(graph, version, previous);
+            var target = archive.version(graph, version, previous);
             var next = next(previous, target.schema);
-            byte[] bytes = encode(next);
+            byte[] bytes = archive.encode(next);
             // 历史版本的表列或类型可能已变化，回滚不能绕过当前 Doris 元数据校验。
             validateColumns(target.schema, db);
-            commit(graph, previous, next, bytes);
+            archive.commit(graph, previous, next, bytes);
             return next;
         }
     }
@@ -402,54 +400,9 @@ public final class MappingStore {
         return current;
     }
 
-    private Published version(String graph, long version, Published current) throws IOException {
-        if (version > current.version) throw new MetadataFailure(VERSION_NOT_FOUND, "映射历史版本不存在");
-        var archived = read(history(graph).child(version + ".json"));
-        if (archived != null && archived.version != version) throw new IOException("历史映射版本与文件名不一致");
-        if (version == current.version) {
-            if (archived != null && !archived.equals(current)) throw new IOException("当前映射与同版本历史不一致");
-            return current; // 旧部署仅有当前文件；不伪造升级前已被覆盖的版本。
-        }
-        if (archived == null) throw new MetadataFailure(VERSION_NOT_FOUND, "映射历史版本不存在");
-        return archived;
-    }
-
     private static Published next(Published previous, Schema schema) throws IOException {
         if (previous != null && previous.version == Long.MAX_VALUE) throw new IOException("映射版本已达到上限");
         return new Published(previous == null ? 1 : previous.version + 1, schema);
-    }
-
-    private byte[] encode(Published published) throws IOException {
-        return codec.encode(published);
-    }
-
-    /**
-     * 调用者已持有写锁/事务；写入顺序决定可见性，最后一步失败时不得把预写历史当成新当前版本。
-     */
-    private void commit(String graph, Published previous, Published next, byte[] bytes) throws IOException {
-        DocumentKey history = history(graph);
-        if (!documents.shared()) documents.createDirectories(history);
-        if (previous != null) {
-            var archived = version(graph, previous.version, previous);
-            DocumentKey oldFile = history.child(previous.version + ".json");
-            if (!documents.exists(oldFile)) write(oldFile, encode(archived));
-        }
-        // next 尚未提交，可能存在上次中断遗留的同名文件；持锁替换后才推进唯一提交点。
-        write(history.child(next.version + ".json"), bytes);
-        write(file(graph), bytes);
-    }
-
-    private Published read(DocumentKey path) throws IOException {
-        return readBytes(documents.read(path, MAX_MAPPING_BYTES));
-    }
-
-    private Published readBytes(byte[] bytes) throws IOException {
-        return codec.decode(bytes);
-    }
-
-    private void write(DocumentKey path, byte[] bytes) throws IOException {
-        if (!documents.shared()) writer.write(documents.path(path), bytes);
-        else documents.write(path, bytes);
     }
 
     private static MetadataFailure busy() {
@@ -461,16 +414,6 @@ public final class MappingStore {
      */
     public static void writeAtomically(Path target, byte[] bytes) throws IOException {
         MetadataDocuments.writeAtomically(target, bytes);
-    }
-
-    private DocumentKey file(String graph) {
-        validateGraph(graph);
-        return new DocumentKey(graph + ".json");
-    }
-
-    private DocumentKey history(String graph) {
-        validateGraph(graph);
-        return new DocumentKey(".history").child(graph);
     }
 
     public static void graphNames(Path directory, String after, int limit, NavigableSet<String> result) throws IOException {

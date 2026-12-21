@@ -49,6 +49,7 @@ public final class QueryMetrics {
     final AtomicInteger statementsActive = new AtomicInteger(), cancellationsActive = new AtomicInteger();
     final Counter sqlExecutions, cancelRequested, cancelAttempts;
     private final Counter sqlRows;
+    private final EnumMap<QueryObservation.JdbcStage, Timer> jdbcDurations = new EnumMap<>(QueryObservation.JdbcStage.class);
     private final Map<Boolean, Timer> statementDurations, cancellationDurations;
     private final Map<String, QueryObservation> active = new ConcurrentHashMap<>();
     private final Semaphore diagnosticSlots = new Semaphore(128);
@@ -103,6 +104,8 @@ public final class QueryMetrics {
         sqlRows = registry.counter("ontograph.doris.rows");
         cancelRequested = registry.counter("ontograph.doris.cancellations.requested");
         cancelAttempts = registry.counter("ontograph.doris.cancellations.attempts");
+        for (var stage : QueryObservation.JdbcStage.values())
+            jdbcDurations.put(stage, registry.timer("ontograph.doris.jdbc.duration", "stage", QueryObservation.label(stage)));
         statementDurations = Map.of(true, timer("ontograph.doris.statement.duration", true), false, timer("ontograph.doris.statement.duration", false));
         cancellationDurations = Map.of(true, timer("ontograph.doris.cancellation.duration", true), false, timer("ontograph.doris.cancellation.duration", false));
     }
@@ -134,6 +137,10 @@ public final class QueryMetrics {
 
     void recordStage(QueryObservation.Stage stage, boolean success, long nanos) {
         stageDurations.get(stage).get(success).record(Math.max(0, nanos), TimeUnit.NANOSECONDS);
+    }
+
+    void recordJdbc(QueryObservation.JdbcStage stage, long nanos) {
+        jdbcDurations.get(stage).record(Math.max(0, nanos), TimeUnit.NANOSECONDS);
     }
 
     void recordStatement(boolean success, long rows, long nanos) {

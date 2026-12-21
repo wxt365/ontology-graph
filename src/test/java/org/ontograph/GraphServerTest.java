@@ -522,13 +522,13 @@ class GraphServerTest {
                 assertTrue(scrape.contains("http_server_requests_seconds_count"));
                 assertFalse(scrape.contains("CREATE (n)"));
                 assertFalse(scrape.contains("jdbc:mysql"));
-                // 耗尽本测试服务的池，验证依赖不可用时就绪降级、存活不变，以及连接恢复后的就绪恢复。
+                // 业务池满时独立健康池仍能探测 Doris。真实依赖中断由代理断网用例验证。
                 var pool = server.getBean(HikariDataSource.class);
-                pool.setConnectionTimeout(250);
                 var held = new ArrayList<Connection>();
                 try {
                     for (int i = 0; i < pool.getMaximumPoolSize(); i++) held.add(pool.getConnection());
-                    assertEquals("{\"status\":\"DOWN\"}", management(managementPort, "/actuator/health/readiness", 503));
+                    assertEquals(pool.getMaximumPoolSize(), pool.getHikariPoolMXBean().getActiveConnections());
+                    assertEquals("{\"status\":\"UP\"}", management(managementPort, "/actuator/health/readiness", 200));
                     assertEquals("{\"status\":\"UP\"}", management(managementPort, "/actuator/health/liveness", 200));
                 } finally {
                     for (var connection : held) connection.close();

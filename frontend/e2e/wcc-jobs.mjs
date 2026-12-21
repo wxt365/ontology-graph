@@ -153,15 +153,70 @@ try {
     assert.equal(accepted.status(), 202);
     await route.abort();
   };
+  // 让旧作业的状态在新提交丢失回执后才到达。
+  const oldJob = page
+    .getByRole("button")
+    .filter({ hasText: isolatedReceipt.id });
+  const oldUrl =
+    origin +
+    "/workbench/api/graphs/" +
+    graph +
+    "/analysis/local/" +
+    isolatedReceipt.id;
+  let notifyHeld, release;
+  const held = new Promise((resolve) => {
+    notifyHeld = resolve;
+  });
+  const released = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    oldUrl,
+    async (route) => {
+      const response = await route.fetch();
+      notifyHeld();
+      await released;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await oldJob.click();
+  await held;
   await page.route(pattern, loseResponse);
   await page.getByRole("button", { name: "提交WCC作业", exact: true }).click();
   await page.getByRole("alert").filter({ hasText: "提交结果未确认" }).waitFor();
+  assert.equal(await page.getByLabel("恢复WCC作业标识").inputValue(), lostId);
+  const late = page.waitForResponse(oldUrl);
+  release();
+  await (await late).finished();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      ),
+  );
+  assert.equal(await oldJob.isDisabled(), true);
   assert.equal(await page.getByLabel("恢复WCC作业标识").inputValue(), lostId);
   await page.unroute(pattern, loseResponse);
   await page.getByRole("button", { name: "读取原作业", exact: true }).click();
   await page.getByRole("heading", { name: "成功", exact: true }).waitFor();
   assert.equal(submittedCount, 1);
   console.log("通过（响应丢失注入）：已接收的作业按原UUID恢复，未自动重放提交");
+  const updated = await page.request.put(
+    origin + "/graphs/" + graph + "/schema?expectedVersion=1",
+    { headers, data: schema },
+  );
+  assert.equal(updated.status(), 200, await updated.text());
+  const submit = page.getByRole("button", { name: "提交WCC作业", exact: true });
+  await submit.click();
+  await page.getByRole("alert").filter({ hasText: "映射版本已变化" }).waitFor();
+  assert.equal(await page.getByLabel("恢复WCC作业标识").inputValue(), "");
+  assert.equal(await submit.isDisabled(), true);
+  await page.getByLabel("WCC顶点 person", { exact: true }).check();
+  await page.getByLabel("WCC不使用关系", { exact: true }).check();
+  await submit.click();
+  await page.getByRole("heading", { name: "成功", exact: true }).waitFor();
+  console.log("通过：旧响应未覆盖待确认标识，版本冲突后重新选择投影并提交成功");
   assert.deepEqual(errors, []);
 } catch (failure) {
   if (process.env.WORKBENCH_E2E_SCREENSHOT)

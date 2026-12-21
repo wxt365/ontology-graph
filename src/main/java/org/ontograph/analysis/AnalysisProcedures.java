@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.metadata.Schema;
-import org.ontograph.parser.CypherParser;
 import org.ontograph.parser.CypherSyntax;
 import org.ontograph.service.GraphService;
 
@@ -22,15 +21,13 @@ public final class AnalysisProcedures {
     public AnalysisProcedures(AnalysisJobs jobs, ObjectMapper json) { this.jobs = jobs; this.json = Schema.strictMapper(json); }
 
     public static boolean matches(String cypher) {
-        var call = CypherSyntax.procedure(cypher);
-        return call != null && "algo".equalsIgnoreCase(call.namespace.getText())
-                && NAMES.contains(call.procedure.getText().toLowerCase(Locale.ROOT));
+        return CypherSyntax.procedurePrefix(cypher, "algo", NAMES);
     }
 
     public GraphService.Result execute(GraphService.PublishedSchema published, String cypher, Map<String, Object> arguments,
                                         QueryCancellation cancellation, String subject) throws SQLException {
         cancellation.check();
-        var call = CypherSyntax.procedure(cypher);
+        var call = CypherSyntax.parse(cypher).statement().procedureQuery();
         String operation = call.procedure.getText().toLowerCase(Locale.ROOT);
         String name = call.argument.getText().substring(1);
         if (arguments == null || arguments.size() != 1 || !(arguments.get(name) instanceof Map<?, ?> options))

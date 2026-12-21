@@ -114,6 +114,7 @@ def load(service, cases, clients, seconds):
                 raise RuntimeError('客户端连接准备失败')
             ready.add(index)
         samples.append(service.sample() | {'sampleMonotonic': time.monotonic()})
+        wall_started = time.time()
         started = time.monotonic()
         deadline.value = started + seconds
         start.set()
@@ -138,6 +139,7 @@ def load(service, cases, clients, seconds):
                 samples.append(sample)
                 next_sample = now + 1
         elapsed = time.monotonic() - started
+        wall_elapsed = time.time() - wall_started
         samples.append(service.sample() | {'sampleMonotonic': time.monotonic()})
     finally:
         stop.set()
@@ -163,7 +165,8 @@ def load(service, cases, clients, seconds):
     passed = bool(success and not errors and coverage and elapsed >= seconds and busy_percent <= 10
                   and gaps and 0 <= max(gaps) <= 3)
     return dict(status='PASS' if passed else 'FAIL', clients=clients, configuredSeconds=seconds,
-                clientIsolation='one-process-per-client', elapsedSeconds=elapsed, successfulRequests=success,
+                clientIsolation='one-process-per-client', elapsedSeconds=elapsed, wallElapsedSeconds=wall_elapsed,
+                successfulRequests=success,
                 successfulRequestsPerSecond=success / elapsed, busyPercent=busy_percent, busyProtectionPercent=10,
                 errors=errors, outcomes=dict(counts), busyReasons=dict(reasons), coverageComplete=coverage,
                 latencies={key: value.summary() for key, value in histograms.items()}, samples=samples,

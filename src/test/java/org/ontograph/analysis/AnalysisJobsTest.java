@@ -1,5 +1,7 @@
 package org.ontograph.analysis;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.*;
@@ -179,4 +181,262 @@ class AnalysisJobsTest {
         } finally {registry.close();}
     }
 
+
+    @Test
+    void cancel_queueCleanupFailure_releasesSlotAndRecoversAfterStorageRepair() throws Exception {
+        published();
+        var source = mock(DataSource.class);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(source.getConnection()).thenAnswer(call -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            throw new SQLException("受控结束");
+        });
+        var registry = new SimpleMeterRegistry();
+        try (var jobs = new AnalysisJobs(limits(1, 60000), source, json, root.resolve("schemas"), null,
+                     new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry)) {
+            String running = UUID.randomUUID().toString();
+            String queued = UUID.randomUUID().toString();
+            jobs.submit("example", "local", running, "user", projection());
+            try {
+                assertTrue(started.await(2, TimeUnit.SECONDS));
+                jobs.submit("example", "local", queued, "user", projection());
+                var unexpected = Files.createFile(root.resolve("jobs/local").resolve(queued).resolve("unexpected"));
+                assertThrows(IOException.class, () -> jobs.cancel("example", "local", queued, "user"));
+                assertFalse(jobs.healthy());
+                assertEquals(1, registry.get("ontograph.analysis.active").gauge().value());
+                assertEquals(0, registry.get("ontograph.analysis.queued").gauge().value());
+                Files.move(unexpected, root.resolve("recovered"));
+            } finally {
+                release.countDown();
+            }
+            waitFor(jobs, running, Set.of("FAILED"));
+            waitFor(jobs, queued, Set.of("INTERRUPTED"));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(4);
+            while (!jobs.healthy() && System.nanoTime() < deadline) Thread.sleep(10);
+            assertTrue(jobs.healthy());
+            assertEquals(0, registry.get("ontograph.analysis.active").gauge().value());
+            String next = UUID.randomUUID().toString();
+            jobs.submit("example", "local", next, "user", projection());
+            waitFor(jobs, next, Set.of("FAILED"));
+            verify(source, times(2)).getConnection();
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
+    void cancel_terminalWriteFailure_hasNoPhantomWorkerAndKeepsDurableIntent() throws Exception {
+        published();
+        var source = mock(DataSource.class);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(source.getConnection()).thenAnswer(call -> {
+            started.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            throw new SQLException("受控失败");
+        });
+        var limits = limits(1, 60000);
+        var registry = new SimpleMeterRegistry();
+        String running = UUID.randomUUID().toString();
+        String queued = UUID.randomUUID().toString();
+        // 仅拒绝离队后的终态替换。其余操作委托真实目录，验证已落盘的取消意向可恢复。
+        try (var disk = new AnalysisStore(root.resolve("jobs/local"), json, limits);
+             var jobs = new AnalysisJobs(limits, source, json, root.resolve("schemas"), null,
+                     new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry, (root, mapper, settings) -> {
+                         var store = delegate(disk);
+                         doThrow(new IOException("终态写入失败")).when(store).save(argThat(
+                                 value -> value.id().equals(queued) && value.state() == AnalysisJob.State.CANCELLED));
+                         return store;
+                     })) {
+            try {
+                jobs.submit("example", "local", running, "user", projection());
+                assertTrue(started.await(2, TimeUnit.SECONDS));
+                jobs.submit("example", "local", queued, "user", projection());
+                assertThrows(IOException.class, () -> jobs.cancel("example", "local", queued, "user"));
+                assertFalse(jobs.healthy());
+                assertEquals(1, registry.get("ontograph.analysis.active").gauge().value());
+                assertEquals(AnalysisJob.State.CANCEL_REQUESTED, disk.find(queued).state());
+            } finally {
+                release.countDown();
+            }
+            waitFor(jobs, queued, Set.of("INTERRUPTED"));
+            verify(source, times(1)).getConnection();
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
+    void cancel_dequeuedTaskOwnsItsCleanupUntilConnectionReturns() throws Exception {
+        published();
+        var source = mock(DataSource.class);
+        var first = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var second = new CountDownLatch(1);
+        var releaseSecond = new CountDownLatch(1);
+        when(source.getConnection()).thenAnswer(call -> {
+            first.countDown();
+            releaseFirst.await(10, TimeUnit.SECONDS);
+            throw new SQLException("运行作业受控失败");
+        }).thenAnswer(call -> {
+            second.countDown();
+            releaseSecond.await(10, TimeUnit.SECONDS);
+            throw new SQLException("离队作业受控失败");
+        });
+        var registry = new SimpleMeterRegistry();
+        try (var jobs = new AnalysisJobs(limits(1, 60000), source, json, root.resolve("schemas"), null,
+                new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry)) {
+            String queued = UUID.randomUUID().toString();
+            try {
+                jobs.submit("example", "local", UUID.randomUUID().toString(), "user", projection());
+                assertTrue(first.await(2, TimeUnit.SECONDS));
+                jobs.submit("example", "local", queued, "user", projection());
+                releaseFirst.countDown();
+                assertTrue(second.await(2, TimeUnit.SECONDS));
+                assertEquals(AnalysisJob.State.CANCEL_REQUESTED, jobs.cancel("example", "local", queued, "user").state());
+                assertEquals(1, registry.get("ontograph.analysis.active").gauge().value());
+            } finally {
+                releaseFirst.countDown();
+                releaseSecond.countDown();
+            }
+            waitFor(jobs, queued, Set.of("CANCELLED"));
+            verify(source, times(2)).getConnection();
+        } finally {
+            registry.close();
+        }
+    }
+
+    private AnalysisStore delegate(AnalysisStore disk) {
+        return mock(AnalysisStore.class, withSettings().mockMaker("mock-maker-inline")
+                .defaultAnswer(org.mockito.AdditionalAnswers.delegatesTo(disk)));
+    }
+
+    @Test
+    void submit_failureAfterPublication_preservesOriginalIdWithoutRunningAgain() throws Exception {
+        published();
+        var source = mock(DataSource.class);
+        var limits = limits(1, 60000);
+        var registry = new SimpleMeterRegistry();
+        String id = UUID.randomUUID().toString();
+        Path directory = root.resolve("jobs/local");
+        try (var disk = new AnalysisStore(directory, json, limits);
+             var jobs = new AnalysisJobs(limits, source, json, root.resolve("schemas"), null,
+                     new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry, (root, mapper, settings) -> {
+                         var store = delegate(disk);
+                         doAnswer(call -> {
+                             // 模拟记录已经可见，但持久化调用未能确认成功。
+                             disk.save(call.getArgument(0));
+                             throw new IOException("提交结果未知");
+                         }).when(store).save(argThat(value -> value.state() == AnalysisJob.State.QUEUED));
+                         return store;
+                     })) {
+            assertThrows(IOException.class, () -> jobs.submit("example", "local", id, "user", projection()));
+            assertEquals(id, jobs.submit("example", "local", id, "user", projection()).id());
+            assertEquals(List.of(id), disk.ids());
+            assertEquals(0, registry.get("ontograph.analysis.active").gauge().value());
+            verifyNoInteractions(source);
+        } finally {
+            registry.close();
+        }
+        try (var disk = new AnalysisStore(directory, json, limits)) {
+            assertEquals(AnalysisJob.State.INTERRUPTED, disk.find(id).state());
+        }
+    }
+
+    @Test
+    void list_expiredSnapshotCannotRecreateConcurrentlyDeletedRecord() throws Exception {
+        published();
+        var limits = limits(1, 60000);
+        var registry = new SimpleMeterRegistry();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        String id = UUID.randomUUID().toString();
+        var schema = new MappingStore(root.resolve("schemas"), json).current("example").schema();
+        String past = java.time.Instant.now().minusSeconds(5).toString();
+        var cancelled = new AnalysisJob.Record(1, id, "example", "local", UUID.randomUUID().toString(),
+                "user", projection(), schema, past, past, past, AnalysisJob.State.CANCELLED,
+                AnalysisJob.Progress.EMPTY, null, null);
+        try (var disk = new AnalysisStore(root.resolve("jobs/local"), json, limits);
+             var jobs = new AnalysisJobs(limits, mock(DataSource.class), json, root.resolve("schemas"), null,
+                     new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry, (root, mapper, settings) -> {
+                         disk.save(cancelled);
+                         var store = delegate(disk);
+                         doAnswer(call -> {
+                             var snapshot = disk.find(id);
+                             if (Thread.currentThread().isVirtual() && started.getCount() > 0) {
+                                 started.countDown();
+                                 release.await(5, TimeUnit.SECONDS);
+                             }
+                             return snapshot;
+                         }).when(store).find(id);
+                         return store;
+                     });
+             var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var listing = workers.submit(() -> jobs.list("example", "local", "user", null, 10));
+            try {
+                assertTrue(started.await(2, TimeUnit.SECONDS));
+                var deletion = workers.submit(() -> {
+                    jobs.delete("example", "local", id, "user");
+                    return null;
+                });
+                deletion.get(2, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            assertTrue(listing.get(2, TimeUnit.SECONDS).items().isEmpty());
+            assertNull(disk.find(id));
+            assertTrue(disk.deleted(id, "example", "user"));
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
+    void page_blockedReadLocksOnlyItsOwnResultAndReleasesAfterFailure() throws Exception {
+        published();
+        var limits = limits(1, 60000);
+        var registry = new SimpleMeterRegistry();
+        var source = mock(DataSource.class);
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        String id = UUID.randomUUID().toString();
+        var schema = new MappingStore(root.resolve("schemas"), json).current("example").schema();
+        String now = java.time.Instant.now().toString();
+        var result = new AnalysisJob.ResultInfo(0, 0, 0, 20, List.of(), "v1:" + "a".repeat(64),
+                "b".repeat(64), AnalysisJob.CONSISTENCY);
+        var success = new AnalysisJob.Record(1, id, "example", "local", UUID.randomUUID().toString(),
+                "user", projection(), schema, now, now, null, AnalysisJob.State.SUCCEEDED,
+                AnalysisJob.Progress.EMPTY, null, result);
+        try (var disk = new AnalysisStore(root.resolve("jobs/local"), json, limits);
+             var jobs = new AnalysisJobs(limits, source, json, root.resolve("schemas"), null,
+                     new WorkAdmission(cluster), cluster, new InstanceIdentity(), registry, (root, mapper, settings) -> {
+                         disk.save(success);
+                         var store = delegate(disk);
+                         doAnswer(call -> {
+                             started.countDown();
+                             release.await(5, TimeUnit.SECONDS);
+                             throw new IOException("模拟慢页读取失败");
+                         }).when(store).page(any(), isNull(), eq(1));
+                         return store;
+                     });
+             var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var read = workers.submit(() -> jobs.page("example", "local", id, "user", null, 1));
+            try {
+                assertTrue(started.await(2, TimeUnit.SECONDS));
+                var status = workers.submit(() -> jobs.status("example", "local", id, "user"));
+                assertEquals(AnalysisJob.State.SUCCEEDED, status.get(2, TimeUnit.SECONDS).state());
+                var failure = assertThrows(AnalysisFailure.class, () -> jobs.delete("example", "local", id, "user"));
+                assertEquals("ANALYSIS_READING", failure.detail().code());
+            } finally {
+                release.countDown();
+            }
+            assertInstanceOf(IOException.class, assertThrows(ExecutionException.class, read::get).getCause());
+            jobs.delete("example", "local", id, "user");
+            assertTrue(disk.deleted(id, "example", "user"));
+        } finally {
+            registry.close();
+        }
+    }
 }

@@ -106,6 +106,34 @@ class QueryMetricsTest {
     }
 
     @Test
+    void jdbc_firstResponseAndDrain_recordOnlyCompletedStatements() {
+        var clock = new MockClock();
+        var registry = new SimpleMeterRegistry(SimpleConfig.DEFAULT, clock);
+        try {
+            var metrics = new QueryMetrics(registry, 0);
+            var observation = metrics.observe(1, "MATCH (n) RETURN n");
+            for (boolean success : List.of(false, true)) {
+                try (var call = observation.statement()) {
+                    call.executing();
+                    clock.add(Duration.ofMillis(7));
+                    call.firstResponse();
+                    clock.add(Duration.ofMillis(3));
+                    call.drained();
+                    if (success) call.success();
+                }
+            }
+            var first = registry.get("ontograph.doris.jdbc.duration").tag("stage", "first").timer();
+            var drain = registry.get("ontograph.doris.jdbc.duration").tag("stage", "drain").timer();
+            assertEquals(1, first.count());
+            assertEquals(7, first.totalTime(java.util.concurrent.TimeUnit.MILLISECONDS));
+            assertEquals(3, drain.totalTime(java.util.concurrent.TimeUnit.MILLISECONDS));
+            metrics.finish(observation, QueryMetrics.Outcome.ERROR, null, "");
+        } finally {
+            registry.close();
+        }
+    }
+
+    @Test
     void slowQuery_recordsFingerprintWithoutRawQueryParametersOrUnboundedTags() {
         var clock = new MockClock();
         var appender = new ListAppender<ILoggingEvent>();
@@ -138,7 +166,9 @@ class QueryMetricsTest {
             for (var meter : registry.getMeters()) {
                 var allowed = Map.of("outcome", Set.of("success", "invalid", "busy", "cancelled", "timeout", "result_limit", "traversal_limit", "doris_error", "error"),
                         "mode", Set.of("unknown", "sql", "frontier", "shortest", "reachability", "similarity", "cycle"),
-                        "stage", meter.getId().getName().startsWith("ontograph.metadata.")
+                        "stage", meter.getId().getName().equals("ontograph.doris.jdbc.duration")
+                                ? Set.of("borrow", "first", "drain")
+                                : meter.getId().getName().startsWith("ontograph.metadata.")
                                 ? Set.of("admission", "acquire", "execute", "release")
                                 : Set.of("compile", "acquire", "execute", "normalize", "release"),
                         "kind", Set.of("seeds", "states", "layers", "neighbors", "candidates"),

@@ -24,7 +24,8 @@ class HttpBodyBudgetApiTest {
         var workbench = mock(WorkbenchService.class);
         try (var validators = Validation.buildDefaultValidatorFactory()) {
             new ApplicationContextRunner()
-                    .withUserConfiguration(GraphController.class, WorkbenchController.class,
+                    .withUserConfiguration(GraphController.class, WorkbenchController.class, WorkbenchRequests.class,
+                            DraftController.class, PublicationController.class, QueryAssetController.class, DefaultDashboardController.class,
                             DashboardController.class, ExplorationController.class)
                     .withBean(GraphService.class, () -> graphs)
                     .withBean(WorkbenchService.class, () -> workbench)
@@ -40,14 +41,17 @@ class HttpBodyBudgetApiTest {
                         clearInvocations(graphs, workbench);
                         var mvc = MockMvcBuilders.standaloneSetup(context.getBean(GraphController.class),
                                         context.getBean(WorkbenchController.class), context.getBean(DashboardController.class),
+                                        context.getBean(DraftController.class), context.getBean(PublicationController.class),
+                                        context.getBean(QueryAssetController.class), context.getBean(DefaultDashboardController.class),
                                         context.getBean(ExplorationController.class))
                                 .setControllerAdvice(new GraphErrors()).build();
                         for (String path : new String[] { "/graphs/modern/schema", "/workbench/api/graphs/modern/draft",
+                                "/workbench/api/graphs/modern/dashboard", "/workbench/api/graphs/modern/queries/id",
                                 "/workbench/api/graphs/modern/dashboards/default" })
                             mvc.perform(put(path).contentType("application/json").content(" ".repeat(129)))
                                     .andExpect(status().isPayloadTooLarge())
                                     .andExpect(jsonPath("$.code").value("BODY_TOO_LARGE"));
-                        for (String path : new String[] { "/graphs/modern/query",
+                        for (String path : new String[] { "/graphs/modern/query", "/workbench/api/graphs/modern/publications/id",
                                 "/workbench/api/graphs/modern/exploration/vertex" })
                             mvc.perform(post(path).contentType("application/json").content(" ".repeat(129)))
                                     .andExpect(status().isPayloadTooLarge())

@@ -1,0 +1,80 @@
+@media (min-width: 1700px) {
+  .designer-columns {
+    grid-template-columns: 224px minmax(400px, 1fr) 400px;
+  }
+  .canvas-panel {
+    height: 560px;
+  }
+}
+@media (max-width: 1200px) {
+  .app {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  main {
+    padding: 24px 20px;
+  }
+  .designer-columns {
+    grid-template-columns: 160px minmax(240px, 1fr);
+  }
+  .mapping-panel {
+    grid-column: 1/-1;
+    max-height: none;
+  }
+  .query-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history {
+    display: none;
+  }
+  .toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .header-note {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .app {
+    display: block;
+  }
+  .sidebar {
+    position: relative;
+    height: auto;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand {
+    padding-bottom: 16px;
+  }
+  .sidebar nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .graph-selector {
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+  .sidebar-bottom {
+    display: none;
+  }
+  .designer-columns {
+    grid-template-columns: 1fr;
+  }
+  .mapping-panel {
+    grid-column: auto;
+  }
+  .model-list {
+    max-height: 240px;
+    overflow: auto;
+  }
+  .dashboard-card {
+    grid-column: span 12 !important;
+  }
+  main {
+    padding: 20px 16px;
+  }
+  .page-header {
+    margin-bottom: 20px;
+  }
+}
