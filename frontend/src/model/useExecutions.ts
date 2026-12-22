@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, CONTROL_TIMEOUT_MS, resource } from "./client";
 import { randomId } from "./ids.mjs";
-import { assertExecutionStatus, mergeExecutionObservation, terminalExecutionStates as terminal } from "./execution-state.mjs";
+import {
+  assertExecutionStatus,
+  mergeExecutionObservation,
+  terminalExecutionStates as terminal,
+} from "./execution-state.mjs";
 import type { ExecutionState, ExecutionStatus, Result } from "./types";
 export type { ExecutionStatus } from "./types";
 export type ExecutionView = {
@@ -55,30 +59,67 @@ export function useExecutions(graph: string) {
   function statusPath(entry: Entry) {
     return resource(entry.graph, `executions/${entry.view.id}`);
   }
-  function apply(slot: string, entry: Entry, observation: unknown, sequence: number) {
+  function apply(
+    slot: string,
+    entry: Entry,
+    observation: unknown,
+    sequence: number,
+  ) {
     const value = assertExecutionStatus(observation);
-    if (value.id !== entry.view.id || value.graph !== entry.graph || value.path !== entry.view.path
-      || !value.instanceId || entry.instance && entry.instance !== value.instanceId)
+    if (
+      value.id !== entry.view.id ||
+      value.graph !== entry.graph ||
+      value.path !== entry.view.path ||
+      !value.instanceId ||
+      (entry.instance && entry.instance !== value.instanceId)
+    )
       throw new Error("执行响应的标识、图、路径或服务实例不一致");
-    const accepted = mergeExecutionObservation(entry.server, value, sequence, entry.appliedSequence);
-    const fresh = accepted === value || terminal.has(accepted.state)
-      && value.state === accepted.state && sequence >= entry.appliedSequence;
-    if (fresh) entry.appliedSequence = Math.max(sequence, entry.appliedSequence);
+    const accepted = mergeExecutionObservation(
+      entry.server,
+      value,
+      sequence,
+      entry.appliedSequence,
+    );
+    const fresh =
+      accepted === value ||
+      (terminal.has(accepted.state) &&
+        value.state === accepted.state &&
+        sequence >= entry.appliedSequence);
+    if (fresh)
+      entry.appliedSequence = Math.max(sequence, entry.appliedSequence);
     entry.server = accepted;
     entry.instance = accepted.instanceId;
     if (fresh)
-      update(slot, entry, { state: accepted.state, message: messages[accepted.state], instanceId: accepted.instanceId });
+      update(slot, entry, {
+        state: accepted.state,
+        message: messages[accepted.state],
+        instanceId: accepted.instanceId,
+      });
     // 成功结果仍保留正常的接收机会；取消/失败已结束时，不再被悬挂的数据响应拖住页面。
     if (terminal.has(accepted.state) && accepted.state !== "SUCCEEDED")
-      entry.transport.abort(new ApiError(409, accepted.errorCode ?? "EXECUTION_ENDED", messages[accepted.state]));
+      entry.transport.abort(
+        new ApiError(
+          409,
+          accepted.errorCode ?? "EXECUTION_ENDED",
+          messages[accepted.state],
+        ),
+      );
     return accepted;
   }
-  function observationFailed(slot: string, entry: Entry, sequence: number, message: string) {
+  function observationFailed(
+    slot: string,
+    entry: Entry,
+    sequence: number,
+    message: string,
+  ) {
     if (entry.server && terminal.has(entry.server.state)) {
-      update(slot, entry, { message: `${messages[entry.server.state]}；${message}，原终态证据保留` });
+      update(slot, entry, {
+        message: `${messages[entry.server.state]}；${message}，原终态证据保留`,
+      });
       return entry.server;
     }
-    if (sequence < entry.appliedSequence || entry.released) return entry.server ?? null;
+    if (sequence < entry.appliedSequence || entry.released)
+      return entry.server ?? null;
     entry.appliedSequence = sequence;
     update(slot, entry, { state: "UNKNOWN", message });
     return null;
@@ -87,12 +128,18 @@ export function useExecutions(graph: string) {
     const sequence = ++entry.sequence;
     try {
       const value = await api<unknown>(statusPath(entry), undefined, "GET", {
-        executionInstance: entry.instance, timeoutMs: CONTROL_TIMEOUT_MS, signal,
+        executionInstance: entry.instance,
+        timeoutMs: CONTROL_TIMEOUT_MS,
+        signal,
       });
       return apply(slot, entry, value, sequence);
     } catch (e) {
-      return observationFailed(slot, entry, sequence,
-        `执行结果未知：${(e as Error).message}；不能据此认定已取消`);
+      return observationFailed(
+        slot,
+        entry,
+        sequence,
+        `执行结果未知：${(e as Error).message}；不能据此认定已取消`,
+      );
     }
   }
   async function cancelEntry(slot: string, entry: Entry) {
@@ -109,8 +156,12 @@ export function useExecutions(graph: string) {
       );
       apply(slot, entry, value, sequence);
     } catch (e) {
-      observationFailed(slot, entry, sequence,
-        `停止尚未确认：${(e as Error).message}；执行可能仍在进行`);
+      observationFailed(
+        slot,
+        entry,
+        sequence,
+        `停止尚未确认：${(e as Error).message}；执行可能仍在进行`,
+      );
     }
   }
   async function observe(slot: string, entry: Entry) {
@@ -148,7 +199,13 @@ export function useExecutions(graph: string) {
     ) {
       entry.released = true;
       entry.stop = true;
-      entry.transport.abort(new ApiError(0, "RESPONSE_WAIT_ENDED", "用户已结束响应等待，原执行不会自动重放"));
+      entry.transport.abort(
+        new ApiError(
+          0,
+          "RESPONSE_WAIT_ENDED",
+          "用户已结束响应等待，原执行不会自动重放",
+        ),
+      );
       update(slot, entry, {
         message:
           entry.view.message + "；用户已结束页面恢复，原执行未被认定为取消",
@@ -192,7 +249,9 @@ export function useExecutions(graph: string) {
     try {
       const sequence = ++entry.sequence;
       const reserved = await api<unknown>(statusPath(entry), { path }, "PUT", {
-        executionInstance: targetInstance, signal: entry.transport.signal, timeoutMs: CONTROL_TIMEOUT_MS,
+        executionInstance: targetInstance,
+        signal: entry.transport.signal,
+        timeoutMs: CONTROL_TIMEOUT_MS,
       });
       apply(slot, entry, reserved, sequence);
       if (entry.stop || entry.released || !mounted.current) {
@@ -204,7 +263,11 @@ export function useExecutions(graph: string) {
         );
       }
       if (entry.server?.state !== "RESERVED")
-        throw new ApiError(409, "EXECUTION_NOT_RUNNABLE", "原执行已结束或不能认领，请核对状态后使用新的标识");
+        throw new ApiError(
+          409,
+          "EXECUTION_NOT_RUNNABLE",
+          "原执行已结束或不能认领，请核对状态后使用新的标识",
+        );
       update(slot, entry, {
         state: "SUBMITTED",
         message: "已发送执行请求，等待服务端返回",
@@ -215,8 +278,10 @@ export function useExecutions(graph: string) {
         signal: entry.transport.signal,
       });
       received = true;
-      const state = entry.server && terminal.has(entry.server.state)
-        ? entry.server : await read(slot, entry, entry.transport.signal);
+      const state =
+        entry.server && terminal.has(entry.server.state)
+          ? entry.server
+          : await read(slot, entry, entry.transport.signal);
       if (state && state.state !== "SUCCEEDED")
         throw new Error("执行响应与服务端状态不一致，请核对原执行标识");
       if (!state)
@@ -225,8 +290,11 @@ export function useExecutions(graph: string) {
         });
       return result;
     } catch (e) {
-      const state = entry.released ? null : entry.server && terminal.has(entry.server.state)
-        ? entry.server : await read(slot, entry, entry.transport.signal);
+      const state = entry.released
+        ? null
+        : entry.server && terminal.has(entry.server.state)
+          ? entry.server
+          : await read(slot, entry, entry.transport.signal);
       if (state?.state === "SUCCEEDED" && !received)
         update(slot, entry, {
           message: "服务端已成功结束，但本次结果未收到；不会自动重新执行",

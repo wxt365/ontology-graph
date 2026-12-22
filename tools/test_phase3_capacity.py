@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 
 from ldbc_acceptance import LatencyHistogram, QueryBusy
 from phase3_capacity import CapacityFailure, CapacityService, NORMAL_BUDGETS, bolt_value, budget_arguments, execution_seconds, load, preflight, query, require_drained, verify, warm_up
-from phase3_capacity_workers import combine, worker
+from phase3_capacity_workers import bolt_client_runtime, combine, worker
 from phase3_graph_fixture import ANALYTICS, Fixture, element_id, fingerprint
 
 
@@ -232,6 +232,56 @@ class Phase3CapacityTest(unittest.TestCase):
         self.assertEqual(histograms['rest.one'].percentile(.95), 200)
         self.assertEqual(histograms['rest.one'].total, 201)
         self.assertFalse(errors)
+
+    def test_client_runtime_distinguishes_installed_extension_from_loaded_codec(self):
+        driver = ModuleType('neo4j')
+        driver.__version__ = '6.4.1'
+        packstream = ModuleType('neo4j._codec.packstream')
+        for loaded in (False, True):
+            implementation = SimpleNamespace(__module__='neo4j._rust.codec.packstream.v1') if loaded else None
+            packstream.v1 = SimpleNamespace(_rust_pack=implementation, _rust_unpack=implementation)
+            with self.subTest(loaded=loaded), patch.dict('sys.modules', {
+                    'neo4j': driver, 'neo4j._codec.packstream': packstream}), \
+                    patch('importlib.metadata.version', return_value='6.4.1.0'):
+                value = bolt_client_runtime()
+            self.assertEqual(value['rustExtensionVersion'], '6.4.1.0')
+            self.assertEqual(value['rustAccelerationActive'], loaded)
+            self.assertEqual(value['driverVersion'], '6.4.1')
+            self.assertEqual(value['fetchSize'], 1000)
+
+    def test_client_runtime_keeps_missing_codec_observation_unknown(self):
+        from importlib.metadata import PackageNotFoundError
+        driver = ModuleType('neo4j')
+        driver.__version__ = 'future'
+        packstream = ModuleType('neo4j._codec.packstream')
+        for observation in (SimpleNamespace(), SimpleNamespace(_rust_pack=object(), _rust_unpack=object())):
+            packstream.v1 = observation
+            with patch.dict('sys.modules', {'neo4j': driver, 'neo4j._codec.packstream': packstream}), \
+                    patch('importlib.metadata.version', side_effect=PackageNotFoundError):
+                value = bolt_client_runtime()
+            self.assertIsNone(value['rustExtensionVersion'])
+            self.assertIsNone(value['rustAccelerationActive'])
+            self.assertEqual(value['unpackImplementation'], 'unknown')
+
+    def test_bolt_worker_reports_client_runtime_after_dropping_source_credentials(self):
+        start, stop, messages = threading.Event(), threading.Event(), Queue()
+        start.set()
+        driver = MagicMock()
+        module = ModuleType('neo4j')
+        module.GraphDatabase = SimpleNamespace(driver=Mock(return_value=driver))
+        runtime = dict(driverVersion='fixture', rustAccelerationActive=False)
+        with patch.dict('sys.modules', {'neo4j': module}), \
+                patch.dict('os.environ', {'GRAPH_USER': 'fixture', 'GRAPH_PASSWORD': 'private', 'DORIS_TEST_URL': 'private'}), \
+                patch('phase3_capacity_workers.bolt_client_runtime', return_value=runtime):
+            worker(1, {'http': 1, 'bolt': 2}, [], SimpleNamespace(value=0), start, stop, messages)
+            for name in ('GRAPH_USER', 'GRAPH_PASSWORD', 'DORIS_TEST_URL'):
+                self.assertNotIn(name, __import__('os').environ)
+        self.assertEqual(messages.get(), ('ready', 1, None))
+        result = messages.get()[2]
+        self.assertEqual(result['clientRuntime'], runtime)
+        self.assertFalse(result['errors'])
+        driver.session.return_value.close.assert_called_once()
+        driver.close.assert_called_once()
 
 
 if __name__ == '__main__':

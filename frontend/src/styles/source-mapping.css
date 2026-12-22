@@ -1,19 +1,9 @@
 /* 从源表建图沿用工作区抽屉，以表、字段和映射顺序组织操作。 */
-.start-graph {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 12px;
+.start-graph-hint {
+  max-width: 440px;
   margin: 24px auto;
-  max-width: 520px;
-  text-align: left;
-}
-.start-graph label {
-  flex: 1;
-  margin: 0;
-}
-.start-graph button {
-  white-space: nowrap;
+  color: var(--muted);
+  line-height: 1.8;
 }
 .mapping-steps {
   display: flex;
@@ -99,12 +89,6 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 760px) {
-  .start-graph {
-    flex-wrap: wrap;
-  }
-  .start-graph label {
-    flex-basis: 100%;
-  }
   .mapping-steps {
     gap: 8px;
     flex-wrap: wrap;

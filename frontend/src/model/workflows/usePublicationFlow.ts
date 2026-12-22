@@ -3,17 +3,51 @@ import { api, ApiError, pretty, resource } from "../client";
 import { randomId } from "../ids.mjs";
 import { sameJson } from "../equality.mjs";
 import { edit } from "../history.mjs";
-import { initialPublicationState, publicationTransition } from "./publication-state.mjs";
-import type { Draft, Document, Published, Version, PublicationIntent, PublicationResult,
-  ModelRevision, VersionModel, PublicationAttempt, PublicationReview as Review } from "../types";
+import {
+  initialPublicationState,
+  publicationTransition,
+} from "./publication-state.mjs";
+import type {
+  Draft,
+  Document,
+  Published,
+  Version,
+  PublicationIntent,
+  PublicationResult,
+  ModelRevision,
+  VersionModel,
+  PublicationAttempt,
+  PublicationReview as Review,
+} from "../types";
 import type { useDraftEditor } from "./useDraftEditor";
 
 /** 发布只使用冻结修订及原publicationId；响应失败不会抹掉已确认的提交证据。 */
-export function usePublicationFlow(graph: string, editor: ReturnType<typeof useDraftEditor>, onSaved: () => void) {
-  const { value, revision, dirty, save, update, setHistory, setJsonText, setRevision,
-    setSaved, setMessage, setFailure, setBusy, setMode, setSelected } = editor;
+export function usePublicationFlow(
+  graph: string,
+  editor: ReturnType<typeof useDraftEditor>,
+  onSaved: () => void,
+) {
+  const {
+    value,
+    revision,
+    dirty,
+    save,
+    update,
+    setHistory,
+    setJsonText,
+    setRevision,
+    setSaved,
+    setMessage,
+    setFailure,
+    setBusy,
+    setMode,
+    setSelected,
+  } = editor;
   // UNKNOWN、PREPARED、COMMITTED代表不同证据，不能用按钮状态替代。
-  const [state, dispatch] = useReducer(publicationTransition, initialPublicationState());
+  const [state, dispatch] = useReducer(
+    publicationTransition,
+    initialPublicationState(),
+  );
   const { attempt, review, refresh: publicationRefresh } = state;
   const clearReview = () => dispatch({ type: "clearReview" });
   const endRecovery = () => dispatch({ type: "endRecovery" });
@@ -50,7 +84,14 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
         `原提交 version ${result.version} 已确认，但当前版本读取失败：${(e as Error).message}`,
       );
     }
-    dispatch({ type: "observed", attempt: { ...result, draftRevision: model.draftRevision, currentVersion } });
+    dispatch({
+      type: "observed",
+      attempt: {
+        ...result,
+        draftRevision: model.draftRevision,
+        currentVersion,
+      },
+    });
     return { result, model };
   }
   async function syncDraft(
@@ -118,8 +159,13 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
       dispatch({ type: "prepared", intent });
       await prepareReview(intent.publicationId, intent.modelRevision);
     } catch (e) {
-      if (current) dispatch({ type: "failed", fallback: current,
-        rejected: e instanceof ApiError && (e.status === 400 || e.status === 409) });
+      if (current)
+        dispatch({
+          type: "failed",
+          fallback: current,
+          rejected:
+            e instanceof ApiError && (e.status === 400 || e.status === 409),
+        });
       setFailure(
         `${(e as Error).message}。本地编辑已保留${current ? `；发布标识 ${current.publicationId}，可查询原提交结果` : "，请核对草稿保存状态"}`,
       );
@@ -177,8 +223,11 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
       clearReview();
       onSaved();
     } catch (e) {
-      dispatch({ type: "failed",
-        rejected: e instanceof ApiError && (e.status === 400 || e.status === 409) });
+      dispatch({
+        type: "failed",
+        rejected:
+          e instanceof ApiError && (e.status === 400 || e.status === 409),
+      });
       setFailure(
         `${(e as Error).message}。本地编辑已保留，保留原发布标识，请重读报告或查询原提交结果`,
       );
@@ -208,7 +257,9 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
     }
   }
   /** 重试不带入当前编辑或最新草稿。 */
-  async function retryPublication(original: PublicationAttempt | PublicationResult) {
+  async function retryPublication(
+    original: PublicationAttempt | PublicationResult,
+  ) {
     if (
       !window.confirm(
         `按原发布标识 ${original.publicationId} 重试？只使用原冻结修订，不发布当前编辑。`,
@@ -257,8 +308,12 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
         );
       onSaved();
     } catch (e) {
-      dispatch({ type: "failed", fallback: original,
-        rejected: e instanceof ApiError && (e.status === 400 || e.status === 409) });
+      dispatch({
+        type: "failed",
+        fallback: original,
+        rejected:
+          e instanceof ApiError && (e.status === 400 || e.status === 409),
+      });
       setFailure(
         `${(e as Error).message}。保留原标识与本地编辑，请查询原提交结果`,
       );
@@ -294,6 +349,16 @@ export function usePublicationFlow(graph: string, editor: ReturnType<typeof useD
     }
   }
 
-  return { attempt, review, publicationRefresh, clearReview, endRecovery,
-    action, checkPublication, retryPublication, restoreModel, confirmReview };
+  return {
+    attempt,
+    review,
+    publicationRefresh,
+    clearReview,
+    endRecovery,
+    action,
+    checkPublication,
+    retryPublication,
+    restoreModel,
+    confirmReview,
+  };
 }

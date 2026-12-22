@@ -200,7 +200,7 @@ export function GraphCanvas({
   return (
     <>
       {renderDetails && elements.length > 0 && (
-        <label>
+        <label className="graph-element-picker">
           查看图元素
           <select
             aria-label="查看图元素"

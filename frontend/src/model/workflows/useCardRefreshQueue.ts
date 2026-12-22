@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { api, parameters, resource } from "../client";
 import { effectiveParameters, executionSource } from "../result-export.mjs";
 import { useExecutions } from "../useExecutions";
-import type { Card, Result, Version, CardInspection, ExecutionSource } from "../types";
+import type {
+  Card,
+  Result,
+  Version,
+  CardInspection,
+  ExecutionSource,
+} from "../types";
 import type { useDashboardDocument } from "./useDashboardDocument";
 
 export type CardExecution = {
@@ -17,12 +23,17 @@ export type CardExecution = {
 };
 
 /** 每批最多两个worker；停止只阻止后续提交，在途取消仍走执行账本。 */
-export function useCardRefreshQueue(graph: string, document: ReturnType<typeof useDashboardDocument>, overrides: Record<string, string>) {
+export function useCardRefreshQueue(
+  graph: string,
+  document: ReturnType<typeof useDashboardDocument>,
+  overrides: Record<string, string>,
+) {
   const { board, boardId, revision, dirty, setNotice } = document;
   const [status, setStatus] = useState<Record<string, CardExecution>>({});
   const [running, setRunning] = useState(false);
   // generation使停止或切图让旧worker失效；停止只阻止后续提交，不伪造在途结果。
-  const generation = useRef(0), stopRefresh = useRef(false);
+  const generation = useRef(0),
+    stopRefresh = useRef(false);
   const executionControl = useExecutions(graph);
   function reset() {
     generation.current++;
@@ -35,8 +46,13 @@ export function useCardRefreshQueue(graph: string, document: ReturnType<typeof u
     for (const [id, state] of Object.entries(executionControl.views))
       if (state.active) void executionControl.stop(id);
   }
-  useEffect(() => () => { generation.current++; stopRefresh.current = true; },
-    [graph]);
+  useEffect(
+    () => () => {
+      generation.current++;
+      stopRefresh.current = true;
+    },
+    [graph],
+  );
   /** 两个worker共享游标，绑定卡片先检查修订和口径再执行。 */
   async function refresh(cards = board.cards) {
     const token = ++generation.current;
@@ -90,8 +106,7 @@ export function useCardRefreshQueue(graph: string, document: ReturnType<typeof u
               "POST",
             );
             if (token !== generation.current) return;
-            setStatus((s) => ({ ...s,
-    [card.id]: { ...s[card.id], review } }));
+            setStatus((s) => ({ ...s, [card.id]: { ...s[card.id], review } }));
             if (!review.executable) {
               if (review.query.status === "NEEDS_REPAIR") repairs++;
               else waiting++;

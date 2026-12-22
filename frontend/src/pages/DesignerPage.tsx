@@ -11,12 +11,7 @@ import { Save, Upload, Undo2, Redo2, Plus, Trash2 } from "lucide-react";
 import { api, ApiError, pretty, resource } from "../model/client";
 import { useDraftEditor } from "../model/workflows/useDraftEditor";
 import { usePublicationFlow } from "../model/workflows/usePublicationFlow";
-import type {
-  Draft,
-  Published,
-  Mapping,
-  Appearance,
-} from "../model/types";
+import type { Draft, Published, Mapping, Appearance } from "../model/types";
 import { undo, redo } from "../model/history.mjs";
 import { modelElements } from "../model/graph.mjs";
 import { assertDraft } from "../model/draft.mjs";
@@ -33,12 +28,44 @@ type Props = {
 };
 export function DesignerPage({ graph, onSaved, onDirty }: Props) {
   const editor = useDraftEditor(graph, onSaved);
-  const { history, setHistory, value, revision, setRevision, saved, setSaved,
-    busy, setBusy, ready, message, setMessage, failure, setFailure,
-    selected, setSelected, jsonText, setJsonText, mode, setMode, dirty,
-    update, load, reviewDraft } = editor;
-  const { attempt, review, publicationRefresh, clearReview, endRecovery,
-    action, checkPublication, retryPublication, restoreModel, confirmReview } = usePublicationFlow(graph, editor, onSaved);
+  const {
+    history,
+    setHistory,
+    value,
+    revision,
+    setRevision,
+    saved,
+    setSaved,
+    busy,
+    setBusy,
+    ready,
+    message,
+    setMessage,
+    failure,
+    setFailure,
+    selected,
+    setSelected,
+    jsonText,
+    setJsonText,
+    mode,
+    setMode,
+    dirty,
+    update,
+    load,
+    reviewDraft,
+  } = editor;
+  const {
+    attempt,
+    review,
+    publicationRefresh,
+    clearReview,
+    endRecovery,
+    action,
+    checkPublication,
+    retryPublication,
+    restoreModel,
+    confirmReview,
+  } = usePublicationFlow(graph, editor, onSaved);
   const [newName, setNewName] = useState("");
   const [kind, setKind] = useState<"vertices" | "edges">("vertices");
   const [reconciling, setReconciling] = useState(false);

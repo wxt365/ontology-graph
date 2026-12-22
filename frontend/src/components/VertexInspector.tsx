@@ -92,7 +92,13 @@ export function VertexInspector({
         edges: number;
         neighbors: number;
         instanceId?: string;
-      }>("vertex", resource(graph, "exploration/neighbors"), request,graph,next?page?.instanceId:undefined);
+      }>(
+        "vertex",
+        resource(graph, "exploration/neighbors"),
+        request,
+        graph,
+        next ? page?.instanceId : undefined,
+      );
       if (!alive.current) return;
       onBatch?.(value.result, next ? "邻居续页" : "一跳邻居", request);
       const edgeIds = value.result.rows.map(
@@ -111,7 +117,15 @@ export function VertexInspector({
         ],
       });
     } catch (e) {
-      if(e instanceof ApiError&&["CURSOR_RESTART_REQUIRED","EXECUTION_OWNER_UNAVAILABLE","EXECUTION_INSTANCE_CHANGED"].includes(e.code))setPage(null);
+      if (
+        e instanceof ApiError &&
+        [
+          "CURSOR_RESTART_REQUIRED",
+          "EXECUTION_OWNER_UNAVAILABLE",
+          "EXECUTION_INSTANCE_CHANGED",
+        ].includes(e.code)
+      )
+        setPage(null);
       setError((e as Error).message);
     } finally {
       setBusy(false);

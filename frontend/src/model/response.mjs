@@ -1,4 +1,8 @@
-import { assertAnalysisListing, assertAnalysisPage, assertAnalysisStatus } from "./analysis-jobs.mjs";
+import {
+  assertAnalysisListing,
+  assertAnalysisPage,
+  assertAnalysisStatus,
+} from "./analysis-jobs.mjs";
 import { isLosslessNumber, compareNumber } from "lossless-json";
 import { assertExecutionSummary } from "./execution-summary.mjs";
 import { assertDraft } from "./draft.mjs";
@@ -6,14 +10,18 @@ import { assertDraft } from "./draft.mjs";
 /** @typedef {(value:unknown)=>boolean} Check */
 /** @param {unknown} value @returns {value is Record<string,unknown>} */
 const object = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value) && !isLosslessNumber(value);
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  !isLosslessNumber(value);
 /** @type {Check} */
 const text = (value) => typeof value === "string";
 /** @type {Check} */
 const bool = (value) => typeof value === "boolean";
 /** 版本只能是Long范围内的整数；不把无损数字转换成JS number。 @type {Check} */
 const version = (value) =>
-  ((typeof value === "number" && Number.isSafeInteger(value)) || isLosslessNumber(value)) &&
+  ((typeof value === "number" && Number.isSafeInteger(value)) ||
+    isLosslessNumber(value)) &&
   /^\d+$/.test(String(value)) &&
   compareNumber(String(value), "9223372036854775807") <= 0;
 /** @param {Check} check @returns {Check} */
@@ -23,11 +31,15 @@ const optional = (check) => (value) => value == null || check(value);
 /** @param {Check} check @returns {Check} */
 const array = (check) => (value) => Array.isArray(value) && value.every(check);
 /** @param {Record<string,Check>} fields @returns {Check} */
-const shape = (fields) => (value) => object(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
+const shape = (fields) => (value) =>
+  object(value) &&
+  Object.entries(fields).every(([key, check]) => check(value[key]));
 /** @param {Check} check @returns {Check} */
-const record = (check) => (value) => object(value) && Object.values(value).every(check);
+const record = (check) => (value) =>
+  object(value) && Object.values(value).every(check);
 /** @param {string[]} values @returns {Check} */
-const member = (values) => (value) => typeof value === "string" && values.includes(value);
+const member = (values) => (value) =>
+  typeof value === "string" && values.includes(value);
 /** @type {Check} */
 const anything = () => true;
 const strings = array(text);
@@ -54,11 +66,21 @@ const mapping = shape({
   srcColumns: optional(strings),
   dstColumns: optional(strings),
 });
-const schema = shape({ vertices: record(mapping), edges: record(mapping), identityLabels: optional(record(text)) });
+const schema = shape({
+  vertices: record(mapping),
+  edges: record(mapping),
+  identityLabels: optional(record(text)),
+});
 /** @type {Check} */
 const draft = (value) => {
   try {
-    if (!object(value) || !version(value.baseVersion) || !schema(value.schema) || !object(value.editor)) return false;
+    if (
+      !object(value) ||
+      !version(value.baseVersion) ||
+      !schema(value.schema) ||
+      !object(value.editor)
+    )
+      return false;
     assertDraft(value);
     return true;
   } catch {
@@ -73,14 +95,34 @@ const queryContent = shape({
   cypher: text,
   parameters: record(
     shape({
-      type: member(["STRING", "INTEGER", "DECIMAL", "STRING_LIST", "NUMBER_LIST", "REACHABILITY_OPTIONS", "WEIGHTED_PATH_OPTIONS", "JACCARD_OPTIONS", "CYCLE_OPTIONS"]),
+      type: member([
+        "STRING",
+        "INTEGER",
+        "DECIMAL",
+        "STRING_LIST",
+        "NUMBER_LIST",
+        "REACHABILITY_OPTIONS",
+        "WEIGHTED_PATH_OPTIONS",
+        "JACCARD_OPTIONS",
+        "CYCLE_OPTIONS",
+      ]),
       required: bool,
       defaultJson: optional(text),
     }),
   ),
 });
-const validation = shape({ mappingVersion: version, bindings: schema, columnTypes: anything });
-const asset = shape({ id: text, revision: version, savedAt: text, content: queryContent, validation });
+const validation = shape({
+  mappingVersion: version,
+  bindings: schema,
+  columnTypes: anything,
+});
+const asset = shape({
+  id: text,
+  revision: version,
+  savedAt: text,
+  content: queryContent,
+  validation,
+});
 const inspection = shape({
   id: text,
   revision: version,
@@ -115,9 +157,18 @@ const publicationFields = shape({
 });
 /** 状态与版本必须同时给出一致证据，分页记录也使用同一校验。 @type {Check} */
 const publication = (value) =>
-  publicationFields(value) && object(value) && (value.status === "COMMITTED") === (value.version !== null);
+  publicationFields(value) &&
+  object(value) &&
+  (value.status === "COMMITTED") === (value.version !== null);
 const model = shape({ id: text, draftRevision: version, content: draft });
-const change = shape({ path: text, category: text, operation: text, before: anything, after: anything, risky: bool });
+const change = shape({
+  path: text,
+  category: text,
+  operation: text,
+  before: anything,
+  after: anything,
+  risky: bool,
+});
 const issue = shape({ message: text });
 const review = shape({
   digest: text,
@@ -135,7 +186,9 @@ const review = shape({
     validation: shape({
       valid: bool,
       issues: array(issue),
-      elements: array(shape({ issues: array(issue), properties: array(anything) })),
+      elements: array(
+        shape({ issues: array(issue), properties: array(anything) }),
+      ),
     }),
     changes: array(change),
     externalChanges: array(change),
@@ -218,7 +271,9 @@ const qualityReportFields = shape({
 });
 /** 未完成检查只能返回未知结论，不能被页面当作检查通过。 @type {Check} */
 const qualityReport = (value) =>
-  qualityReportFields(value) && object(value) && value.complete === (value.valid !== null);
+  qualityReportFields(value) &&
+  object(value) &&
+  value.complete === (value.valid !== null);
 const draftQuality = shape({
   draftRevision: version,
   modelRevision: text,
@@ -271,13 +326,29 @@ const cardInspection = shape({
   confirmed: bool,
   executable: bool,
 });
-const querySummary = shape({ id: text, revision: version, savedAt: text, name: text, mappingVersion: version });
+const querySummary = shape({
+  id: text,
+  revision: version,
+  savedAt: text,
+  name: text,
+  mappingVersion: version,
+});
 /** @param {Check} item @param {string} [cursor] */
 const page = (item, cursor = "nextAfter") =>
-  shape({ items: array(item), [cursor]: nullable(cursor === "nextBefore" ? version : text) });
+  shape({
+    items: array(item),
+    [cursor]: nullable(cursor === "nextBefore" ? version : text),
+  });
 /** @type {Check} */
 const result = (value) => {
-  return shape({ version, columns: strings, rows: array(array(anything)), truncated: bool })(value) && rowWidths(value);
+  return (
+    shape({
+      version,
+      columns: strings,
+      rows: array(array(anything)),
+      truncated: bool,
+    })(value) && rowWidths(value)
+  );
 };
 const neighbors = shape({
   result,
@@ -292,7 +363,10 @@ const neighbors = shape({
 export function decodeResponse(path, value, method = "GET") {
   const route = path.split("?")[0];
   // 与其他资源隔离，图名可以是 analysis，节点名也可以是 queries 等合法名称。
-  const analysis = /^\/workbench\/api\/graphs\/[^/]+\/analysis(?:\/([^/]+)\/[^/]+(?:\/(results|cancel))?)?$/.exec(route);
+  const analysis =
+    /^\/workbench\/api\/graphs\/[^/]+\/analysis(?:\/([^/]+)\/[^/]+(?:\/(results|cancel))?)?$/.exec(
+      route,
+    );
   if (analysis) {
     if (!analysis[1]) assertAnalysisListing(value);
     else if (analysis[2] === "results") assertAnalysisPage(value);
@@ -302,10 +376,12 @@ export function decodeResponse(path, value, method = "GET") {
     } else assertAnalysisStatus(value);
     return value;
   }
-  if (/\/executions\/[^/]+\/summary$/.test(route)) return assertExecutionSummary(value);
+  if (/\/executions\/[^/]+\/summary$/.test(route))
+    return assertExecutionSummary(value);
   /** @type {Check|undefined} */
   let check;
-  if (route === "/workbench/api/bootstrap") check = shape({ requiresAuthentication: bool });
+  if (route === "/workbench/api/bootstrap")
+    check = shape({ requiresAuthentication: bool });
   else if (route === "/workbench/api/graphs")
     check = page(
       shape({
@@ -316,13 +392,29 @@ export function decodeResponse(path, value, method = "GET") {
         dashboardRevision: version,
       }),
     );
-  else if (/^\/graphs\/[^/]+\/schema\/versions$/.test(route)) check = schemaVersions;
-  else if (/^\/graphs\/[^/]+\/schema(?:\/versions\/\d+)?$/.test(route)) check = shape({ version, schema });
+  else if (/^\/graphs\/[^/]+\/schema\/versions$/.test(route))
+    check = schemaVersions;
+  else if (/^\/graphs\/[^/]+\/schema(?:\/versions\/\d+)?$/.test(route))
+    check = shape({ version, schema });
   else if (/\/exploration\/neighbors$/.test(route)) check = neighbors;
-  else if (/\/query$|\/execute$|\/upgrade\/trial$|\/exploration\/(?:path|vertex)$/.test(route)) check = result;
-  else if (/\/catalog\/tables$/.test(route)) check = array(shape({ name: text, type: text }));
+  else if (
+    /\/query$|\/execute$|\/upgrade\/trial$|\/exploration\/(?:path|vertex)$/.test(
+      route,
+    )
+  )
+    check = result;
+  else if (/\/catalog\/tables$/.test(route))
+    check = array(shape({ name: text, type: text }));
   else if (/\/catalog\/tables\/[^/]+\/columns$/.test(route))
-    check = array(shape({ name: text, type: text, nullable: bool, key: text, description: text }));
+    check = array(
+      shape({
+        name: text,
+        type: text,
+        nullable: bool,
+        key: text,
+        description: text,
+      }),
+    );
   else if (/\/draft\/review$/.test(route)) check = draftReviews;
   else if (/\/draft\/validate$/.test(route)) check = draftValidation;
   else if (/\/draft\/preview$/.test(route)) check = draftPreview;
@@ -334,19 +426,40 @@ export function decodeResponse(path, value, method = "GET") {
   else if (/\/versions\/comparison$/.test(route)) check = versionComparison;
   else if (/\/models\/[^/]+$/.test(route)) check = model;
   else if (/\/publications\/[^/]+\/prepare$/.test(route))
-    check = shape({ publicationId: text, modelRevision: text, draftRevision: version, expectedVersion: version });
-  else if (/\/publications\/[^/]+\/(?:review|reviews\/[^/]+)$/.test(route)) check = review;
+    check = shape({
+      publicationId: text,
+      modelRevision: text,
+      draftRevision: version,
+      expectedVersion: version,
+    });
+  else if (/\/publications\/[^/]+\/(?:review|reviews\/[^/]+)$/.test(route))
+    check = review;
   else if (/\/publications\/[^/]+$/.test(route)) check = publication;
   else if (/\/publications$/.test(route)) check = page(publication);
-  else if (/\/queries\/[^/]+\/history$/.test(route)) check = page(querySummary, "nextBefore");
+  else if (/\/queries\/[^/]+\/history$/.test(route))
+    check = page(querySummary, "nextBefore");
   else if (/\/queries\/[^/]+\/inspect$/.test(route)) check = inspection;
   else if (/\/queries\/[^/]+$/.test(route)) check = asset;
   else if (/\/queries$/.test(route)) check = page(querySummary);
-  else if (/\/dashboards\/[^/]+\/cards\/[^/]+\/inspect$/.test(route)) check = cardInspection;
+  else if (/\/dashboards\/[^/]+\/cards\/[^/]+\/inspect$/.test(route))
+    check = cardInspection;
   else if (/\/dashboards\/[^/]+\/cards\/[^/]+\/upgrade\/preview$/.test(route))
-    check = shape({ boardRevision: version, cardId: text, previous: asset, candidate: asset, inspection });
-  else if (/\/(?:dashboard|dashboards\/[^/]+)(?:\/cards\/[^/]+\/(?:confirm|upgrade))?$/.test(route)) check = dashboard;
-  else if (/\/dashboards$/.test(route)) check = page(shape({ id: text, title: text, revision: version }));
-  if (check && !check(value)) throw new Error("响应字段不符合接口合同，请保留原操作标识并重新读取状态");
+    check = shape({
+      boardRevision: version,
+      cardId: text,
+      previous: asset,
+      candidate: asset,
+      inspection,
+    });
+  else if (
+    /\/(?:dashboard|dashboards\/[^/]+)(?:\/cards\/[^/]+\/(?:confirm|upgrade))?$/.test(
+      route,
+    )
+  )
+    check = dashboard;
+  else if (/\/dashboards$/.test(route))
+    check = page(shape({ id: text, title: text, revision: version }));
+  if (check && !check(value))
+    throw new Error("响应字段不符合接口合同，请保留原操作标识并重新读取状态");
   return value;
 }

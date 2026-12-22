@@ -42,10 +42,12 @@ export function ExecutionControl({
       </p>
       {canStop && <button onClick={onStop}>请求停止执行</button>}
       {needsRecovery && <button onClick={onRefresh}>读取执行状态</button>}
-      {onAbandon && ((!value.active && canStop) || value.state === "UNKNOWN"
-        || value.active && value.state === "SUCCEEDED") && (
-        <button onClick={onAbandon}>结束本次执行恢复</button>
-      )}
+      {onAbandon &&
+        ((!value.active && canStop) ||
+          value.state === "UNKNOWN" ||
+          (value.active && value.state === "SUCCEEDED")) && (
+          <button onClick={onAbandon}>结束本次执行恢复</button>
+        )}
       <details className="execution-details" key={`${value.graph}/${value.id}`}>
         <summary>执行详情</summary>
         <p className="subtle execution-id">执行 {value.id}</p>

@@ -3,12 +3,7 @@ import { randomId } from "../model/ids.mjs";
 import { useEffect, useState } from "react";
 import { Save, RefreshCw, Plus } from "lucide-react";
 import { api, pretty, resource } from "../model/client";
-import type {
-  Card,
-  Dashboard,
-  Document,
-  Published,
-} from "../model/types";
+import type { Card, Dashboard, Document, Published } from "../model/types";
 import type { QueryInput } from "./QueryPage";
 import { ResultGraph, ResultTable, Scalar } from "../components/Results";
 import { BoundCardPanel } from "../components/BoundCardPanel";
@@ -48,17 +43,44 @@ export function DashboardPage({
   const [configure, setConfigure] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const document = useDashboardDocument(graph, {
-    onReset: () => { refreshQueue.reset(); setOverrides({}); },
+    onReset: () => {
+      refreshQueue.reset();
+      setOverrides({});
+    },
     onLoaded: (value) => {
       setEditing(null);
-      setConfigure(String(value.revision) === "0" && value.content.cards.length === 0);
+      setConfigure(
+        String(value.revision) === "0" && value.content.cards.length === 0,
+      );
     },
   });
-  const { board, setBoard, revision, saved, busy, setBusy, loaded, error, setError,
-    notice, setNotice, boardId, boards, after, listBusy, dirty, list, load, save } = document;
+  const {
+    board,
+    setBoard,
+    revision,
+    saved,
+    busy,
+    setBusy,
+    loaded,
+    error,
+    setError,
+    notice,
+    setNotice,
+    boardId,
+    boards,
+    after,
+    listBusy,
+    dirty,
+    list,
+    load,
+    save,
+  } = document;
   const refreshQueue = useCardRefreshQueue(graph, document, overrides);
-  const { status, setStatus, running, refresh, executionControl } = refreshQueue;
-  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
+  const { status, setStatus, running, refresh, executionControl } =
+    refreshQueue;
+  useEffect(() => {
+    onDirty(dirty);
+  }, [dirty, onDirty]);
   useEffect(() => {
     if (!pending || !loaded) return;
     if (board.cards.length >= 24) setError("最多 24 张卡片，请先移除卡片");
@@ -283,13 +305,7 @@ export function DashboardPage({
             <RefreshCw />
             {running ? "刷新中" : "刷新看板"}
           </button>
-          {running && (
-            <button
-              onClick={refreshQueue.stop}
-            >
-              停止本次刷新
-            </button>
-          )}
+          {running && <button onClick={refreshQueue.stop}>停止本次刷新</button>}
         </div>
       </div>
       <details className="overview-definition">

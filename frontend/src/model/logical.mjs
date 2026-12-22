@@ -93,7 +93,11 @@ export function migrateLogical(draft) {
       (parent && !Object.hasOwn(draft.schema.vertices, parent))
     )
       throw new Error("旧草稿共享身份引用未定义标签，请先修复后转换");
-  const logical = /** @type {LogicalModel} */ ({ formatVersion: 1, vertices: {}, edges: {} }),
+  const logical = /** @type {LogicalModel} */ ({
+      formatVersion: 1,
+      vertices: {},
+      edges: {},
+    }),
     vertices = new Map(
       Object.keys(draft.schema.vertices).map((label) => [label, randomId()]),
     );
@@ -137,7 +141,7 @@ export function migrateLogical(draft) {
       } else
         element.identityParent =
           vertices.get(draft.schema.identityLabels?.[label] ?? "") ?? null;
-      logical[kind][edge ? randomId() : vertices.get(label) ?? ""] = element;
+      logical[kind][edge ? randomId() : (vertices.get(label) ?? "")] = element;
     }
   return logicalDraft(draft.baseVersion, logical);
 }
@@ -146,7 +150,12 @@ export function migrateLogical(draft) {
 /** @param {LogicalModel} logical */
 export function logicalProjection(logical) {
   const issues = /** @type {ProjectionIssue[]} */ ([]);
-  const schema = /** @type {import('./types').Schema & {identityLabels:Record<string,string>}} */ ({ vertices: {}, edges: {}, identityLabels: {} });
+  const schema =
+    /** @type {import('./types').Schema & {identityLabels:Record<string,string>}} */ ({
+      vertices: {},
+      edges: {},
+      identityLabels: {},
+    });
   const editor = /** @type {Draft['editor']} */ ({ vertices: {}, edges: {} });
   /** @template T @param {Record<string,T>} values @param {string} path
    * @param {(value:T)=>string|null|undefined} getName @param {boolean} [property]
@@ -173,16 +182,30 @@ export function logicalProjection(logical) {
       }),
     );
   }
-  const vertexNames = names(logical.vertices, "logical.vertices", (element) => element.details.name),
-    edgeNames = names(logical.edges, "logical.edges", (element) => element.details.name);
+  const vertexNames = names(
+      logical.vertices,
+      "logical.vertices",
+      (element) => element.details.name,
+    ),
+    edgeNames = names(
+      logical.edges,
+      "logical.edges",
+      (element) => element.details.name,
+    );
   for (const kind of kinds)
     for (const [id, element] of Object.entries(logical[kind])) {
       const edge = kind === "edges",
         path = `logical.${kind}.${id}`,
         label = (edge ? edgeNames : vertexNames).get(id),
-        properties = names(element.properties, path + ".properties", (property) => property.name, true),
+        properties = names(
+          element.properties,
+          path + ".properties",
+          (property) => property.name,
+          true,
+        ),
         mapped = /** @type {Record<string,string>} */ ({}),
-        info = /** @type {Record<string,import('./types').PropertyInfo>} */ ({});
+        info =
+          /** @type {Record<string,import('./types').PropertyInfo>} */ ({});
       for (const [pid, p] of Object.entries(element.properties)) {
         if (!p.column?.trim())
           issues.push({

@@ -36,7 +36,9 @@ export function addSourceMapping(draft, input, columns) {
     throw new Error("同类元素已达到256个上限");
   if (
     draft.logical
-      ? Object.values(draft.logical[kind]).some((element) => element.details.name === label)
+      ? Object.values(draft.logical[kind]).some(
+          (element) => element.details.name === label,
+        )
       : Object.hasOwn(values, label)
   )
     throw new Error("同类标签已存在，请更换标签");
@@ -70,7 +72,11 @@ export function addSourceMapping(draft, input, columns) {
   }
   const edge = kind === "edges";
   if (edge) {
-    for (const [endpoint, mapped, title] of /** @type {[string,string[],string][]} */ ([
+    for (const [
+      endpoint,
+      mapped,
+      title,
+    ] of /** @type {[string,string[],string][]} */ ([
       [from, srcColumns, "源端点"],
       [to, dstColumns, "目标端点"],
     ])) {

@@ -46,9 +46,18 @@ nav button {
   background: none;
   color: #616c72;
 }
+nav button svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--muted);
+}
 nav button.active {
   background: #e8efed;
   color: #155b53;
+}
+nav button.active svg {
+  color: var(--accent);
 }
 .graph-selector {
   border-top: 1px solid var(--line);

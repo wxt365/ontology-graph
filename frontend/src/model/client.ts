@@ -29,7 +29,7 @@ type ApiOptions = {
   timeoutMs?: number;
   signal?: AbortSignal;
 };
-  // 统一处理超时、Abort、JSON解析和成功响应合同；调用方不直接断言unknown为业务结果。
+// 统一处理超时、Abort、JSON解析和成功响应合同；调用方不直接断言unknown为业务结果。
 export async function api<T>(
   path: string,
   body?: unknown,
@@ -42,9 +42,17 @@ export async function api<T>(
   const abort = () => controller.abort(options?.signal?.reason);
   if (options?.signal?.aborted) abort();
   else options?.signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new ApiError(
-    0, "REQUEST_TIMEOUT", "响应等待已超时，服务端执行结果可能未知，请按原标识读取状态，不会自动重试",
-  )), timeoutMs);
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new ApiError(
+          0,
+          "REQUEST_TIMEOUT",
+          "响应等待已超时，服务端执行结果可能未知，请按原标识读取状态，不会自动重试",
+        ),
+      ),
+    timeoutMs,
+  );
   try {
     const response = await fetch(path, {
       method,
@@ -69,6 +77,13 @@ export async function api<T>(
     try {
       value = parse(text);
     } catch {
+      if ([502, 503, 504].includes(response.status)) {
+        throw new ApiError(
+          response.status,
+          "NETWORK_UNAVAILABLE",
+          "无法连接工作台服务，请确认后端已启动并检查网络连接",
+        );
+      }
       throw new ApiError(
         response.status,
         "INVALID_RESPONSE",
@@ -76,22 +91,43 @@ export async function api<T>(
       );
     }
     if (!response.ok) {
-      const error = value && typeof value === "object" ? value as Record<string,unknown> : {};
+      const error =
+        value && typeof value === "object"
+          ? (value as Record<string, unknown>)
+          : {};
       throw new ApiError(
         response.status,
         typeof error.code === "string" ? error.code : "HTTP_ERROR",
-        typeof error.message === "string" ? error.message : `HTTP ${response.status}`,
+        typeof error.message === "string"
+          ? error.message
+          : `HTTP ${response.status}`,
       );
     }
     try {
       return decodeResponse(path, value, method) as T;
     } catch (error) {
-      throw new ApiError(response.status, "INVALID_RESPONSE", error instanceof Error ? error.message : "响应字段不符合接口合同");
+      throw new ApiError(
+        response.status,
+        "INVALID_RESPONSE",
+        error instanceof Error ? error.message : "响应字段不符合接口合同",
+      );
     }
   } catch (error) {
     if (controller.signal.aborted) {
-      if (controller.signal.reason instanceof ApiError) throw controller.signal.reason;
-      throw new ApiError(0, "RESPONSE_WAIT_ENDED", "已结束响应等待；服务端执行状态仍须按原标识核实");
+      if (controller.signal.reason instanceof ApiError)
+        throw controller.signal.reason;
+      throw new ApiError(
+        0,
+        "RESPONSE_WAIT_ENDED",
+        "已结束响应等待；服务端执行状态仍须按原标识核实",
+      );
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError(
+        0,
+        "NETWORK_UNAVAILABLE",
+        "无法连接工作台服务，请确认后端已启动并检查网络连接",
+      );
     }
     throw error;
   } finally {

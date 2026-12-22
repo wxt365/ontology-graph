@@ -145,14 +145,45 @@ class MetadataFailoverTest(unittest.TestCase):
             def error(status, code):
                 return urllib.error.HTTPError('http://127.0.0.1:12345', status, '', {},
                                                io.BytesIO(json.dumps(dict(code=code)).encode()))
-            with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=error(503, 'STORE_UNAVAILABLE')) as run:
+            response = error(503, 'STORE_UNAVAILABLE')
+            with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=response) as run:
                 self.assertEqual(failover.uncommitted_request(state),
                                  dict(outcome='rejected', status=503, code='STORE_UNAVAILABLE'))
                 run.assert_called_once()
+            self.assertTrue(response.closed)
             for status, code in ((400, 'INVALID_JSON'), (503, 'UNEXPECTED_CODE'), (409, 'CONFLICT')):
-                with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=error(status, code)):
+                response = error(status, code)
+                with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=response):
                     with self.assertRaises(AssertionError):
                         failover.uncommitted_request(state)
+                self.assertTrue(response.closed)
+
+    def test_uncommitted_request_closes_error_response_when_body_is_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lab = self.lab(directory)
+            lab.scenario = Mock(urls={'a': 'http://127.0.0.1:12345'}, auth='fixture-secret')
+            response = urllib.error.HTTPError('http://127.0.0.1:12345', 503, '', {}, io.BytesIO(b'{'))
+            with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=response) as run:
+                with self.assertRaises(json.JSONDecodeError):
+                    MetadataFailover(lab).uncommitted_request(dict(path='/commit', submission={}))
+                run.assert_called_once()
+            self.assertTrue(response.closed)
+
+    def test_cas_revision_closes_expected_and_unexpected_error_responses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lab = self.lab(directory)
+            lab.scenario = Mock(urls={'a': 'http://127.0.0.1:12345'}, auth='fixture-secret')
+            for status in (409, 503):
+                with self.subTest(status=status):
+                    response = urllib.error.HTTPError('http://127.0.0.1:12345', status, '', {}, io.BytesIO(b''))
+                    with patch('phase2_docker_metadata.urllib.request.urlopen', side_effect=response) as run:
+                        if status == 409:
+                            self.assertEqual(MetadataFailover(lab).cas_revision('a', '/query', {}), 409)
+                        else:
+                            with self.assertRaises(AssertionError):
+                                MetadataFailover(lab).cas_revision('a', '/query', {})
+                        run.assert_called_once()
+                    self.assertTrue(response.closed)
 
     def test_response_drop_is_real_single_forward_and_cannot_mislabel_upstream_failure(self):
         attempts = []

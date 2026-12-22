@@ -1,11 +1,18 @@
 /** @typedef {import('./types').CanvasBatch} Batch */
 import { stringify } from "lossless-json";
-import { instanceElements, objectValue, vertexValue, edgeValue } from "./graph.mjs";
+import {
+  instanceElements,
+  objectValue,
+  vertexValue,
+  edgeValue,
+} from "./graph.mjs";
 
 /** 批次只合并同图同版本的元素；属性取最后一次完整读取，移除后可恢复较早观察。 */
 /** @param {Batch[]} batches @param {string[]} [hidden] */
 export function canvasBatches(batches, hidden = []) {
-  const vertices = new Map(/** @type {[string,import("./types").GraphVertex][]} */ ([])),
+  const vertices = new Map(
+      /** @type {[string,import("./types").GraphVertex][]} */ ([]),
+    ),
     edges = new Map(/** @type {[string,import("./types").GraphEdge][]} */ ([])),
     origins = new Map(/** @type {[string,string[]][]} */ ([])),
     winners = new Map(/** @type {[string,string][]} */ ([]));

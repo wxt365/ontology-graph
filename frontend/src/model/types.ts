@@ -427,8 +427,20 @@ export type AnalysisJobStatus = {
   updatedAt: string;
   expiresAt: string | null;
   state: string;
-  progress: {vertices: Version; edges: Version; sqlExecutions: Version; jdbcRows: Version; workBytes: Version; stageMs: Record<string, Version>};
-  failure: {code: string; constraint: string | null; maximum: Version | null; observed: Version | null} | null;
+  progress: {
+    vertices: Version;
+    edges: Version;
+    sqlExecutions: Version;
+    jdbcRows: Version;
+    workBytes: Version;
+    stageMs: Record<string, Version>;
+  };
+  failure: {
+    code: string;
+    constraint: string | null;
+    maximum: Version | null;
+    observed: Version | null;
+  } | null;
   resultRows: Version | null;
   resultBytes: Version | null;
   components: Version | null;

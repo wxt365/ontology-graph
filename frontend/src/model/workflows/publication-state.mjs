@@ -24,20 +24,32 @@ export function publicationTransition(state, event) {
   switch (event.type) {
     case "track":
     case "observed":
-      return { ...state, attempt: event.attempt,
-        review: event.attempt.status === "COMMITTED" ? null : state.review };
+      return {
+        ...state,
+        attempt: event.attempt,
+        review: event.attempt.status === "COMMITTED" ? null : state.review,
+      };
     case "prepared":
       return { ...state, attempt: { ...event.intent, status: "PREPARED" } };
     case "reviewed":
-      return { ...state, review: event.review,
-        attempt: !event.review.report.canCommit && state.attempt
-          ? { ...state.attempt, status: "REJECTED" } : state.attempt };
+      return {
+        ...state,
+        review: event.review,
+        attempt:
+          !event.review.report.canCommit && state.attempt
+            ? { ...state.attempt, status: "REJECTED" }
+            : state.attempt,
+      };
     case "failed": {
       if (state.attempt?.status === "COMMITTED") return state;
       // 恢复准备成功后，后续审查失败也要保留新取得的冻结模型标识。
       const attempt = state.attempt ?? event.fallback;
-      return { ...state, attempt: attempt
-        ? { ...attempt, status: event.rejected ? "REJECTED" : "UNKNOWN" } : null };
+      return {
+        ...state,
+        attempt: attempt
+          ? { ...attempt, status: event.rejected ? "REJECTED" : "UNKNOWN" }
+          : null,
+      };
     }
     case "clearReview":
       return { ...state, review: null };

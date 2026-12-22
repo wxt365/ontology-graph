@@ -119,7 +119,10 @@ export function mergeDraft(base, local, remote, choices = {}) {
     try {
       if (logical) {
         if (!object(merged)) throw new Error("合并结果必须为对象");
-        merged = logicalDraft(/** @type {import("./types").Version} */ (merged.baseVersion), assertLogical(merged.logical));
+        merged = logicalDraft(
+          /** @type {import("./types").Version} */ (merged.baseVersion),
+          assertLogical(merged.logical),
+        );
       }
       validated = assertDraft(merged);
     } catch (e) {

@@ -20,6 +20,10 @@ export function sameJson(a, b) {
   const keys = Object.keys(a);
   return (
     keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && sameJson(Reflect.get(a, key), Reflect.get(b, key)))
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameJson(Reflect.get(a, key), Reflect.get(b, key)),
+    )
   );
 }

@@ -10,11 +10,7 @@ import {
   logicalProjection,
   emptyLogicalElement,
 } from "../model/logical.mjs";
-import type {
-  Draft,
-  LogicalElement,
-  LogicalModel,
-} from "../model/types";
+import type { Draft, LogicalElement, LogicalModel } from "../model/types";
 import { GraphCanvas } from "./GraphCanvas";
 
 type Group = "vertices" | "edges";

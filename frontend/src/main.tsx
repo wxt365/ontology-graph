@@ -8,6 +8,7 @@ import {
   LogOut,
   Plus,
   RefreshCw,
+  Workflow,
 } from "lucide-react";
 import { api, signIn, signOut } from "./model/client";
 import type { GraphInfo, Card } from "./model/types";
@@ -50,12 +51,20 @@ function App() {
     (value: boolean) => setDirty((d) => ({ ...d, query: value })),
     [],
   );
-  const { items: graphs, nextAfter: after, loading: listBusy, list, reset: resetGraphs } =
-    usePagedList<GraphInfo>(
-      "graphs",
-      (cursor) => api(`/workbench/api/graphs?limit=100${cursor ? "&after=" + encodeURIComponent(cursor) : ""}`),
-      (item) => item.graph,
-    );
+  const {
+    items: graphs,
+    nextAfter: after,
+    loading: listBusy,
+    list,
+    reset: resetGraphs,
+  } = usePagedList<GraphInfo>(
+    "graphs",
+    (cursor) =>
+      api(
+        `/workbench/api/graphs?limit=100${cursor ? "&after=" + encodeURIComponent(cursor) : ""}`,
+      ),
+    (item) => item.graph,
+  );
   async function initialize() {
     setError("");
     try {
@@ -127,6 +136,12 @@ function App() {
     cypher: "MATCH (n) RETURN n LIMIT 25",
     parameters: "{}",
   };
+  const pageDescriptions: Record<string, string> = {
+    model: "把 Doris 表映射为顶点、边和属性",
+    query: "执行只读 Cypher，查看实际返回的数据",
+    dashboard: "保存可重复刷新的查询结果",
+    analysis: "提交全图分析作业并追踪状态",
+  };
   if (!authenticated)
     return (
       <div className="login">
@@ -193,13 +208,14 @@ function App() {
             ["model", "模型与映射", Network],
             ["query", "Cypher 查询", Terminal],
             ["dashboard", "数据看板", PanelsTopLeft],
-            ["analysis", "图分析作业", Network],
+            ["analysis", "图分析作业", Workflow],
           ].map(([id, title, Icon]) => {
             const Glyph = Icon as typeof Network;
             return (
               <button
                 key={id as string}
                 className={page === id ? "active" : ""}
+                aria-current={page === id ? "page" : undefined}
                 onClick={() => setPage(id as string)}
               >
                 <Glyph />
@@ -246,7 +262,6 @@ function App() {
           <p className="subtle">新图保存草稿后加入列表</p>
         </div>
         <div className="sidebar-bottom">
-          <span>Vertex · Edge · Property</span>
           {bootstrap?.requiresAuthentication && (
             <button
               onClick={() => {
@@ -278,10 +293,12 @@ function App() {
                 ? "模型与映射"
                 : page === "query"
                   ? "Cypher 查询"
-                  : page === "analysis" ? "图分析作业" : "数据看板"}
+                  : page === "analysis"
+                    ? "图分析作业"
+                    : "数据看板"}
             </h1>
           </div>
-          <span className="header-note">只读图引擎</span>
+          <span className="header-note">{pageDescriptions[page]}</span>
         </header>
         {error && (
           <p className="error" role="alert">
@@ -354,34 +371,16 @@ function App() {
             <Network />
             <h2>从 Doris 表开始建立图映射</h2>
             <p>选择左侧已有图，或创建一张图，逐步配置顶点、边和属性</p>
-            <form
-              className="start-graph"
-              onSubmit={(event) => {
-                event.preventDefault();
-                createGraph();
-              }}
-            >
-              <label>
-                图标识
-                <input
-                  aria-label="建图标识"
-                  value={newGraph}
-                  maxLength={64}
-                  placeholder="例如 customer-orders"
-                  onChange={(event) => setNewGraph(event.target.value)}
-                />
-              </label>
-              <button className="primary" type="submit">
-                开始建图
-              </button>
-            </form>
+            <p className="start-graph-hint">
+              在左侧“图空间”输入图标识并创建，创建后从这里开始配置映射
+            </p>
             <ol className="mapping-steps" aria-label="建图流程">
               <li>1 · 选择 Doris 表</li>
               <li>2 · 配置顶点和边</li>
               <li>3 · 检查并发布</li>
             </ol>
             <p className="subtle">
-              使用服务已配置的 Doris 连接；创建图不会创建数据库或复制业务数据
+              使用服务已配置的 Doris 连接。创建图不会创建数据库或复制业务数据
             </p>
           </section>
         )}

@@ -1,4 +1,44 @@
 /* 影响范围按需打开：节点列表滚动，结果分页面向大返回量。 */
+label.graph-element-picker {
+  max-width: 360px;
+}
+.path-explorer > fieldset {
+  display: grid;
+  gap: 16px;
+  max-width: 960px;
+  justify-items: start;
+}
+.path-explorer label {
+  margin: 0;
+}
+/* 按可用容器宽度换行，兼容半宽看板卡片及完整查询结果。 */
+.path-endpoints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 320px));
+  gap: 16px 24px;
+  width: 100%;
+}
+.path-endpoint {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.path-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 16px 24px;
+  width: 100%;
+}
+.path-options > label {
+  flex: 0 1 var(--field-text);
+}
+.path-options > label.field-short,
+.path-options > label:has(> input[type="number"]) {
+  flex-basis: var(--field-short);
+}
+
 .reachability-sources {
   max-height: 240px;
   overflow: auto;

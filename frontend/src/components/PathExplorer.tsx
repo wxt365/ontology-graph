@@ -152,7 +152,7 @@ export function PathExplorer({
     }
   }
   return (
-    <section className="panel" aria-label="两点最短路径">
+    <section className="panel path-explorer" aria-label="两点最短路径">
       <h3>两点最短路径</h3>
       <p className="subtle">
         {weighted
@@ -160,7 +160,7 @@ export function PathExplorer({
           : "按跳数查询一条路径，边方向按真实源数据绘制；同长路径可任选一条。"}
       </p>
       <fieldset disabled={busy}>
-        <label>
+        <label className="field-short">
           路径目标
           <select
             aria-label="路径目标"
@@ -176,129 +176,135 @@ export function PathExplorer({
           </select>
         </label>
         <div className="path-endpoints">
-          <label>
-            路径起点
-            <select
-              aria-label="路径起点"
-              value={start?.elementId ?? ""}
-              onChange={(e) => onStart(endpoint(e.target.value))}
-            >
-              <option value="">从画布选起点</option>
-              {vertices.map((vertex) => (
-                <option key={vertex.elementId} value={vertex.elementId}>
-                  {vertex.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            起点标签（可选）
-            <input
-              aria-label="路径起点标签"
-              value={start?.label ?? ""}
-              disabled={!start}
-              onChange={(e) =>
-                start && onStart({ ...start, label: e.target.value })
-              }
-            />
-          </label>
-          <label>
-            路径终点
-            <select
-              aria-label="路径终点"
-              value={finish?.elementId ?? ""}
-              onChange={(e) => onFinish(endpoint(e.target.value))}
-            >
-              <option value="">从画布选终点</option>
-              {vertices.map((vertex) => (
-                <option key={vertex.elementId} value={vertex.elementId}>
-                  {vertex.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            终点标签（可选）
-            <input
-              aria-label="路径终点标签"
-              value={finish?.label ?? ""}
-              disabled={!finish}
-              onChange={(e) =>
-                finish && onFinish({ ...finish, label: e.target.value })
-              }
-            />
-          </label>
+          <div className="path-endpoint">
+            <label>
+              路径起点
+              <select
+                aria-label="路径起点"
+                value={start?.elementId ?? ""}
+                onChange={(e) => onStart(endpoint(e.target.value))}
+              >
+                <option value="">从画布选起点</option>
+                {vertices.map((vertex) => (
+                  <option key={vertex.elementId} value={vertex.elementId}>
+                    {vertex.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-short">
+              起点标签（可选）
+              <input
+                aria-label="路径起点标签"
+                value={start?.label ?? ""}
+                disabled={!start}
+                onChange={(e) =>
+                  start && onStart({ ...start, label: e.target.value })
+                }
+              />
+            </label>
+          </div>
+          <div className="path-endpoint">
+            <label>
+              路径终点
+              <select
+                aria-label="路径终点"
+                value={finish?.elementId ?? ""}
+                onChange={(e) => onFinish(endpoint(e.target.value))}
+              >
+                <option value="">从画布选终点</option>
+                {vertices.map((vertex) => (
+                  <option key={vertex.elementId} value={vertex.elementId}>
+                    {vertex.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field-short">
+              终点标签（可选）
+              <input
+                aria-label="路径终点标签"
+                value={finish?.label ?? ""}
+                disabled={!finish}
+                onChange={(e) =>
+                  finish && onFinish({ ...finish, label: e.target.value })
+                }
+              />
+            </label>
+          </div>
         </div>
-        <label>
-          路径方向
-          <select
-            aria-label="路径方向"
-            value={direction}
-            onChange={(e) => setDirection(e.target.value)}
-          >
-            <option value="OUT">出向</option>
-            <option value="IN">入向</option>
-            <option value="BOTH">双向</option>
-          </select>
-        </label>
-        {weighted ? (
-          <>
-            <label>
-              加权关系
-              <select
-                aria-label="加权关系"
-                value={relation}
-                onChange={(e) => {
-                  setRelation(e.target.value);
-                  setProperty("");
-                }}
-              >
-                <option value="">选择一种关系</option>
-                {Object.keys(catalog?.schema.edges ?? {}).map((key) => (
-                  <option key={key}>{key}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              成本属性
-              <select
-                aria-label="成本属性"
-                value={property}
-                disabled={!relation}
-                onChange={(e) => setProperty(e.target.value)}
-              >
-                <option value="">选择成本属性</option>
-                {Object.keys(
-                  catalog?.schema.edges[relation]?.properties ?? {},
-                ).map((key) => (
-                  <option key={key}>{key}</option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : (
-          <>
-            <label>
-              路径关系类型（留空为全部，最多32种）
-              <input
-                aria-label="路径关系类型"
-                value={types}
-                onChange={(e) => setTypes(e.target.value)}
-              />
-            </label>
-            <label>
-              最大跳数
-              <input
-                aria-label="路径最大跳数"
-                type="number"
-                min={0}
-                max={2147483647}
-                value={hops}
-                onChange={(e) => setHops(e.target.value)}
-              />
-            </label>
-          </>
-        )}
+        <div className="path-options">
+          <label className="field-short">
+            路径方向
+            <select
+              aria-label="路径方向"
+              value={direction}
+              onChange={(e) => setDirection(e.target.value)}
+            >
+              <option value="OUT">出向</option>
+              <option value="IN">入向</option>
+              <option value="BOTH">双向</option>
+            </select>
+          </label>
+          {weighted ? (
+            <>
+              <label>
+                加权关系
+                <select
+                  aria-label="加权关系"
+                  value={relation}
+                  onChange={(e) => {
+                    setRelation(e.target.value);
+                    setProperty("");
+                  }}
+                >
+                  <option value="">选择一种关系</option>
+                  {Object.keys(catalog?.schema.edges ?? {}).map((key) => (
+                    <option key={key}>{key}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                成本属性
+                <select
+                  aria-label="成本属性"
+                  value={property}
+                  disabled={!relation}
+                  onChange={(e) => setProperty(e.target.value)}
+                >
+                  <option value="">选择成本属性</option>
+                  {Object.keys(
+                    catalog?.schema.edges[relation]?.properties ?? {},
+                  ).map((key) => (
+                    <option key={key}>{key}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          ) : (
+            <>
+              <label>
+                路径关系类型（留空为全部，最多32种）
+                <input
+                  aria-label="路径关系类型"
+                  value={types}
+                  onChange={(e) => setTypes(e.target.value)}
+                />
+              </label>
+              <label>
+                最大跳数
+                <input
+                  aria-label="路径最大跳数"
+                  type="number"
+                  min={0}
+                  max={2147483647}
+                  value={hops}
+                  onChange={(e) => setHops(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+        </div>
         <button
           disabled={!start || !finish || (weighted && !property)}
           onClick={() => void run()}
@@ -346,7 +352,9 @@ export function PathExplorer({
           )}
           <details>
             <summary>本次路径请求与顺序详情</summary>
-            <pre className="json-view">{pretty({ request: completed.request, result: completed.result })}</pre>
+            <pre className="json-view">
+              {pretty({ request: completed.request, result: completed.result })}
+            </pre>
           </details>
         </div>
       )}

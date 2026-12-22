@@ -418,11 +418,13 @@ exec postgres -D "$PGDATA"
                 assert response.status == 200
                 return dict(outcome="success")
         except urllib.error.HTTPError as error:
-            body = json.load(error)
-            (self.lab.private / "uncommitted-response.json").write_text(json.dumps(body, ensure_ascii=False))
-            assert error.code == 503 and body.get("code") in {
-                "STORE_UNAVAILABLE", "SCHEMA_BUSY", "CLUSTER_NOT_ACCEPTING"}
-            return dict(outcome="rejected", status=error.code, code=body["code"])
+            # 错误响应也持有连接，解码或判定失败时同样必须关闭。
+            with error:
+                body = json.load(error)
+                (self.lab.private / "uncommitted-response.json").write_text(json.dumps(body, ensure_ascii=False))
+                assert error.code == 503 and body.get("code") in {
+                    "STORE_UNAVAILABLE", "SCHEMA_BUSY", "CLUSTER_NOT_ACCEPTING"}
+                return dict(outcome="rejected", status=error.code, code=body["code"])
         except (OSError, http.client.HTTPException, ValueError) as error:
             return dict(outcome="transport-error", exception=type(error).__name__)
 
@@ -436,5 +438,6 @@ exec postgres -D "$PGDATA"
                 assert response.status == 200
                 return response.status
         except urllib.error.HTTPError as error:
-            assert error.code == 409
-            return error.code
+            with error:
+                assert error.code == 409
+                return error.code

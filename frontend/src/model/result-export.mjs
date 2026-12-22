@@ -33,18 +33,20 @@ export function executionSource(
   receivedAt,
   origin = { type: "QUERY" },
 ) {
-  return /** @type {import("./types").ExecutionSource} */ (parse(
-    stringify({
-      graph,
-      cypher,
-      parameters,
-      query: query ?? null,
-      startedAt,
-      receivedAt,
-      timeBasis: "browser-observed",
-      origin,
-    }) ?? "null",
-  ));
+  return /** @type {import("./types").ExecutionSource} */ (
+    parse(
+      stringify({
+        graph,
+        cypher,
+        parameters,
+        query: query ?? null,
+        startedAt,
+        receivedAt,
+        timeBasis: "browser-observed",
+        origin,
+      }) ?? "null",
+    )
+  );
 }
 
 /** 导出当前已有返回值，不重新查询；服务端截断与画布裁剪是不同边界。 */

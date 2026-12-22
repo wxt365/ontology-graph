@@ -14,6 +14,10 @@
   --accent: #126e65;
   --line: #e1e4e5;
   --muted: #697378;
+  /* 字段宽度按内容分级，外层布局再决定并排或换行。 */
+  --field-short: 160px;
+  --field-select: 280px;
+  --field-text: 400px;
 }
 * {
   box-sizing: border-box;
@@ -101,6 +105,37 @@ label > textarea,
 label > select,
 label > .inline {
   margin-top: 4px;
+}
+/* 限制普通字段的标签容器，代码与 JSON 多行编辑区保留整行空间。 */
+label:where(:has(> input:not([type="checkbox"], [type="radio"]), > select)) {
+  width: 100%;
+  max-width: var(--field-text);
+  min-width: 0;
+}
+label:where(:has(> select)) {
+  max-width: var(--field-select);
+}
+label.field-short,
+label:where(:has(> input[type="number"])) {
+  max-width: var(--field-short);
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+label:has(> input[type="checkbox"], > input[type="radio"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.actions > input {
+  flex: 0 1 var(--field-text);
+  width: min(100%, var(--field-text));
 }
 fieldset {
   border: 0;

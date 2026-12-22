@@ -3,11 +3,37 @@ from collections import Counter
 import http.client
 import multiprocessing
 import os
+import platform
 from queue import Empty
 from types import SimpleNamespace
 import time
 
 from ldbc_acceptance import LatencyHistogram, QueryBusy
+
+# 固定客户端拉取批次用于同条件比较，与服务端行数和结果预算分别记录。
+BOLT_FETCH_SIZE = 1000
+
+
+def bolt_client_runtime():
+    """记录客户端版本与实际加载的编解码实现，避免把客户端切换归因于服务端优化。"""
+    import neo4j
+    from neo4j._codec.packstream import v1
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        extension = version('neo4j-rust-ext')
+    except PackageNotFoundError:
+        extension = None
+    # 固定驱动版本的内部观测字段。版本变化而字段缺失时保留未知，不能仅凭已安装判定启用。
+    def implementation(name):
+        if not hasattr(v1, name):
+            return 'unknown'
+        value = getattr(v1, name)
+        return None if value is None else getattr(value, '__module__', None) or 'unknown'
+    pack, unpack = implementation('_rust_pack'), implementation('_rust_unpack')
+    active = None if 'unknown' in (pack, unpack) else pack is not None and unpack is not None
+    return dict(pythonVersion=platform.python_version(), driverVersion=neo4j.__version__,
+                rustExtensionVersion=extension, rustAccelerationActive=active,
+                packImplementation=pack, unpackImplementation=unpack, fetchSize=BOLT_FETCH_SIZE)
 
 
 def worker(index, api, cases, deadline, start, stop, messages):
@@ -17,6 +43,7 @@ def worker(index, api, cases, deadline, start, stop, messages):
     protocol = ('rest', 'bolt')[index % 2]
     counts, reasons, histograms, errors = Counter(), Counter(), {}, []
     driver = connection = None
+    runtime = None
     ready = False
     try:
         if protocol == 'rest':
@@ -28,7 +55,8 @@ def worker(index, api, cases, deadline, start, stop, messages):
                 max_connection_pool_size=1, max_transaction_retry_time=0, connection_timeout=3,
                 connection_acquisition_timeout=5)
             driver.verify_connectivity()
-            connection = driver.session(database='analytics', default_access_mode='READ', fetch_size=1000)
+            connection = driver.session(database='analytics', default_access_mode='READ', fetch_size=BOLT_FETCH_SIZE)
+            runtime = bolt_client_runtime()
         messages.put(('ready', index, None))
         ready = True
         if not start.wait(60):
@@ -66,7 +94,7 @@ def worker(index, api, cases, deadline, start, stop, messages):
         if not ready:
             messages.put(('ready', index, {'failureType': 'CLIENT_START_FAILED'}))
         messages.put(('result', index, dict(outcomes=dict(counts), busyReasons=dict(reasons),
-                                           histograms=histograms, errors=errors)))
+                                           histograms=histograms, errors=errors, clientRuntime=runtime)))
 
 
 def combine(results):
@@ -169,5 +197,7 @@ def load(service, cases, clients, seconds):
                 successfulRequests=success,
                 successfulRequestsPerSecond=success / elapsed, busyPercent=busy_percent, busyProtectionPercent=10,
                 errors=errors, outcomes=dict(counts), busyReasons=dict(reasons), coverageComplete=coverage,
+                boltClientRuntimes=[result['clientRuntime'] for result in results.values()
+                                    if result.get('clientRuntime') is not None],
                 latencies={key: value.summary() for key, value in histograms.items()}, samples=samples,
                 maxSampleGapSeconds=max(gaps, default=None), exactInstantaneousPeaksMeasured=False)

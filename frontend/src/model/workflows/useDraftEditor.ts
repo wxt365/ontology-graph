@@ -4,7 +4,10 @@ import { emptyDraft } from "../types";
 import type { Draft, Document, Published, Version } from "../types";
 import { initialHistory, edit } from "../history.mjs";
 
-export type ModelSelection = { kind: "vertices" | "edges"; label: string } | null;
+export type ModelSelection = {
+  kind: "vertices" | "edges";
+  label: string;
+} | null;
 
 /** 草稿会话负责编辑历史、JSON缓冲和CAS保存，不把发布版本当作草稿修订。 */
 export function useDraftEditor(graph: string, onSaved: () => void) {
@@ -21,7 +24,8 @@ export function useDraftEditor(graph: string, onSaved: () => void) {
     [mode, setMode] = useState<"form" | "json">("form");
   // generation绑定图切换与异步读取，旧图响应不能覆盖当前编辑器。
   const generation = useRef(0);
-  const dirty = pretty(value) !== saved || (mode === "json" && jsonText !== pretty(value));
+  const dirty =
+    pretty(value) !== saved || (mode === "json" && jsonText !== pretty(value));
   function update(next: Draft) {
     setHistory((h) => edit(h, next));
     setMessage("");
@@ -86,8 +90,7 @@ export function useDraftEditor(graph: string, onSaved: () => void) {
     return () => {
       generation.current++;
     };
-  },
-    [graph]);
+  }, [graph]);
   /** CAS保存当前草稿；冲突只返回给用户，不覆盖本地未保存内容。 */
   async function save(snapshot = value) {
     let document: Document<Draft>;
@@ -128,8 +131,31 @@ export function useDraftEditor(graph: string, onSaved: () => void) {
     }
   }
 
-  return { history, setHistory, value, revision, setRevision, saved, setSaved,
-    busy, setBusy, ready, message, setMessage, failure, setFailure,
-    selected, setSelected, jsonText, setJsonText, mode, setMode, dirty,
-    update, load, save, reviewDraft };
+  return {
+    history,
+    setHistory,
+    value,
+    revision,
+    setRevision,
+    saved,
+    setSaved,
+    busy,
+    setBusy,
+    ready,
+    message,
+    setMessage,
+    failure,
+    setFailure,
+    selected,
+    setSelected,
+    jsonText,
+    setJsonText,
+    mode,
+    setMode,
+    dirty,
+    update,
+    load,
+    save,
+    reviewDraft,
+  };
 }

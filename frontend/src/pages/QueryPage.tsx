@@ -45,6 +45,8 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
   const execution = useExecutions(graph);
   const [drawer, setDrawer] = useState<"library" | "history" | null>(null);
   const [assetAttention, setAssetAttention] = useState("");
+  const [queryEdited, setQueryEdited] = useState(false);
+  const [assetEdited, setAssetEdited] = useState(false);
   useEffect(() => {
     generation.current++;
     setBusy(false);
@@ -56,6 +58,13 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
       generation.current++;
     };
   }, [graph]);
+  useEffect(() => {
+    onDirty(queryEdited || assetEdited);
+  }, [assetEdited, onDirty, queryEdited]);
+  function setInput(next: QueryInput, edited = false) {
+    onChange(next);
+    if (edited) setQueryEdited(true);
+  }
   async function run(
     work?: (execute: TrackedCall) => Promise<Result>,
     snapshot = { ...input },
@@ -149,14 +158,17 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
                   cypher,
                   parameters: input.parameters,
                 };
-                onChange(snapshot);
+                setInput(snapshot);
                 void run(undefined, snapshot);
               }}
               onChange={(cypher) =>
-                onChange({
-                  cypher,
-                  parameters: input.parameters,
-                })
+                setInput(
+                  {
+                    cypher,
+                    parameters: input.parameters,
+                  },
+                  true,
+                )
               }
             />
           </Suspense>
@@ -183,7 +195,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
                 disabled={assetBusy}
                 value={input.parameters}
                 onChange={(e) =>
-                  onChange({ ...input, parameters: e.target.value })
+                  setInput({ ...input, parameters: e.target.value }, true)
                 }
                 spellCheck={false}
               />
@@ -198,7 +210,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
                   cypher: input.cypher,
                   parameters: input.parameters,
                 };
-                onChange(snapshot);
+                setInput(snapshot);
                 void run(undefined, snapshot);
               }}
             >
@@ -210,12 +222,6 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
               onClick={() => setDrawer("library")}
             >
               打开查询库
-            </button>
-            <button
-              disabled={busy || assetBusy}
-              onClick={() => setDrawer("library")}
-            >
-              保存查询
             </button>
             <button onClick={() => setDrawer("history")}>
               最近执行{history.length ? ` · ${history.length}` : ""}
@@ -262,7 +268,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
                 )
               )
                 return;
-              onChange({ cypher, parameters: pretty(values) });
+              setInput({ cypher, parameters: pretty(values) }, true);
               setDrawer("library");
             }}
           />
@@ -283,12 +289,12 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
           graph={graph}
           input={input}
           disabled={busy}
-          onChange={onChange}
+          onChange={(next) => setInput(next)}
           onRun={(work, snapshot) => {
             setDrawer(null);
             return run(work, snapshot);
           }}
-          onDirty={onDirty}
+          onDirty={setAssetEdited}
           onBusy={setAssetBusy}
           onAttention={setAssetAttention}
         />
@@ -309,7 +315,13 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
               className="history-item"
               key={i}
               onClick={() => {
-                onChange({ cypher: item.cypher, parameters: item.parameters });
+                setInput(
+                  {
+                    cypher: item.cypher,
+                    parameters: item.parameters,
+                  },
+                  true,
+                );
                 setDrawer(null);
               }}
             >
