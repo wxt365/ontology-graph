@@ -63,6 +63,21 @@ class GraphControllerValidationTest {
     }
 
     @Test
+    void publish_missingSourceOnEitherKind_reportsTheLabelBeforeService() throws Exception {
+        for (String kind : List.of("vertices", "edges")) {
+            var body = json.readTree(schema);
+            var element = body.path(kind).properties().iterator().next();
+            ((com.fasterxml.jackson.databind.node.ObjectNode) element.getValue()).remove(List.of("catalog", "database"));
+            mvc.perform(put("/graphs/modern/schema?expectedVersion=0").contentType("application/json")
+                            .content(json.writeValueAsBytes(body)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_SCHEMA"))
+                    .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString(kind + "." + element.getKey())));
+        }
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void publish_invalidSchema_returnsSpecificFieldBeforeService() throws Exception {
         for (var input : List.of(
                 List.of("null", "schema"),
@@ -160,11 +175,11 @@ class GraphControllerValidationTest {
 
     @Test
     void publish_validSchema_invokesService() throws Exception {
-        when(service.publish(eq("modern"), any())).thenReturn(new GraphService.PublishedSchema(1,
+        when(service.publish(eq("modern"), any(), eq(0L))).thenReturn(new GraphService.PublishedSchema(1,
                 Schema.load(Path.of("examples/modern/schema.json"))));
-        mvc.perform(put("/graphs/modern/schema").contentType("application/json").content(schema))
+        mvc.perform(put("/graphs/modern/schema?expectedVersion=0").contentType("application/json").content(schema))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
-        verify(service).publish(eq("modern"), any());
+        verify(service).publish(eq("modern"), any(), eq(0L));
         verifyNoMoreInteractions(service);
     }
 

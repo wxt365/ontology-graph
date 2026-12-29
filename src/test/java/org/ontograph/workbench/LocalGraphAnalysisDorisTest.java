@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -53,10 +54,10 @@ class LocalGraphAnalysisDorisTest {
             setup.execute("INSERT INTO relations VALUES ('1','a','c'),('2','b','c'),('3','a','b'),('4','a','c'),"
                     + "('4','a','c'),('5','d','d'),('dangling','a','missing')");
             setup.execute("INSERT INTO uses VALUES ('s1','a','c'),('s2','b','c'),('s3','missing','c')");
-            var schema = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of()),
-                    "S", new Schema.Mapping("software", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("relations", "id", "P", "P", "src", "dst", Map.of()),
-                            "S", new Schema.Mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
+            var schema = new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of()),
+                    "S", GraphFixtures.mapping("software", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("relations", "id", "P", "P", "src", "dst", Map.of()),
+                            "S", GraphFixtures.mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
             var http = new WorkbenchDorisTest(); http.state = state;
             var reference = List.of(List.of(id("P", "a"), id("P", "c")), List.of(id("P", "b"), id("P", "c")),
                     List.of(id("P", "a"), id("P", "b")), List.of(id("P", "d"), id("P", "d")),
@@ -146,9 +147,9 @@ class LocalGraphAnalysisDorisTest {
             setup.execute("INSERT INTO entities VALUES ('图:;'," + large + "),('图:;',2),('图:;',3)");
             setup.execute("INSERT INTO members VALUES ('图:;',2),('图:;',2)");
             setup.execute("INSERT INTO dependencies VALUES (1,'图:;'," + large + ",'图:;',3),(2,'图:;',2,'图:;',3),(3,'图:;',2,'图:;',3)");
-            var mapping = new Schema.Mapping("entities", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var member = new Schema.Mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var edge = new Schema.Mapping("dependencies", "id", "C", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
+            var mapping = GraphFixtures.mapping("entities", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var member = GraphFixtures.mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var edge = GraphFixtures.mapping("dependencies", "id", "C", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
             var schema = new Schema(Map.of("P", mapping, "C", member), Map.of("R", edge), Map.of("C", "P"));
             var a = Map.of("elementId", ElementLookup.scope("native") + GraphValue.elementId(false, "P",
                     new org.ontograph.model.GraphKey.Tuple(List.of("图:;", large))));
@@ -188,7 +189,7 @@ class LocalGraphAnalysisDorisTest {
                             "--graph.local-analysis.max-pairs=1", "--graph.local-analysis.max-vertices=6",
                             "--graph.local-analysis.max-neighbors=1", "--graph.local-analysis.max-edges=1")) {
                 http.call(server, "PUT", "/graphs/local/schema?expectedVersion=0",
-                        java.nio.file.Files.readString(Path.of("examples/modern/schema.json")), true, 200);
+                        GraphFixtures.read(Path.of("examples/modern/schema.json")), true, 200);
                 var a = Map.of("elementId", id("person", "v1"));
                 var b = Map.of("elementId", id("person", "v2"));
                 var c = Map.of("elementId", id("person", "v4"));

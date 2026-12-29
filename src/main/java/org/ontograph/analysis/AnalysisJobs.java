@@ -22,6 +22,11 @@ import org.ontograph.cluster.WorkAdmission;
 import org.ontograph.executor.QueryCancellation;
 import org.ontograph.executor.sql.Query;
 import org.ontograph.metadata.MappingStore;
+import org.ontograph.metadata.SourceFailure;
+import org.ontograph.metadata.SourcePolicy;
+import org.ontograph.metadata.SourceGuard;
+import org.ontograph.metadata.SourceAccess;
+import org.ontograph.metadata.Schema;
 import org.ontograph.metadata.MetadataFailure;
 import org.ontograph.metadata.SchemaPublication;
 import org.ontograph.metadata.storage.MetadataStorage;
@@ -34,6 +39,25 @@ public final class AnalysisJobs implements AutoCloseable {
     private static final int MAINTENANCE_BATCH = 32;
     private String maintenanceAfter;
     private boolean maintenanceSweepFailed;
+    private SourceGuard guard;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void sourceGuard(SourceGuard guard) {
+        this.guard = guard;
+    }
+
+    /** 结果由冻结的原始投影授权，不能用当前版本的同名表替代。 */
+    private void checkSource(Schema schema) {
+        var policy = guard == null ? SourcePolicy.SINGLE : guard.policy();
+        policy.check(schema);
+        if (!policy.multiDatabaseEnabled()) return;
+        try (var connection = source.getConnection()) {
+            SourceAccess.verify(connection, schema, policy);
+        } catch (SQLException error) {
+            throw SourceFailure.unavailable(error);
+        }
+    }
+
     private final AnalysisProperties limits;
     private final javax.sql.DataSource source;
     private final MappingStore mappings;
@@ -117,28 +141,54 @@ public final class AnalysisJobs implements AutoCloseable {
     private synchronized int activeCount() { return active.size(); }
 
     /** 相同ID和相同完整输入返回原记录；已接受作业不受后续映射版本变化影响。 */
-    public synchronized AnalysisJob.Status submit(String graph, String owner, String id, String subject,
+    public AnalysisJob.Status submit(String graph, String owner, String id, String subject,
                                                    WccProjection projection) throws IOException {
         validate(graph, owner, id, subject);
         if (projection == null) throw new IllegalArgumentException("必须提供WCC投影");
+        // 读取冻结输入后释放调度锁，避免慢速来源检查阻塞取消和进度更新。
+        Schema schema;
+        synchronized (this) {
+            var previous = replay(graph, id, subject, projection);
+            schema = previous == null ? bindings(graph, projection) : previous.schema();
+        }
+        if (guard != null) guard.write(schema);
+        checkSource(schema);
+        synchronized (this) {
+            var previous = replay(graph, id, subject, projection);
+            if (previous != null) return AnalysisJob.status(expire(previous));
+            if (!bindings(graph, projection).equals(schema))
+                throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "WCC投影输入已改变");
+            return enqueue(graph, id, subject, projection, schema);
+        }
+    }
+
+    private AnalysisJob.Record replay(String graph, String id, String subject, WccProjection projection)
+            throws IOException {
         if (store.deleted(id, graph, subject)) throw new AnalysisFailure(410, "ANALYSIS_DELETED", "作业已显式删除，不能重放旧标识");
         var previous = store.find(id);
         if (previous != null) {
             requireScope(previous, graph, subject);
             if (!previous.projection().equals(projection))
                 throw new AnalysisFailure(409, "ANALYSIS_CONFLICT", "作业标识已绑定不同投影，不能重放或改参");
-            return AnalysisJob.status(expire(previous));
         }
+        return previous;
+    }
+
+    private Schema bindings(String graph, WccProjection projection) throws IOException {
+        var published = mappings.current(graph);
+        if (published == null) throw new MetadataFailure(MetadataFailure.Reason.GRAPH_NOT_FOUND, "图尚未发布");
+        if (published.version() != projection.mappingVersion())
+            throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "WCC投影版本与当前映射版本不一致");
+        return projection.bindings(published.schema());
+    }
+
+    private AnalysisJob.Status enqueue(String graph, String id, String subject, WccProjection projection,
+                                       Schema schema) throws IOException {
         if (closing || !storageHealthy || !admission.accepting())
             throw new AnalysisFailure(503, "ANALYSIS_NOT_ACCEPTING", "实例当前不接受新图分析作业");
         if (active.size() >= limits.workers() + limits.maxQueued())
             throw new AnalysisFailure(503, "ANALYSIS_BUSY", "后台运行及排队额度已满，不自动重试作业");
         AnalysisFailure.limit("JOBS", limits.maxJobs(), store.size() + 1L);
-        var published = mappings.current(graph);
-        if (published == null) throw new MetadataFailure(MetadataFailure.Reason.GRAPH_NOT_FOUND, "图尚未发布");
-        if (published.version() != projection.mappingVersion())
-            throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "WCC投影版本与当前映射版本不一致");
-        var schema = projection.bindings(published.schema());
         String now = Instant.now().toString();
         var record = new AnalysisJob.Record(AnalysisJob.FORMAT, id, graph, ownerNode, instance, subject, projection,
                 schema, now, now, null, AnalysisJob.State.QUEUED, AnalysisJob.Progress.EMPTY, null, null);
@@ -160,8 +210,13 @@ public final class AnalysisJobs implements AutoCloseable {
         return AnalysisJob.status(store.find(id));
     }
 
-    public synchronized AnalysisJob.Status status(String graph, String owner, String id, String subject) throws IOException {
-        return AnalysisJob.status(expire(required(graph, owner, id, subject)));
+    public AnalysisJob.Status status(String graph, String owner, String id, String subject) throws IOException {
+        AnalysisJob.Record job;
+        synchronized (this) {
+            job = expire(required(graph, owner, id, subject));
+        }
+        checkSource(job.schema());
+        return AnalysisJob.status(job);
     }
 
     public AnalysisJob.Listing list(String graph, String owner, String subject, String after, int limit) throws IOException {
@@ -174,6 +229,7 @@ public final class AnalysisJobs implements AutoCloseable {
         int scanned = 0;
         // 页游标按扫描槽位前进，跨图/主体条目也消耗扫描额度，不无界读完整正文。
         int scanLimit = Math.min(400, Math.max(20, limit * 4));
+        var checked = new java.util.HashSet<Schema>();
         for (String id : store.idsAfter(after, scanLimit + 1)) {
             if (result.size() == limit || scanned == scanLimit)
                 return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, last);
@@ -191,6 +247,7 @@ public final class AnalysisJobs implements AutoCloseable {
                     record = expire(record);
                 }
             }
+            if (checked.add(record.schema())) checkSource(record.schema());
             result.add(AnalysisJob.status(record));
         }
         return new AnalysisJob.Listing(ownerNode, instance, availableNodes, result, null);
@@ -230,6 +287,7 @@ public final class AnalysisJobs implements AutoCloseable {
             readers.merge(id, 1, Integer::sum);
         }
         try {
+            checkSource(job.schema());
             return store.page(job, after, limit);
         } finally {
             synchronized (this) {
@@ -372,6 +430,7 @@ public final class AnalysisJobs implements AutoCloseable {
             run = new AnalysisRun(limits, cancellation, this::progress);
             try {
                 var value = state(AnalysisJob.State.LOADING);
+                checkSource(value.schema());
                 WccLoader.Projection loaded;
                 long started = System.nanoTime();
                 var db = source.getConnection();
@@ -383,6 +442,7 @@ public final class AnalysisJobs implements AutoCloseable {
                 var result = loaded.engine().compute(loaded.mappingDigest());
                 run.stage("compute", System.nanoTime() - started);
                 state(AnalysisJob.State.WRITING); started = System.nanoTime();
+                checkSource(value.schema());
                 var pages = store.results(id, result, loaded.mappingDigest(), run);
                 run.stage("write", System.nanoTime() - started);
                 synchronized (AnalysisJobs.this) {

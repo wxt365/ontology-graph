@@ -21,8 +21,54 @@ export const edgeValue = (value) =>
   typeof value.target === "string" &&
   typeof value.label === "string";
 // 实例身份只使用服务端 elementId，不能用业务名称合并；端点占位不伪造属性。
-/** @param {unknown} rows */
-export function instanceElements(rows, maxNodes = 400, maxEdges = 800) {
+/** @param {unknown} value @returns {string|null} */
+function scalarText(value) {
+  if (value == null || typeof value === "object") return null;
+  const text = String(value);
+  return text === "" ? null : text;
+}
+/**
+ * 解析实例图的显示属性。
+ *
+ * 显式配置优先，未配置时约定优先使用常见的业务名称属性。这样旧映射
+ * 不需要重新发布也能得到可读节点，同时仍允许建模者选择 code、title 等字段。
+ * @param {Record<string, any>|undefined} appearance
+ * @param {Record<string, unknown>} properties
+ * @returns {string|null}
+ */
+function displayProperty(appearance, properties) {
+  const configured = appearance?.displayProperty;
+  if (
+    typeof configured === "string" &&
+    configured.trim() !== "" &&
+    Object.hasOwn(properties, configured)
+  )
+    return configured;
+  return Object.hasOwn(properties, "name") ? "name" : null;
+}
+/** @param {Vertex} value @param {Record<string,any>|undefined} appearances */
+function vertexLabel(value, appearances) {
+  const properties = value.properties ?? {};
+  for (const label of value.labels ?? []) {
+    const property = displayProperty(appearances?.[label], properties);
+    const text =
+      typeof property === "string" ? scalarText(properties[property]) : null;
+    if (text != null) return text;
+  }
+  return (value.labels ?? []).join(" / ") + " · " + value.id;
+}
+/** @param {Edge} value @param {Record<string,any>|undefined} appearances */
+function edgeLabel(value, appearances) {
+  const properties = value.properties ?? {};
+  const property = displayProperty(appearances?.[value.label], properties);
+  const text =
+    typeof property === "string"
+      ? scalarText(properties[property])
+      : null;
+  return text ?? value.label;
+}
+/** @param {unknown} rows @param {number} [maxNodes] @param {number} [maxEdges] @param {{vertices?:Record<string,any>,edges?:Record<string,any>}} [display] */
+export function instanceElements(rows, maxNodes = 400, maxEdges = 800, display) {
   const nodes = new Map(/** @type {[string,Element][]} */ ([])),
     edges = new Map(/** @type {[string,Edge][]} */ ([]));
   let omitted = 0;
@@ -37,7 +83,7 @@ export function instanceElements(rows, maxNodes = 400, maxEdges = 800) {
     nodes.set(value.elementId, {
       data: {
         id: "v:" + value.elementId,
-        label: (value.labels ?? []).join(" / ") + " · " + value.id,
+        label: vertexLabel(value, display?.vertices),
         value,
         stub: false,
         color: "#126e65",
@@ -89,7 +135,7 @@ export function instanceElements(rows, maxNodes = 400, maxEdges = 800) {
         id: "e:" + value.elementId,
         source: "v:" + value.source,
         target: "v:" + value.target,
-        label: value.label,
+        label: edgeLabel(value, display?.edges),
         value,
       },
     });

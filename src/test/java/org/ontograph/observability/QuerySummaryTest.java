@@ -1,5 +1,6 @@
 package org.ontograph.observability;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.sql.*;
 import java.time.Duration;
@@ -36,7 +37,7 @@ class QuerySummaryTest {
     final Connection db = mock(Connection.class);
     final PreparedStatement stmt = mock(PreparedStatement.class);
     final String id = "00000000-0000-4000-8000-000000000001", path = "/graphs/example/query";
-    final Schema schema = new Schema(Map.of("V", new Schema.Mapping("private_table", "id", null, null, null, null, Map.of("name", "private_column"))), Map.of());
+    final Schema schema = new Schema(Map.of("V", GraphFixtures.mapping("private_table", "id", null, null, null, null, Map.of("name", "private_column"))), Map.of());
 
     GraphService service() throws Exception {
         return GraphServiceFixture.create(new ObjectMapper(), state, pool, 1, metrics);

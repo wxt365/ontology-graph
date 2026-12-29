@@ -24,7 +24,7 @@ test("独立字段合并后重新投影，精确数值和原始快照不变", ()
   l.logical.vertices[id(1)].details.name = "Person";
   l.logical.vertices[id(1)].details.x = 10;
   l.logical.vertices[id(1)].details.y = 20;
-  r.logical.vertices[id(1)].table = "people";
+  Object.assign(r.logical.vertices[id(1)], { catalog: "internal", database: "graph_demo", table: "people" });
   r.baseVersion = parse("9223372036854775807");
   const result = mergeDraft(
     b,
@@ -85,7 +85,7 @@ test("格式迁移与远端修改冲突时整模型选择，不能混合UUID与�
   const b = {
     baseVersion: 0,
     schema: {
-      vertices: { P: { table: "people", id: "id", properties: {} } },
+      vertices: { P: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: {} } },
       edges: {},
     },
     editor: { vertices: {}, edges: {} },
@@ -161,7 +161,7 @@ test("副本回读接受服务端可选null补齐，但身份顺序及实际修�
   const a = {
     baseVersion: 0,
     schema: {
-      vertices: { P: { table: "people", id: "id", properties: {} } },
+      vertices: { P: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: {} } },
       edges: {},
     },
     editor: { vertices: {}, edges: {} },
@@ -185,7 +185,7 @@ test("过量差异不能得到可应用的部分报告，跨字段冲突无效�
     b.logical.vertices[id(n)] = e;
     l.logical.vertices[id(n)] = {
       ...copy(e),
-      table: "local",
+      catalog: "internal", database: "graph_demo", table: "local",
       idColumns: ["a"],
       selectedKey: id(1000),
       identityParent: id(1001),
@@ -199,7 +199,7 @@ test("过量差异不能得到可应用的部分报告，跨字段冲突无效�
     };
     r.logical.vertices[id(n)] = {
       ...copy(e),
-      table: "remote",
+      catalog: "internal", database: "graph_demo", table: "remote",
       idColumns: ["b"],
       selectedKey: id(1003),
       identityParent: id(1004),
@@ -224,7 +224,7 @@ test("过量差异不能得到可应用的部分报告，跨字段冲突无效�
   const legacy = {
     baseVersion: 0,
     schema: {
-      vertices: { P: { table: "people", id: "id", properties: {} } },
+      vertices: { P: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: {} } },
       edges: {},
     },
     editor: { vertices: { P: { description: "基线" } }, edges: {} },

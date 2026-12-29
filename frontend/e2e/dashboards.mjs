@@ -1,3 +1,4 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { readCypher } from "./cypher-editor-helper.mjs";
 import {
   openLibrary,
@@ -7,7 +8,6 @@ import {
   queryParameters,
 } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
-import fs from "node:fs";
 import assert from "node:assert/strict";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
@@ -50,12 +50,7 @@ async function login() {
   await page.getByLabel("当前图").waitFor();
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await put(`${origin}/graphs/${graph}/schema?expectedVersion=0`, schema);
   const content = {
     name: "绑定人员查询",

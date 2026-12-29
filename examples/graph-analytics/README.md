@@ -1,5 +1,7 @@
 # 图聚合分析示例
 
+示例映射使用 `internal.graph_demo`。如建表时使用其他库名，发布前请修改所有顶点和边的 `database`。
+
 六份Cypher模板和只读报告脚本使用已有查询接口，口径、零度补齐及限制见[使用说明](../../docs/usage/graph-analytics.md)。
 
 文件：

@@ -41,6 +41,10 @@ mappingVersion 必须是服务读取到的当前发布版本，过时返回 409 
 
 已接入[查询修订到期读取合同](query-history-expiration.md)：有效凭据返回410 QUERY_REVISION_EXPIRED，普通缺失/损坏仍返回IO_ERROR，不用最新修订替代。[离线到期构建](query-history-maintenance.md)可生成独立新包；尚无运行状态的到期写入或自动清理入口，当前存储中的完整历史继续保留。
 
+## 同名表换库时如何处理
+
+启用[多库映射](doris-multi-database.md)后，查询修订保存所引用的完整来源。例如 Target 从 `internal.db_a.entity` 改到 `internal.db_b.entity`，即使表名、字段和类型都相同，检查仍会提示 `REVIEW_REQUIRED`。先确认新数据口径，再按当前映射确认或另存修订。绑定卡片也要重新检查。若旧修订引用的来源已失权，读取旧修订详情、检查或执行会拒绝，不会使用新库权限显示旧来源。
+
 ## 参数合同与精度
 
 | type | 接受的 JSON 值 |

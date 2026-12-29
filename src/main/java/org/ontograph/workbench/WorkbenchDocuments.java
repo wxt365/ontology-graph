@@ -35,9 +35,17 @@ public final class WorkbenchDocuments {
     }
 
     public record Appearance(String displayName, String description, String color, Double x, Double y,
-                             String cardinality, Map<String, PropertyInfo> properties) {
+                             String cardinality,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String displayProperty,
+                             Map<String, PropertyInfo> properties) {
         public Appearance {
             properties = freeze(properties);
+        }
+
+        /** 保留旧文档和测试代码的构造方式，未指定画布显示属性时按默认规则展示。 */
+        public Appearance(String displayName, String description, String color, Double x, Double y,
+                          String cardinality, Map<String, PropertyInfo> properties) {
+            this(displayName, description, color, x, y, cardinality, null, properties);
         }
     }
 
@@ -52,6 +60,26 @@ public final class WorkbenchDocuments {
                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) LogicalModel logical) {
         public Draft(Long baseVersion, Schema schema, Editor editor) {
             this(baseVersion, schema, editor, null);
+        }
+
+        /** 逻辑模型可能尚未命名，投影会跳过这类元素。核权时仍要覆盖其已绑定的物理列。 */
+        public Schema accessSchema() {
+            if (logical == null) return schema;
+            var sources = new LinkedHashMap<String, Schema.Mapping>();
+            java.util.stream.Stream.concat(logical.vertices().values().stream(), logical.edges().values().stream())
+                    .forEach(element -> {
+                        var columns = new LinkedHashMap<String, String>();
+                        element.properties().forEach((key, property) -> columns.put(key, property.column()));
+                        element.candidateKeys().forEach((key, candidate) -> {
+                            if (candidate.columns() == null) return;
+                            for (int i = 0; i < candidate.columns().size(); i++)
+                                columns.put(key + ":" + i, candidate.columns().get(i));
+                        });
+                        sources.put("element" + sources.size(), new Schema.Mapping(element.table(), null,
+                                null, null, null, null, columns, element.idColumns(), element.sourceColumns(),
+                                element.targetColumns(), element.catalog(), element.database()));
+                    });
+            return new Schema(sources, Map.of());
         }
 
         public Draft {
@@ -138,6 +166,7 @@ public final class WorkbenchDocuments {
             Schema.ident(label);
             text(label, 128, kind + " 标签", true);
             require(mapping != null && mapping.properties() != null && mapping.properties().size() <= 128, kind + "." + label + " 必须包含映射和不超过 128 个属性");
+            org.ontograph.metadata.SourceRef.validateDraft(mapping.catalog(), mapping.database(), mapping.table(), kind + "." + label);
             for (String value : Arrays.asList(mapping.table(), mapping.id(), mapping.src(), mapping.dst(), mapping.from(), mapping.to()))
                 text(value, 256, kind + "." + label, false);
             for (var columns : Arrays.asList(mapping.idColumns(), mapping.srcColumns(), mapping.dstColumns()))
@@ -163,6 +192,10 @@ public final class WorkbenchDocuments {
             require(mappings.containsKey(label) && value != null, "显示配置必须引用已有标签 " + label);
             text(value.displayName, 128, "显示名称", false);
             text(value.description, 4000, "说明", false);
+            text(value.displayProperty, 128, "画布显示属性", false);
+            require(value.displayProperty == null || value.displayProperty.isBlank()
+                    || mappings.get(label).properties().containsKey(value.displayProperty),
+                    "画布显示属性必须引用已映射属性");
             require(value.color == null || value.color.matches("#[0-9a-fA-F]{6}"), "颜色必须是六位十六进制颜色");
             require(value.x == null && value.y == null || value.x != null && value.y != null
                     && Double.isFinite(value.x) && Double.isFinite(value.y) && Math.abs(value.x) <= 100000 && Math.abs(value.y) <= 100000, "画布坐标不合法");

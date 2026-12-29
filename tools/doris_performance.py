@@ -324,8 +324,8 @@ def main():
                                           "p95Ms": percentile([s["elapsedMs"] for s in samples[8:]], .95)}
                                   for name, samples in baseline.items()}
         service.start()
-        vertex = {"table": "people", "id": "id", "properties": {"id": "id", "name": "name"}}
-        edges = {label: {"table": table, "id": "id", "from": "person", "to": "person", "src": "src", "dst": "dst", "properties": {}}
+        vertex = {"catalog": "internal", "database": service.database, "table": "people", "id": "id", "properties": {"id": "id", "name": "name"}}
+        edges = {label: {"catalog": "internal", "database": service.database, "table": table, "id": "id", "from": "person", "to": "person", "src": "src", "dst": "dst", "properties": {}}
                  for label, table in [("links", "links"), ("next", "chain")]}
         status, _ = service.request(service.api, "PUT", "/graphs/performance/schema?expectedVersion=0",
                                     {"vertices": {"person": vertex}, "edges": edges})

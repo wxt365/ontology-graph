@@ -201,7 +201,8 @@ final class QueryBindingInspectionService {
                     properties.put(name, column);
             });
             result.put(label, new Schema.Mapping(mapping.table(), null, mapping.from(), mapping.to(), null, null,
-                    properties, mapping.ids(), mapping.srcColumns(), mapping.dstColumns()));
+                    properties, mapping.ids(), mapping.srcColumns(), mapping.dstColumns(),
+                    mapping.catalog(), mapping.database()));
         });
         return result;
     }

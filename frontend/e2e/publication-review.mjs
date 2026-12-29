@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
-import fs from "node:fs";
 import assert from "node:assert/strict";
 import { confirmPublication } from "./publication-review-helper.mjs";
 const { chromium } = await import(
@@ -37,12 +37,7 @@ async function read(path) {
   return r.json();
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await put(`${origin}/graphs/${graph}/schema?expectedVersion=0`, schema);
   const content = {
     name: "受影响人员查询",

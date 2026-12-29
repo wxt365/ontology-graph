@@ -4,7 +4,7 @@
 
 ## HTTP REST 服务
 
-服务基于 Spring Boot 3.5.10 和 Spring MVC，使用 JSON 请求与响应。设置 `GRAPH_JDBC_URL`、`GRAPH_USER`、`GRAPH_PASSWORD`。JDBC 地址需包含 Doris 库名，服务使用可读取该库表和视图的账号。可配置 `GRAPH_HTTP_PORT`（默认 `8080`）及 `GRAPH_STATE_DIR`（默认 `.ontograph/schemas`）。
+服务基于 Spring Boot 3.5.10 和 Spring MVC，使用 JSON 请求与响应。设置 `GRAPH_JDBC_URL`、`GRAPH_USER`、`GRAPH_PASSWORD`。JDBC 地址需包含 Doris 默认库名。每个顶点和边均须独立指定完整来源，见[启用多库、只读授权和接口变更](doris-multi-database.md)。可配置 `GRAPH_HTTP_PORT`（默认 `8080`）及 `GRAPH_STATE_DIR`（默认 `.ontograph/schemas`）。
 
 ### 连接池与并发
 
@@ -39,6 +39,8 @@ curl -X POST http://127.0.0.1:8080/graphs/modern/query \
 ```
 
 通过 `mvn package` 一次构建前后端，运行 `java -jar target/doris-graph-0.1.0-SNAPSHOT.jar` 后访问 `/workbench/`。打包环境还需 Node 20.19+ 或 Node 22.12+，Maven 自动执行前端依赖安装、测试和构建。仅需后端时使用 `mvn package -DskipWorkbench`，无需 Node。
+
+显式指定物理表 `internal.db_b.entity` 时，在每个顶点或边上分别填写 `"catalog":"internal","database":"db_b","table":"entity"`。单库也必须写全三个字段。首次创建传 `expectedVersion=0`，更新传当前版本。看[完整请求体](../../examples/multi-database/schema.json)及[填表规则](doris-multi-database.md#映射时怎样填写完整表名)。REST 和 Bolt 均按图名查询。
 
 `PUT` 先校验 JSON 结构、必填字段、标识符和标签引用，再校验 Doris 表、视图、列和边端点类型，发布成功后返回 `version` 与 `schema`。每次成功发布将版本加一，结构、元数据或版本校验失败不改变当前版本。映射及历史默认保存在本地目录，多实例部署可使用[共享元数据库](shared-metadata.md)。支持条件发布、历史分页与重新校验后的回滚，见[版本管理合同](schema-versions.md)。提交后遇到 IO 错误或响应丢失时，应重读当前版本确认结果。默认单进程部署，监听 `127.0.0.1`。点键和边键的非空与唯一性由源数据保证。
 

@@ -41,7 +41,7 @@ public final class WeightedProjectionSql {
         var fields = new ArrayList<>(keys);
         fields.addAll(KeySql.columns("v", List.copyOf(mapping.properties().values())));
         String sql = "SELECT DISTINCT '" + label + "'," + String.join(",", fields)
-                + " FROM " + ident(mapping.table()) + " v WHERE " + filter + " LIMIT " + (maximum + 1);
+                + " FROM " + mapping.source().sql() + " v WHERE " + filter + " LIMIT " + (maximum + 1);
         var element = new ResultShape.Element(schema, edge, List.of(new ResultShape.ElementType(label, mapping)));
         return new Compiler.Plan(sql, List.of(), new ResultShape(List.of(element)));
     }
@@ -49,7 +49,7 @@ public final class WeightedProjectionSql {
     /** 端点显式指定额外子标签时只探测该键，不能因同主身份就推断成员存在。 */
     public static Compiler.Plan contains(Schema.Mapping mapping, Object key) throws SQLException {
         var parameters = new ArrayList<Object>();
-        String sql = "SELECT 1 FROM " + ident(mapping.table()) + " WHERE "
+        String sql = "SELECT 1 FROM " + mapping.source().sql() + " WHERE "
                 + KeySql.in(KeySql.columns("", mapping.ids()), List.of(key), parameters) + " LIMIT 1";
         return new Compiler.Plan(sql, parameters, new ResultShape(List.of(new ResultShape.Scalar())));
     }
@@ -62,7 +62,7 @@ public final class WeightedProjectionSql {
     }
 
     private static String exists(Schema.Mapping mapping, List<String> keys, String alias) {
-        return "EXISTS (SELECT 1 FROM " + ident(mapping.table()) + " " + alias + " WHERE "
+        return "EXISTS (SELECT 1 FROM " + mapping.source().sql() + " " + alias + " WHERE "
                 + KeySql.equal(KeySql.columns(alias, mapping.ids()), keys) + ")";
     }
 }

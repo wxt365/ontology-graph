@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SourcePicker } from "./SourcePicker";
+import { locationQuery } from "../model/source-location.mjs";
 import { api } from "../model/client";
 import type { Mapping } from "../model/types";
 
@@ -16,39 +18,56 @@ export function MappingEditor({
   vertices: string[];
   onChange: (mapping: Mapping) => void;
 }) {
+  const scope = locationQuery(mapping);
+  const listing = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setTables([]);
+    return () => listing.current?.abort();
+  }, [scope]);
   const [tables, setTables] = useState<{ name: string; type: string }[]>([]),
     [columns, setColumns] = useState<{ name: string; type: string }[]>([]),
     [error, setError] = useState(""),
     [name, setName] = useState("");
   const table = mapping.table ?? "";
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setError("");
     setColumns([]);
     if (table)
       api<{ name: string; type: string }[]>(
-        `/workbench/api/catalog/tables/${encodeURIComponent(table)}/columns`,
+        `/workbench/api/catalog/tables/${encodeURIComponent(table)}/columns` +
+          (scope ? "?" + scope : ""),
+        undefined,
+        "GET",
+        { signal: controller.signal },
       )
         .then((v) => {
-          if (active) setColumns(v);
+          if (!controller.signal.aborted) setColumns(v);
         })
         .catch((e) => {
-          if (active) setError(e.message);
+          if (!controller.signal.aborted) setError(e.message);
         });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [table]);
+  }, [table, scope]);
   async function browse() {
+    listing.current?.abort();
+    const request = new AbortController();
+    listing.current = request;
     try {
-      setTables(
-        await api(
-          `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(table)}`,
-        ),
+      const values = await api<{ name: string; type: string }[]>(
+        `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(table)}` +
+          (scope ? "&" + scope : ""),
+        undefined,
+        "GET",
+        { signal: request.signal },
       );
+      if (request.signal.aborted) return;
+      setTables(values);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (!request.signal.aborted) setError((e as Error).message);
     }
   }
   function key(field: "id" | "src" | "dst") {
@@ -102,16 +121,41 @@ export function MappingEditor({
   }
   return (
     <>
+      <SourcePicker
+        value={mapping}
+        onChange={(location) => {
+          if (!mapping.database && !mapping.table) {
+            onChange({ ...mapping, ...location });
+            return;
+          }
+          if (
+            table &&
+            !window.confirm("切换数据库会清空当前表、键列和属性绑定，继续？")
+          )
+            return;
+          onChange({
+            ...location,
+            table: "",
+            id: "",
+            from: mapping.from,
+            to: mapping.to,
+            properties: Object.fromEntries(
+              Object.keys(mapping.properties).map((key) => [key, ""]),
+            ),
+          });
+        }}
+      />
       <label>
         Doris 表 / 视图
         <div className="inline">
           <input
             aria-label="Doris 表或视图"
+          disabled={!scope}
             list="catalog-tables"
             value={table}
             onChange={(e) => onChange({ ...mapping, table: e.target.value })}
           />
-          <button onClick={() => void browse()}>查找</button>
+          <button disabled={!scope} onClick={() => void browse()}>查找</button>
         </div>
       </label>
       <datalist id="catalog-tables">

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,7 +73,7 @@ class DatabaseExpirationTest {
         var database = new MetadataDatabase(source, MetadataDatabase.Dialect.POSTGRESQL, 3);
         assertThrows(IOException.class, () -> MetadataSnapshots.expireDatabase(database,
                 fixture.source(), fixture.planFile(), MetadataMigrationTest.TOKEN, "0".repeat(64),
-                Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         for (var capabilities : java.util.List.of(Set.<String>of(), Set.of("unknown-reader"))) {
             assertThrows(IOException.class, () -> MetadataSnapshots.expireDatabase(database,
                     fixture.source(), fixture.planFile(), MetadataMigrationTest.TOKEN, fixture.digest(), capabilities));
@@ -92,11 +93,11 @@ class DatabaseExpirationTest {
         Files.write(fixture.planFile(), json.writeValueAsBytes(changed));
         assertThrows(IOException.class, () -> MetadataSnapshots.expireDatabase(database,
                 fixture.source(), fixture.planFile(), MetadataMigrationTest.TOKEN, fixture.digest(),
-                Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         Files.writeString(fixture.planFile(), "null");
         assertThrows(IOException.class, () -> MetadataSnapshots.expireDatabase(database,
                 fixture.source(), fixture.planFile(), MetadataMigrationTest.TOKEN, fixture.digest(),
-                Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         verifyNoInteractions(source);
     }
 

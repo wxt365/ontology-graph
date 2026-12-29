@@ -151,7 +151,7 @@ public final class NeighborExpansion {
     private static Object key(List<String> parts, Schema.Mapping mapping, Map<String, Map<String, String>> columns) {
         var values = new ArrayList<Object>();
         for (int i = 0; i < parts.size(); i++)
-            values.add(ElementLookup.nativeValue(parts.get(i), columns.get(mapping.table()).get(mapping.ids().get(i))));
+            values.add(ElementLookup.nativeValue(parts.get(i), columns.get(mapping.source().key()).get(mapping.ids().get(i))));
         return values.size() == 1 ? values.getFirst() : new GraphKey.Tuple(values);
     }
 
@@ -172,8 +172,8 @@ public final class NeighborExpansion {
         }
         var source = schema.vertices().get(edge.from());
         var target = schema.vertices().get(edge.to());
-        String where = "(" + String.join(" OR ", alternatives) + ") AND EXISTS (SELECT 1 FROM " + ident(source.table()) + " a WHERE "
-                + KeySql.equal(src, KeySql.columns("a", source.ids())) + ") AND EXISTS (SELECT 1 FROM " + ident(target.table()) + " b WHERE "
+        String where = "(" + String.join(" OR ", alternatives) + ") AND EXISTS (SELECT 1 FROM " + source.source().sql() + " a WHERE "
+                + KeySql.equal(src, KeySql.columns("a", source.ids())) + ") AND EXISTS (SELECT 1 FROM " + target.source().sql() + " b WHERE "
                 + KeySql.equal(dst, KeySql.columns("b", target.ids())) + ")";
         if (after != null) where += " AND (" + greater(ids, GraphKey.parts(after, ids.size()), parameters) + ")";
         var fields = new ArrayList<String>();
@@ -187,7 +187,7 @@ public final class NeighborExpansion {
         edge.properties().values().forEach(column -> fields.add("e." + ident(column)));
         if (fields.size() > 2048) throw new Query.TraversalLimit("邻居展开投影超过2048列，请缩小关系属性映射");
         var element = new ResultShape.Element(schema, true, List.of(new ResultShape.ElementType(label, edge)));
-        return new Compiler.Plan("SELECT " + String.join(",", fields) + " FROM " + ident(edge.table()) + " e WHERE " + where
+        return new Compiler.Plan("SELECT " + String.join(",", fields) + " FROM " + edge.source().sql() + " e WHERE " + where
                 + " ORDER BY " + String.join(",", ids) + " LIMIT " + limit, parameters,
                 new ResultShape(List.of(new ResultShape.Key(ids.size()), new ResultShape.Key(src.size()), new ResultShape.Key(dst.size()), element)));
     }

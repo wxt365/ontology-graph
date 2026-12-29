@@ -40,7 +40,7 @@ ProjectionPlanner在原共享绑定检查后执行RETURN、聚合、排序、LIM
 
 ## 行为合同与验证
 
-`CompilerContractTest`以固定输入核对执行策略、SQL摘要、参数顺序与精确类型、返回形状及依赖；原生投影去重的受控变化单独记录在`compiler-projection-hashes.json`。基线不能随实现自动重写，合同确需变化时应独立说明差异。
+`CompilerContractTest`以固定输入核对执行策略、SQL摘要、参数顺序与精确类型、返回形状及依赖；原生投影去重的受控变化单独记录在`compiler-projection-hashes.json`。三段物理来源的变化记录在 `compiler-qualified-hashes.json`，依赖及结果形状中的映射均增加 internal 和 graph_demo，其他字段按原合同核对。基线不能随实现自动重写，合同确需变化时应独立说明差异。
 
 `QueryBindingsTest`、`QueryParametersTest`、`DorisScanSqlTest`和各规划器测试约束对象身份、局部变量恢复、参数快照、字段复用、扫描冻结、标签隔离及预算。并发编译必须隔离每次请求的状态。
 

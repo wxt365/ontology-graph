@@ -50,7 +50,7 @@ public final class ElementLookup {
             var mapping = schema.vertices().get(label);
             var values = new ArrayList<Object>();
             for (int i = 0; i < parts.size(); i++)
-                values.add(nativeValue(parts.get(i), columns.get(mapping.table()).get(mapping.ids().get(i))));
+                values.add(nativeValue(parts.get(i), columns.get(mapping.source().key()).get(mapping.ids().get(i))));
             return values.size() == 1 ? values.getFirst() : new GraphKey.Tuple(values);
         }
     }

@@ -1,5 +1,6 @@
 package org.ontograph.service;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.*;
@@ -136,7 +137,7 @@ class GraphServiceValidationTest {
     void publish_invalidSchema_neverBorrowsConnection() throws Exception {
         var pool = mock(DataSource.class);
         var service = GraphServiceFixture.create(new ObjectMapper(), state, pool, 8, new QueryMetrics(registry, 0));
-        var invalid = new Schema(Map.of("Person", new Schema.Mapping("people", null, null, null, null, null, Map.of())),
+        var invalid = new Schema(Map.of("Person", GraphFixtures.mapping("people", null, null, null, null, null, Map.of())),
                 Map.of());
         var error = assertThrows(IllegalArgumentException.class, () -> service.publish("test", invalid));
         assertTrue(error.getMessage().contains("vertices.Person.id"));

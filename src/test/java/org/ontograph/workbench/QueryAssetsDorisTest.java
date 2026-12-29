@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -40,7 +41,7 @@ class QueryAssetsDorisTest {
             String cypher = "MATCH (n:person {name:$name}) RETURN n.name,n.age";
             var defs = Map.of("name", new QueryAssets.Parameter(QueryAssets.Type.STRING, true, "\"marko\""));
             try (var server = http.start(url)) {
-                String schema = Files.readString(Path.of("examples/modern/schema.json"));
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", schema, true, 200);
                 for (String method : List.of("GET", "PUT")) http.call(server, method, path, "{}", false, 401);
                 http.call(server, "POST", path + "/execute", "{}", false, 401);

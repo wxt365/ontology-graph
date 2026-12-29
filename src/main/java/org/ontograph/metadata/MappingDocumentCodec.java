@@ -7,7 +7,7 @@ import org.ontograph.metadata.MappingStore.Published;
 import org.ontograph.metadata.storage.MetadataSizeLimits;
 
 /**
- * 版本映射文档的严格编解码；保留旧格式及发布关联检查，不接触文件、事务或Doris连接。
+ * 版本映射文档的严格编解码；检查物理来源及发布关联，不接触文件、事务或Doris连接。
  */
 final class MappingDocumentCodec {
     static final int MAX_MAPPING_BYTES = MetadataSizeLimits.MAPPING_BYTES;
@@ -38,6 +38,8 @@ final class MappingDocumentCodec {
                             || published.version() != published.publication().expectedVersion() + 1)
                         throw new IllegalArgumentException("发布关联的基准版本与映射版本不一致");
                 }
+            } catch (SourceRef.MissingLocation error) {
+                throw SourceFailure.incomplete();
             } catch (IllegalArgumentException error) {
                 throw new IOException("本地映射文件不合法", error);
             }

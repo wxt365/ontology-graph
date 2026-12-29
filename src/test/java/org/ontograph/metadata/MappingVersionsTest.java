@@ -1,5 +1,6 @@
 package org.ontograph.metadata;
 
+import org.ontograph.GraphFixtures;
 import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -25,7 +26,7 @@ public class MappingVersionsTest {
     private final ObjectMapper json = new ObjectMapper();
 
     public static Schema schema(String property) {
-        return new Schema(Map.of("V", new Schema.Mapping("source", "id", null, null, null, null, Map.of(property, "id"))), Map.of());
+        return new Schema(Map.of("V", GraphFixtures.mapping("source", "id", null, null, null, null, Map.of(property, "id"))), Map.of());
     }
 
     public static Connection metadata() throws Exception {

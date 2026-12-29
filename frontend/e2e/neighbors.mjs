@@ -1,3 +1,4 @@
+import { location } from "./fixture-schema.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import assert from "node:assert/strict";
 const { chromium } = await import(
@@ -16,11 +17,13 @@ const graph = "neighbors-" + Date.now().toString(36),
       "Basic " + Buffer.from(`${user}:${password}`).toString("base64"),
   };
 const person = {
+  ...location,
   table: "people",
   id: "person_id",
   properties: { name: "full_name", age: "age" },
 };
 const mapping = (table) => ({
+  ...location,
   table,
   id: "edge_id",
   from: "person",

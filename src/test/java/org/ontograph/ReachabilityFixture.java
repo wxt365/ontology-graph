@@ -23,11 +23,11 @@ public final class ReachabilityFixture {
         for (var vertex : document.get("vertices")) {
             vertices.put(vertex.get("ref").asText(), vertex);
             String label = vertex.get("label").asText();
-            mappings.put(label, new Schema.Mapping(label.toLowerCase(Locale.ROOT), "id", null, null, null, null, Map.of()));
+            mappings.put(label, GraphFixtures.mapping(label.toLowerCase(Locale.ROOT), "id", null, null, null, null, Map.of()));
         }
         var edges = new LinkedHashMap<String, Schema.Mapping>();
         document.get("relationshipMappings").fields().forEachRemaining(entry -> edges.put(entry.getKey(),
-                new Schema.Mapping(entry.getKey().toLowerCase(Locale.ROOT), "id", entry.getValue().get("from").asText(),
+                GraphFixtures.mapping(entry.getKey().toLowerCase(Locale.ROOT), "id", entry.getValue().get("from").asText(),
                         entry.getValue().get("to").asText(), "src", "dst", Map.of())));
         schema = new Schema(mappings, edges);
     }
@@ -52,7 +52,7 @@ public final class ReachabilityFixture {
 
     public Map<String, Map<String, String>> columns() {
         var columns = new HashMap<String, Map<String, String>>();
-        schema.vertices().values().forEach(mapping -> columns.put(mapping.table(), Map.of("id", "varchar(32)")));
+        schema.vertices().values().forEach(mapping -> columns.put(mapping.source().key(), Map.of("id", "varchar(32)")));
         return columns;
     }
 
@@ -105,13 +105,13 @@ public final class ReachabilityFixture {
             var rows = new ArrayList<List<Object>>();
             if (!plan.sql().contains("SELECT DISTINCT")) {
                 for (var vertex : vertices.values())
-                    if (plan.sql().contains("FROM `" + vertex.get("label").asText().toLowerCase(Locale.ROOT) + "` v")
+                    if (plan.sql().contains("FROM `internal`.`graph_demo`.`" + vertex.get("label").asText().toLowerCase(Locale.ROOT) + "` v")
                             && plan.parameters().contains(vertex.get("id").asText())) rows.add(List.of(vertex.get("id").asText()));
             } else {
                 boolean reverse = plan.sql().startsWith("SELECT DISTINCT e.`dst`");
                 var distinct = new HashSet<List<Object>>();
                 for (var edge : document.get("edges")) {
-                    if (!plan.sql().contains("FROM `" + edge.get("type").asText().toLowerCase(Locale.ROOT) + "` e")) continue;
+                    if (!plan.sql().contains("FROM `internal`.`graph_demo`.`" + edge.get("type").asText().toLowerCase(Locale.ROOT) + "` e")) continue;
                     String a = edge.get(reverse ? "target" : "source").asText(), b = edge.get(reverse ? "source" : "target").asText();
                     if (!vertices.containsKey(a) || !vertices.containsKey(b)) continue;
                     Object from = vertices.get(a).get("id").asText(), to = vertices.get(b).get("id").asText();

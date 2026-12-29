@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +30,7 @@ class FileExpirationTest {
 
     private MetadataSnapshots.ExpirationResult apply(DatabaseExpirationTest.Fixture fixture) throws IOException {
         return MetadataSnapshots.expireFile(fixture.state(), fixture.source(), fixture.planFile(), TOKEN,
-                fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY));
+                fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY));
     }
 
     static void interrupt(DatabaseExpirationTest.Fixture fixture, String boundary, Path log) throws Exception {
@@ -94,10 +95,10 @@ class FileExpirationTest {
                     fixture.planFile(), TOKEN, fixture.digest(), capabilities));
         }
         assertThrows(IOException.class, () -> MetadataSnapshots.expireFile(fixture.state(), fixture.source(),
-                fixture.planFile(), TOKEN, "0".repeat(64), Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                fixture.planFile(), TOKEN, "0".repeat(64), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         assertThrows(IllegalStateException.class, () -> MetadataSnapshots.expireFile(fixture.state(), fixture.source(),
                 fixture.planFile(), UUID.randomUUID().toString(), fixture.digest(),
-                Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         MetadataMaintenance.thawFile(fixture.state(), TOKEN);
         assertThrows(IllegalStateException.class, () -> apply(fixture));
         MetadataMaintenance.freezeFile(fixture.state(), TOKEN);
@@ -237,13 +238,13 @@ class FileExpirationTest {
         Path link = root.resolve("state-link");
         Files.createSymbolicLink(link, fixture.state());
         assertThrows(IOException.class, () -> MetadataSnapshots.expireFile(link, fixture.source(), fixture.planFile(),
-                TOKEN, fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                TOKEN, fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         assertThrows(IOException.class, () -> MetadataSnapshots.expireFile(fixture.source(), fixture.source(),
-                fixture.planFile(), TOKEN, fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                fixture.planFile(), TOKEN, fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         Path inside = fixture.state().resolve("plan");
         Files.copy(fixture.planFile(), inside);
         assertThrows(IOException.class, () -> MetadataSnapshots.expireFile(fixture.state(), fixture.source(), inside,
-                TOKEN, fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                TOKEN, fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         Files.delete(inside);
         interrupt(fixture, "marker", root.resolve("worker.log"));
         Path marker = fixture.state().resolve(MARKER);

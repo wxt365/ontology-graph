@@ -1,5 +1,6 @@
 package org.ontograph.executor.frontier;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
@@ -131,7 +132,7 @@ public class VariablePathTest {
         var original = schema();
         var vertices = new LinkedHashMap<>(original.vertices());
         var person = vertices.get("person");
-        vertices.put("person", new Schema.Mapping("__ONTOGRAPH_MATCHES", person.id(), null, null, null, null, person.properties()));
+        vertices.put("person", GraphFixtures.mapping("__ONTOGRAPH_MATCHES", person.id(), null, null, null, null, person.properties()));
         var collision = (VariablePath) Compiler.compile(new Schema(vertices, original.edges()),
                 "MATCH p=(a:person)-[:knows*1]->(b:person) RETURN p", Map.of(), 501).execution();
         assertEquals("__ontograph_matches_", collision.matchTable());
@@ -221,7 +222,7 @@ public class VariablePathTest {
         var original = schema();
         var types = new LinkedHashMap<String, Schema.Mapping>();
         for (int i = 0; i < 1024; i++) types.put("V" + i, original.vertices().get("person"));
-        var edge = new Schema.Mapping("knows", "edge_id", "V0", "V0", "source_id", "target_id", Map.of());
+        var edge = GraphFixtures.mapping("knows", "edge_id", "V0", "V0", "source_id", "target_id", Map.of());
         var error = assertThrows(IllegalArgumentException.class, () -> Compiler.compile(new Schema(types, Map.of("R", edge)),
                 "MATCH (a)-[:R*0]->(b) RETURN count(*)", Map.of(), 501));
         assertTrue(error.getMessage().contains("候选关系最多 2048 列"));

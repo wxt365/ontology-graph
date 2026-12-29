@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -38,7 +39,7 @@ class DashboardBindingsDorisTest {
             http.state = state;
             String root = "/workbench/api/graphs/example", board = root + "/dashboards/" + B, a = board + "/cards/a", b = board + "/cards/b";
             try (var server = http.start(url)) {
-                String schema = Files.readString(Path.of("examples/modern/schema.json"));
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", schema, true, 200);
                 var content = new QueryAssets.Content("人员", null, "MATCH (n:person {name:$name}) RETURN n.name", Map.of("name", new QueryAssets.Parameter(QueryAssets.Type.STRING, true, "\"marko\"")));
                 http.call(server, "PUT", root + "/queries/" + Q, json.writeValueAsString(Map.of("expectedRevision", 0, "mappingVersion", 1, "content", content)), true, 200);

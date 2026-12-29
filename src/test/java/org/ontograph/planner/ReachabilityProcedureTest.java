@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigDecimal;
 import java.util.*;
 
@@ -87,7 +88,7 @@ class ReachabilityProcedureTest {
             assertThrows(IllegalArgumentException.class, () -> CypherSyntax.procedure(cypher), cypher);
         assertThrows(IllegalArgumentException.class, () -> ReachabilityProcedure.parse(CypherSyntax.procedure("CALL algo.other($o)"),
                 Map.of("o", options()), ReachabilityLimits.DEFAULT, 1000, Query.ExecutionLimits.DEFAULT));
-        var schema = new Schema(Map.of("N", new Schema.Mapping("nodes", "id", null, null, null, null, Map.of())), Map.of());
+        var schema = new Schema(Map.of("N", GraphFixtures.mapping("nodes", "id", null, null, null, null, Map.of())), Map.of());
         assertThrows(IllegalArgumentException.class, () -> Compiler.compile(schema, "MATCH (n:N) RETURN n", Map.of("o", options()), 10));
         assertThrows(IllegalArgumentException.class, () -> Compiler.compile(schema, "CALL algo.reachability($o)", Map.of("o", 1), 10));
     }

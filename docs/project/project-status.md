@@ -4,6 +4,7 @@
 
 ## 当前支持
 
+- **同实例多库** 单库和多库的顶点、边均须填写 catalog、database、table。多库开关默认关闭，支持 internal 跨库映射及单个已核实的 MySQL JDBC Catalog 与内部库联接。见[使用说明](../usage/doris-multi-database.md)和[验收边界](../testing/doris-multi-database.md)。
 - **映射与模型**：Vertex、Edge、Property映射到Doris表或视图，支持1～8分量身份键、逐分量类型与端点校验、稳定逻辑UUID、未完成草稿、条件发布、历史版本与回滚。详见[逻辑模型](../usage/logical-model.md)、[复合键](../usage/composite-keys.md)和[映射版本](../usage/schema-versions.md)。
 - **查询**：短固定模式及身份键锚定的4～8跳单固定链下推为Doris SQL；其余深固定模式和有界变长路径采用逐层Frontier；按跳数求一条最短路径使用BFS，无向纯距离在前沿出现分支后可切换为双向搜索。支持范围见[查询策略](../usage/query-reference.md)、[多模式](../usage/multi-pattern.md)、[变长路径](../usage/variable-path.md)、[最短路径](../usage/shortest-path.md)和[列表量词](../usage/list-predicates.md)。
 - **多起点影响范围**：固定`CALL algo.reachability($options)`，REST/Bolt共用多源BFS、批量身份校验、最近距离/稳定来源与完整结果预算；工作台支持画布多选、参数表单、固定过程补全、结果分页查看及导出。单源和零跳包含在内；不返回全部来源/路径；已接入专用资产参数、过程依赖/版本检查、看板复用及读取能力声明。详见[使用合同](../usage/multi-source-reachability.md)。

@@ -1,5 +1,6 @@
 package org.ontograph.executor.frontier;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -26,7 +27,7 @@ class FrontierFinalBudgetDorisTest {
         GraphServerTest.withDatabase((url, setup) -> {
             for (String sql : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
                 if (!sql.isBlank()) setup.execute(sql);
-            var schema = Schema.load(Path.of("examples/modern/schema.json"));
+            var schema = GraphFixtures.load(Path.of("examples/modern/schema.json"));
             String zero = "MATCH p=(a:person {name:'marko'})-[r:knows*0]->(b:person) ";
             var fixtures = List.of(
                     new Fixture(zero + "RETURN count(*)", schema, 7, 1),

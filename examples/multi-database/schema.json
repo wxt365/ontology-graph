@@ -1,0 +1,20 @@
+{
+  "vertices": {
+    "Origin": {
+      "catalog": "internal", "database": "db_a", "table": "entity",
+      "id": "id", "properties": {"name": "name"}
+    },
+    "Target": {
+      "catalog": "internal", "database": "db_b", "table": "entity",
+      "id": "id", "properties": {"name": "name"}
+    }
+  },
+  "edges": {
+    "LINKS": {
+      "catalog": "internal", "database": "db_c", "table": "links",
+      "id": "edge_id", "from": "Origin", "to": "Target",
+      "src": "origin_id", "dst": "target_id", "properties": {}
+    }
+  },
+  "identityLabels": {}
+}

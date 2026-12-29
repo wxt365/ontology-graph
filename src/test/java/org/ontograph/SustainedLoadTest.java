@@ -316,7 +316,7 @@ class SustainedLoadTest {
         }
 
         void publish() throws Exception {
-            var response = request(apiPort, "PUT", "/graphs/modern/schema", Files.readString(Path.of("examples/modern/schema.json")));
+            var response = request(apiPort, "PUT", "/graphs/modern/schema?expectedVersion=0", Files.readString(Path.of("examples/modern/schema.json")).replace("graph_demo", database));
             assertEquals(200, response.statusCode());
             assertEquals(1, JSON.readTree(response.body()).get("version").asInt());
         }

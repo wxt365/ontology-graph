@@ -1,3 +1,4 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { readCypher } from "./cypher-editor-helper.mjs";
 import {
   openLibrary,
@@ -8,7 +9,6 @@ import {
 } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
 );
@@ -45,24 +45,14 @@ try {
     `${origin}/graphs/${graph}/schema?expectedVersion=0`,
     {
       headers,
-      data: JSON.parse(
-        fs.readFileSync(
-          new URL("../../examples/workbench-mvp/people.json", import.meta.url),
-          "utf8",
-        ),
-      ),
+      data: fixtureSchema("workbench-mvp/people.json"),
     },
   );
   assert.equal(published.status(), 200, await published.text());
   const sales = "mvp-sales-" + Date.now().toString(36),
     root = `${origin}/workbench/api/graphs/${sales}/`,
     queryId = crypto.randomUUID();
-  const saleSchema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/workbench-mvp/sales.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const saleSchema = fixtureSchema("workbench-mvp/sales.json");
   await call(
     "PUT",
     `${origin}/graphs/${sales}/schema?expectedVersion=0`,
@@ -160,12 +150,7 @@ try {
   await call(
     "PUT",
     `${origin}/graphs/${graph}/schema?expectedVersion=1`,
-    JSON.parse(
-      fs.readFileSync(
-        new URL("../../examples/workbench-mvp/people.json", import.meta.url),
-        "utf8",
-      ),
-    ),
+    fixtureSchema("workbench-mvp/people.json"),
   );
   release();
   await page.getByText("刷新完成 · 成功 4 · 失败 0", { exact: true }).waitFor();

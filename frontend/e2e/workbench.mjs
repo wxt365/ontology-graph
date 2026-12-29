@@ -1,7 +1,7 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { modelTool, closeWorkspace, editBoard } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import { confirmPublication } from "./publication-review-helper.mjs";
-import fs from "node:fs";
 import assert from "node:assert/strict";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
@@ -42,12 +42,7 @@ try {
   await page.getByRole("button", { name: "完整 JSON", exact: true }).click();
   const draft = {
     baseVersion: 0,
-    schema: JSON.parse(
-      fs.readFileSync(
-        new URL("../../examples/modern/schema.json", import.meta.url),
-        "utf8",
-      ),
-    ),
+    schema: fixtureSchema(),
     editor: {
       vertices: {
         person: {

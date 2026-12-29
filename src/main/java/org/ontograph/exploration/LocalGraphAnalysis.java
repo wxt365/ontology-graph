@@ -183,7 +183,7 @@ public final class LocalGraphAnalysis {
         fields.add(Integer.toString(request.schema().vertices().size()));
         for (var item : request.schema().vertices().entrySet()) {
             fields.add(item.getKey());
-            fields.add(item.getValue().table());
+            fields.add(item.getValue().source().key());
             fields.add(request.schema().identityLabel(item.getKey()));
             keyFields(fields, item.getValue().ids());
         }
@@ -191,7 +191,7 @@ public final class LocalGraphAnalysis {
         for (var item : request.schema().edges().entrySet()) {
             fields.add(item.getKey());
             var edge = item.getValue();
-            fields.add(edge.table());
+            fields.add(edge.source().key());
             fields.add(edge.from());
             fields.add(edge.to());
             keyFields(fields, edge.ids());

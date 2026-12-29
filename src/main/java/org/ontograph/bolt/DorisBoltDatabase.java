@@ -69,6 +69,9 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 try {
                     var published = service.schema(graph).orElseThrow(() -> new BoltFailure(Status.Database.DatabaseNotFound, "图尚未发布 " + graph));
                     return new Transaction(published, login.subject().executingUser());
+                } catch (org.ontograph.metadata.SourceFailure error) {
+                    throw new BoltFailure(error.status() == 403 ? Status.Security.Forbidden
+                            : Status.Statement.ExecutionFailed, error.code() + ": " + error.getMessage(), error);
                 } catch (MetadataFailure error) {
                     var status = switch (error.reason()) {
                         case GRAPH_NOT_FOUND, VERSION_NOT_FOUND -> Status.Database.DatabaseNotFound;
@@ -114,6 +117,10 @@ final class DorisBoltDatabase implements BoltGraphDatabaseManagementServiceSPI {
                 var kind = QueryFailure.classify(error, cancellation.isCancelled());
                 if (kind == QueryFailure.Kind.CANCELLED)
                     throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Transaction.Terminated, "查询已取消", error));
+                if (error instanceof java.sql.SQLException sql && org.ontograph.metadata.SourceFailure.denied(sql)
+                        || error instanceof org.ontograph.metadata.SourceFailure source && source.status() == 403)
+                    throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Security.Forbidden,
+                            "SOURCE_ACCESS_DENIED", error));
                 if (error instanceof BoltFailure failure) throw QueryExecutionKernelException.wrapError(failure);
                 if (error instanceof org.ontograph.exploration.ElementLookup.NotFound)
                     throw QueryExecutionKernelException.wrapError(new BoltFailure(Status.Statement.EntityNotFound, error.getMessage(), error));

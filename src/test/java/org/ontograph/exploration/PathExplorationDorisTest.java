@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -57,8 +58,8 @@ class PathExplorationDorisTest {
             setup.execute("INSERT INTO vertices VALUES(1),(2)");
             setup.execute("CREATE VIEW slow_path AS SELECT CAST(number AS INT) AS id,CAST(1 AS INT) AS src,CAST(2+SLEEP(15) AS INT) AS dst FROM numbers(\"number\"=\"1\")");
             setup.execute("CREATE VIEW fast_path AS SELECT CAST(number AS INT) AS id,CAST(1 AS INT) AS src,CAST(2 AS INT) AS dst FROM numbers(\"number\"=\"1\")");
-            var vertex = new Schema.Mapping("vertices", "id", null, null, null, null, Map.of());
-            var slow = new Schema.Mapping("slow_path", "id", "V", "V", "src", "dst", Map.of());
+            var vertex = GraphFixtures.mapping("vertices", "id", null, null, null, null, Map.of());
+            var slow = GraphFixtures.mapping("slow_path", "id", "V", "V", "src", "dst", Map.of());
             var schema = new Schema(Map.of("V", vertex), Map.of("R", slow));
             var http = new WorkbenchDorisTest();
             http.state = state;
@@ -77,7 +78,7 @@ class PathExplorationDorisTest {
                 } finally {
                     cancellation.cancel();
                 }
-                var fast = new Schema.Mapping("fast_path", "id", "V", "V", "src", "dst", Map.of());
+                var fast = GraphFixtures.mapping("fast_path", "id", "V", "V", "src", "dst", Map.of());
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=1", jsonString(new Schema(Map.of("V", vertex), Map.of("R", fast))), true, 200);
                 var limited = GraphServiceFixture.create(json, state, server.getBean(HikariDataSource.class), 1, server.getBean(QueryMetrics.class), TraversalLimits.DEFAULT, new ShortestPathLimits(1, 100, 10, 5000));
                 assertThrows(Query.TraversalLimit.class, () -> limited.explorePath("example", 2, start, null, finish, null, NeighborExpansion.Direction.OUT, List.of("R"), 1, new QueryCancellation()));
@@ -96,7 +97,7 @@ class PathExplorationDorisTest {
                 try (var rows = statement.executeQuery("SHOW FULL PROCESSLIST")) {
                     while (rows.next()) {
                         String info = rows.getString("Info");
-                        if (info != null && info.contains("FROM `slow_path` e")) found = true;
+                        if (info != null && info.contains("`slow_path` e")) found = true;
                     }
                 }
             }
@@ -118,11 +119,11 @@ class PathExplorationDorisTest {
             setup.execute("CREATE TABLE software(id INT,name VARCHAR(32)) UNIQUE KEY(id) DISTRIBUTED BY HASH(id) BUCKETS 1 PROPERTIES('replication_num'='1')");
             setup.execute("INSERT INTO software VALUES (7,'software')");
             setup.execute("CREATE VIEW mixed AS SELECT 'mixed' AS id,CAST('c' AS VARCHAR(32)) AS ss,CAST(1 AS LARGEINT) AS si,CAST(7 AS INT) AS dst");
-            var p = new Schema.Mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
-            var child = new Schema.Mapping("members", null, null, null, null, null, Map.of("display", "name"), p.idColumns(), null, null);
-            var r = new Schema.Mapping("rel", null, "P", "P", null, null, Map.of(), List.of("site", "id"), List.of("ss", "si"), List.of("ts", "ti"));
-            var t = new Schema.Mapping("mixed", "id", "P", "S", null, "dst", Map.of(), null, List.of("ss", "si"), null);
-            var schema = new Schema(Map.of("P", p, "C", child, "S", new Schema.Mapping("software", "id", null, null, null, null, Map.of("name", "name"))), Map.of("R", r, "T", t), Map.of("C", "P"));
+            var p = GraphFixtures.mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
+            var child = GraphFixtures.mapping("members", null, null, null, null, null, Map.of("display", "name"), p.idColumns(), null, null);
+            var r = GraphFixtures.mapping("rel", null, "P", "P", null, null, Map.of(), List.of("site", "id"), List.of("ss", "si"), List.of("ts", "ti"));
+            var t = GraphFixtures.mapping("mixed", "id", "P", "S", null, "dst", Map.of(), null, List.of("ss", "si"), null);
+            var schema = new Schema(Map.of("P", p, "C", child, "S", GraphFixtures.mapping("software", "id", null, null, null, null, Map.of("name", "name"))), Map.of("R", r, "T", t), Map.of("C", "P"));
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {

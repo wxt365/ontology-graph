@@ -1,5 +1,6 @@
 package org.ontograph.executor.frontier;
 
+import org.ontograph.GraphFixtures;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.*;
@@ -19,11 +20,11 @@ class FrontierAdjacencyReuseTest {
     private record Edge(Object source, Object target, Object id, int weight) { }
 
     private static Schema schema(int types) {
-        var vertices = Map.of("N", new Schema.Mapping("nodes", "id", null, null, null, null, Map.of("id", "id")));
+        var vertices = Map.of("N", GraphFixtures.mapping("nodes", "id", null, null, null, null, Map.of("id", "id")));
         var relations = new LinkedHashMap<String, Schema.Mapping>();
         for (int index = 0; index < types; index++)
             relations.put(types == 1 ? "R" : "R" + index,
-                    new Schema.Mapping("edges", "id", "N", "N", "src", "dst", Map.of("weight", "weight")));
+                    GraphFixtures.mapping("edges", "id", "N", "N", "src", "dst", Map.of("weight", "weight")));
         return new Schema(vertices, relations);
     }
 

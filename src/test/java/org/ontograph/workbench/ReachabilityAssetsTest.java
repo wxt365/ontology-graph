@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
@@ -126,22 +127,22 @@ class ReachabilityAssetsTest {
         Path bundle = root.resolve("bundle");
         MetadataSnapshots.exportFile(fixture.state(), bundle, MetadataMigrationTest.TOKEN);
         var review = MetadataSnapshots.reviewImport(bundle);
-        assertEquals(List.of(ReachabilityAssets.CAPABILITY), review.requiredCapabilities());
+        assertEquals(List.of(SourceRef.CAPABILITY, ReachabilityAssets.CAPABILITY), review.requiredCapabilities());
         Path restored = root.resolve("restored");
         assertThrows(IOException.class, () -> MetadataSnapshots.importFile(bundle, restored, MetadataMigrationTest.TOKEN));
         MetadataSnapshots.importFile(bundle, restored, MetadataMigrationTest.TOKEN,
-                new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(ReachabilityAssets.CAPABILITY)));
+                new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(SourceRef.CAPABILITY, ReachabilityAssets.CAPABILITY)));
         assertEquals(content, new WorkbenchStore(restored, json).query(MetadataMigrationTest.GRAPH, id, 1).content());
         Path planFile = root.resolve("plan.json"), expired = root.resolve("expired");
         var plan = MetadataSnapshots.expirationPlan(bundle, planFile, 1, UUID.randomUUID().toString(), "2026-12-16T00:00:00Z");
         MetadataSnapshots.expire(bundle, planFile, expired, plan.digest());
-        assertEquals(List.of(QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY),
-                MetadataSnapshots.reviewImport(expired).requiredCapabilities(), "离线到期变换保留两种读取要求");
+        assertEquals(List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY),
+                MetadataSnapshots.reviewImport(expired).requiredCapabilities(), "离线到期变换保留全部读取要求");
         var expiredReview = MetadataSnapshots.reviewImport(expired);
         Path cliTarget = root.resolve("cli-target");
         org.ontograph.metadata.storage.MetadataMigration.main(new String[]{"file-import-confirmed", expired.toString(),
                 cliTarget.toString(), MetadataMigrationTest.TOKEN, expiredReview.snapshot().digest(),
-                QueryHistoryMaintenance.CAPABILITY + "," + ReachabilityAssets.CAPABILITY});
+                String.join(",", expiredReview.requiredCapabilities())});
         assertEquals(content, new WorkbenchStore(cliTarget, json).query(MetadataMigrationTest.GRAPH, id, 1).content());
     }
 
@@ -155,6 +156,6 @@ class ReachabilityAssetsTest {
         MetadataMaintenance.freezeFile(fixture.state(), MetadataMigrationTest.TOKEN);
         Path bundle = root.resolve("bundle");
         MetadataSnapshots.exportFile(fixture.state(), bundle, MetadataMigrationTest.TOKEN);
-        assertEquals(List.of(ReachabilityAssets.CAPABILITY), MetadataSnapshots.reviewImport(bundle).requiredCapabilities());
+        assertEquals(List.of(SourceRef.CAPABILITY, ReachabilityAssets.CAPABILITY), MetadataSnapshots.reviewImport(bundle).requiredCapabilities());
     }
 }

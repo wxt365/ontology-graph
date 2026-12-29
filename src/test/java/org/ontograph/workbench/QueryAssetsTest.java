@@ -12,9 +12,12 @@ import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.metadata.MetadataFailure;
 import org.ontograph.metadata.Schema;
+import org.ontograph.metadata.SourceFailure;
+import org.ontograph.service.GraphService;
 import org.ontograph.planner.Compiler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class QueryAssetsTest {
     @TempDir
@@ -33,6 +36,23 @@ class QueryAssetsTest {
 
     Compiler.Analysis analyze(String cypher, Map<String, Object> arguments) throws Exception {
         return Compiler.analyze(schema(), cypher, arguments, 501, TraversalLimits.DEFAULT, ShortestPathLimits.DEFAULT);
+    }
+
+    @Test
+    void previousRevisionRequiresItsOwnSourceWhenCurrentMappingMoved() throws Exception {
+        var store = new WorkbenchStore(state, json);
+        var previous = Schema.load(Path.of("examples/multi-database/schema.json"));
+        var current = schema();
+        store.query("example", ID, 0, content("旧来源"), new QueryAssets.Validation(1, previous, Map.of()));
+        store.query("example", ID, 1, content("新来源"), new QueryAssets.Validation(2, current, Map.of()));
+        var graphs = mock(GraphService.class);
+        doThrow(SourceFailure.denied()).when(graphs).requireReadable(previous);
+        var service = new QueryAssetService(store, graphs, QueryAssets.mapper(json));
+        assertEquals(2, service.queryAsset("example", ID, null).revision());
+        assertThrows(SourceFailure.class, () -> service.queryAsset("example", ID, 1L));
+        assertThrows(SourceFailure.class, () -> service.inspectQuery("example", ID, 1, 2, "{}"));
+        assertThrows(SourceFailure.class, () -> service.executeQuery("example", ID, 1, 2, "{}", null));
+        verify(graphs, never()).schema(anyString());
     }
 
     @Test

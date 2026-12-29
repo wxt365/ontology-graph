@@ -10,7 +10,7 @@
 |---|---|
 | POST `/prepare` | 原 `{draftRevision}` 冻结模型并创建发布意向，不提交 |
 | POST `/review` | `{modelRevision}`，检查当前映射、原冻结模型和全部相关资产，保存完整报告并返回digest/report |
-| GET `/reviews/{digest}` | 回读保存的报告并核验摘要；不重新检查Doris或资产 |
+| GET `/reviews/{digest}` | 回读保存的报告并核验摘要。多库模式会复核原来源的读权，不重新生成影响报告 |
 | POST 空路径 | `{modelRevision,reviewDigest,acknowledgeImpact}`；首次提交必须带可提交报告，风险影响须显式acknowledgeImpact=true |
 | GET 空路径 | 原发布意向/提交证据，不变 |
 

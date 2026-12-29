@@ -22,6 +22,8 @@ async function fixture(test, clock = false, reservationState = "RESERVED") {
     const request = route.request(), path = new URL(request.url()).pathname;
     const reply = (value, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(value) });
     if (!path.startsWith("/graphs/") && !path.startsWith("/workbench/api/")) return route.continue();
+    if (path === "/workbench/api/catalog/catalogs") return reply({ items: [{name: "internal"}], nextCursor: null });
+    if (path === "/workbench/api/catalog/databases") return reply({ items: [{name: "graph_demo"}], nextCursor: null });
     if (path === "/workbench/api/bootstrap") return reply({ requiresAuthentication: false });
     if (path === "/workbench/api/graphs") return reply({ items: [{ graph: "recovery", publishedVersion: 1,
       draftRevision: 0, draftBaseVersion: null, dashboardRevision: 0 }], nextAfter: null });

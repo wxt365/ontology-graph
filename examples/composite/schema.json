@@ -1,6 +1,8 @@
 {
   "vertices": {
     "Person": {
+      "catalog": "internal",
+      "database": "graph_demo",
       "table": "people",
       "idColumns": ["site", "local_id"],
       "properties": {"site": "site", "localId": "local_id", "name": "name"}
@@ -8,6 +10,8 @@
   },
   "edges": {
     "KNOWS": {
+      "catalog": "internal",
+      "database": "graph_demo",
       "table": "relations",
       "idColumns": ["site", "local_id"],
       "from": "Person",

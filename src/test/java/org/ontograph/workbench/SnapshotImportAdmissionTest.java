@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -72,7 +73,7 @@ class SnapshotImportAdmissionTest {
         var before = hashes(fixture.bundle());
         var review = MetadataSnapshots.reviewImport(fixture.bundle());
         assertEquals(MetadataSnapshots.inspect(fixture.bundle()), review.snapshot());
-        assertEquals(java.util.List.of(QueryHistoryMaintenance.CAPABILITY), review.requiredCapabilities());
+        assertEquals(java.util.List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY), review.requiredCapabilities());
         assertTrue(review.confirmationRequired());
         Path target = root.resolve("target");
         assertThrows(IOException.class, () -> MetadataSnapshots.importFile(
@@ -90,7 +91,7 @@ class SnapshotImportAdmissionTest {
         assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(
                 database, fixture.bundle(), MetadataMigrationTest.TOKEN));
         for (var approval : java.util.List.of(
-                new MetadataSnapshots.ImportApproval("0".repeat(64), Set.of(QueryHistoryMaintenance.CAPABILITY)),
+                new MetadataSnapshots.ImportApproval("0".repeat(64), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)),
                 new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of()),
                 new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of("unknown-capability")))) {
             assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(
@@ -154,7 +155,7 @@ class SnapshotImportAdmissionTest {
         Files.write(manifest, json.writeValueAsBytes(value));
         var review = MetadataSnapshots.reviewImport(fixture.bundle());
         assertTrue(review.confirmationRequired());
-        assertEquals(java.util.List.of(QueryHistoryMaintenance.CAPABILITY), review.requiredCapabilities());
+        assertEquals(java.util.List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY), review.requiredCapabilities());
         Path target = root.resolve("target");
         assertThrows(IOException.class, () -> MetadataSnapshots.importFile(
                 fixture.bundle(), target, MetadataMigrationTest.TOKEN));
@@ -184,10 +185,10 @@ class SnapshotImportAdmissionTest {
 
     @Test
     void import_ordinaryBundleKeepsOriginalCommandContract_andInvalidDigestIsRejected() throws Exception {
-        var fixture = MetadataMigrationTest.fixture(root.resolve("state"));
-        MetadataMaintenance.freezeFile(fixture.state(), MetadataMigrationTest.TOKEN);
+        var state = Files.createDirectory(root.resolve("state"));
+        MetadataMaintenance.freezeFile(state, MetadataMigrationTest.TOKEN);
         Path bundle = root.resolve("bundle");
-        var expected = MetadataSnapshots.exportFile(fixture.state(), bundle, MetadataMigrationTest.TOKEN);
+        var expected = MetadataSnapshots.exportFile(state, bundle, MetadataMigrationTest.TOKEN);
         var review = MetadataSnapshots.reviewImport(bundle);
         assertFalse(review.confirmationRequired());
         assertTrue(review.requiredCapabilities().isEmpty());

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
@@ -63,8 +64,8 @@ class ModelComparisonTest {
                 a.put("p" + j, "old");
                 b.put("p" + j, "new");
             }
-            old.put("V" + i, new Schema.Mapping("source", "id", null, null, null, null, a));
-            next.put("V" + i, new Schema.Mapping("source", "id", null, null, null, null, b));
+            old.put("V" + i, GraphFixtures.mapping("source", "id", null, null, null, null, a));
+            next.put("V" + i, GraphFixtures.mapping("source", "id", null, null, null, null, b));
         }
         assertThrows(Query.ResultLimit.class, () -> ModelComparison.compare("example", new WorkbenchService.VersionModel(1, null, draft(new Schema(old, Map.of()))), new WorkbenchService.VersionModel(2, null, draft(new Schema(next, Map.of())))));
     }

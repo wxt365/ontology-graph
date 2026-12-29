@@ -28,6 +28,8 @@ async function fixture(page) {
     const reply = (value, status = 200) => route.fulfill({ status, contentType: "application/json",
       body: JSON.stringify(value).replaceAll('"EXACT_REVISION"', revision) });
     if (path === "/workbench/api/catalog/tables/people/columns") return reply([{ name: "id", type: "BIGINT", nullable: false, key: "", description: "" }, { name: "name", type: "STRING", nullable: true, key: "", description: "" }]);
+    if (path === "/workbench/api/catalog/catalogs") return reply({ items: [{name: "internal"}], nextCursor: null });
+    if (path === "/workbench/api/catalog/databases") return reply({ items: [{name: "graph_demo"}], nextCursor: null });
     if (path === "/workbench/api/bootstrap") return reply({ requiresAuthentication: false });
     if (path === "/workbench/api/graphs") return reply({ items: ["workflow", "other"].map(graph => ({
       graph, publishedVersion: 1, draftRevision: 0, draftBaseVersion: null, dashboardRevision: 1 })), nextAfter: null });

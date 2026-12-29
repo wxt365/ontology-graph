@@ -1,5 +1,6 @@
 package org.ontograph.metadata;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -42,7 +43,7 @@ class MappingVersionsDorisTest {
     }
 
     private Schema original() throws Exception {
-        return Schema.load(Path.of("examples/modern/schema.json"));
+        return GraphFixtures.load(Path.of("examples/modern/schema.json"));
     }
 
     private Schema renamed() throws Exception {
@@ -108,7 +109,7 @@ class MappingVersionsDorisTest {
             populate(setup);
             String correct = "CREATE VIEW historical_people AS SELECT person_id AS id,full_name AS name FROM people";
             setup.execute(correct);
-            var historical = new Schema(Map.of("P", new Schema.Mapping("historical_people", "id", null, null, null, null, Map.of("name", "name"))), Map.of());
+            var historical = new Schema(Map.of("P", GraphFixtures.mapping("historical_people", "id", null, null, null, null, Map.of("name", "name"))), Map.of());
             try (var server = start(url)) {
                 request(server, "PUT", "schema", json.writeValueAsString(historical), 200);
                 request(server, "PUT", "schema", json.writeValueAsString(original()), 200);

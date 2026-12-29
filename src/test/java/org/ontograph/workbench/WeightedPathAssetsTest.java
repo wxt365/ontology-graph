@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
@@ -59,10 +60,10 @@ class WeightedPathAssetsTest {
         Path bundle = snapshot.bundle(), restored = root.resolve("restored");
         String token = MetadataMigrationTest.TOKEN;
         var review = MetadataSnapshots.reviewImport(bundle);
-        assertEquals(List.of(WeightedPathAssets.CAPABILITY), review.requiredCapabilities());
+        assertEquals(List.of(SourceRef.CAPABILITY, WeightedPathAssets.CAPABILITY), review.requiredCapabilities());
         assertThrows(IOException.class, () -> MetadataSnapshots.importFile(bundle, restored, token));
         MetadataSnapshots.importFile(bundle, restored, token,
-                new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(WeightedPathAssets.CAPABILITY)));
+                new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(SourceRef.CAPABILITY, WeightedPathAssets.CAPABILITY)));
         assertEquals(snapshot.content(), new WorkbenchStore(restored, new ObjectMapper())
                 .query(MetadataMigrationTest.GRAPH, snapshot.id(), 1).content());
     }

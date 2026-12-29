@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.sql.Connection;
 import java.util.HashSet;
 import java.util.List;
@@ -22,11 +23,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class VertexBatchesDorisTest {
     private static final String LAYOUT = " DISTRIBUTED BY HASH(id) BUCKETS 1 PROPERTIES ('replication_num'='1')";
     private final VertexBatches batches = new VertexBatches();
-    private final Schema schema = new Schema(
-            Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of("name", "name"))),
-            Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of())));
-
     private List<List<Object>> read(Connection db, String cypher, long version, int physicalRows) throws Exception {
+        var schema = new Schema(
+            Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of("name", "name"))),
+            Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of())));
         var query = Compiler.compile(schema, cypher, Map.of(), Compiler.MAX_ROWS);
         var cancellation = new QueryCancellation();
         cancellation.enableDiagnostics();

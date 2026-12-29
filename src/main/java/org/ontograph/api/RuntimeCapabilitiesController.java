@@ -31,12 +31,30 @@ public final class RuntimeCapabilitiesController {
     /**
      * 排空期间仍可探测代码能力；state只表示本地准入状态，不替代依赖健康检查。
      */
-    @GetMapping(PATH)
+    @GetMapping(value = PATH, params = "!format")
     public ResponseEntity<RuntimeCapabilitiesResponse> capabilities() {
         var result = new RuntimeCapabilitiesResponse(1, identity.id(), cluster.enabled(),
                 cluster.enabled() ? cluster.node() : null,
                 cluster.enabled() ? cluster.peers().keySet().stream().sorted().toList() : List.of(), admission.state(),
                 MetadataReaderFloor.supportedCapabilities());
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(result);
+    }
+
+    /** v1 预检严格检查字段集合，仅显式请求新版时增加映射能力。 */
+    @GetMapping(value = PATH, params = "format")
+    public ResponseEntity<?> negotiated(@org.springframework.web.bind.annotation.RequestParam String format) {
+        if ("1".equals(format)) return capabilities();
+        if (!"2".equals(format)) throw new GraphController.Failure(400, "INVALID_FORMAT", "能力格式须为1或2");
+        var current = java.util.Objects.requireNonNull(capabilities().getBody());
+        var result = new java.util.LinkedHashMap<String, Object>();
+        result.put("format", 2);
+        result.put("instanceId", current.instanceId());
+        result.put("clustered", current.clustered());
+        result.put("node", current.node());
+        result.put("configuredNodes", current.configuredNodes());
+        result.put("state", current.state());
+        result.put("readerCapabilities", current.readerCapabilities());
+        result.put("mappingCapabilities", List.of("qualifiedTable", "crossDatabase", "crossCatalog"));
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(result);
     }
 }

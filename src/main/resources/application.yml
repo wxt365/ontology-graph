@@ -1,6 +1,14 @@
 graph:
     # 每张图的当前映射、历史和写锁保存在此目录，供服务重启后读取。
     state-dir: ${GRAPH_STATE_DIR:.ontograph/schemas}
+    # 默认仅允许 JDBC 所选库，映射仍须填写三段。多库启用前提升 qualified-source-v1 读取门槛。
+    source:
+        multi-database-enabled: ${GRAPH_SOURCE_MULTI_DATABASE_ENABLED:false}
+        # 部署配置可按 Catalog 指定精确库名及字面前缀。多库模式须配置允许范围。
+        # allowed:
+        #     - catalog: internal
+        #       databases: [db_a, db_b]
+        #       database-prefixes: [biz_]
     cluster:
         enabled: ${GRAPH_CLUSTER_ENABLED:false}
         node: ${GRAPH_CLUSTER_NODE:}
@@ -175,6 +183,8 @@ management:
 spring:
     datasource:
         hikari:
+            # Doris 的权限或结构错误不表示连接失效，避免失权后反复建连并打印源端异常。
+            exception-override-class-name: org.ontograph.metadata.DorisConnectionErrors
             data-source-properties:
                 # 0让流式读取沿用Doris会话的net_write_timeout，避免驱动每条SQL前后额外发送SET。
                 # 不关闭Doris写超时或下面的socket读取期限；需要驱动临时覆盖时可显式配置正秒数。

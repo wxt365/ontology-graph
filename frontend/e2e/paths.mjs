@@ -1,6 +1,6 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
 );
@@ -16,12 +16,7 @@ const graph = "paths-" + Date.now().toString(36),
     Authorization:
       "Basic " + Buffer.from(`${user}:${password}`).toString("base64"),
   };
-const schema = JSON.parse(
-  fs.readFileSync(
-    new URL("../../examples/modern/schema.json", import.meta.url),
-    "utf8",
-  ),
-);
+const schema = fixtureSchema();
 schema.edges.parallel = { ...schema.edges.knows, table: "explore_parallel" };
 const browser = await chromium.launch({
   headless: true,

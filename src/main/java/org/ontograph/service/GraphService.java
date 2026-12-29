@@ -29,6 +29,12 @@ import org.ontograph.executor.frontier.WeightedShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
 import org.ontograph.exploration.NeighborExpansion;
 import org.ontograph.metadata.DorisCatalog;
+import org.ontograph.metadata.SourcePolicy;
+import org.ontograph.metadata.SourceAccess;
+import org.ontograph.metadata.SourceFailure;
+import org.ontograph.metadata.SourceGuard;
+import org.ontograph.metadata.SourceDirectory;
+import org.ontograph.metadata.SourceRef;
 import org.ontograph.metadata.MappingStore;
 import org.ontograph.metadata.Schema;
 import org.ontograph.metadata.SchemaPublication;
@@ -56,6 +62,67 @@ public class GraphService {
     /** 异步作业的独立资源作用域，不让状态/取消等待在线查询许可。 */
     @Autowired(required = false)
     void analysisProcedures(org.ontograph.analysis.AnalysisProcedures procedures) { this.analysisProcedures = procedures; }
+
+    private volatile SourcePolicy sources = SourcePolicy.SINGLE;
+    private SourceGuard guard;
+
+    @Autowired(required = false)
+    void sources(SourceGuard guard) {
+        this.guard = guard;
+        this.sources = guard.policy();
+        exploration.access(this::requireReadable);
+    }
+
+    /** 源位置的写入门槛也覆盖尚未投影成技术标签的逻辑元素。 */
+    public void checkDraft(WorkbenchDocuments.Draft draft) {
+        WorkbenchDocuments.validate(draft);
+        if (sources.multiDatabaseEnabled()) guard.requireFloor();
+        requireReadable(draft.accessSchema());
+    }
+
+    private void checkWrite(Schema schema) {
+        if (guard == null) sources.check(schema);
+        else guard.write(schema);
+    }
+
+    /** 已保存详情不能依赖旧的授权结论。单库部署核对启动时绑定的来源范围。 */
+    public void requireReadable(Schema schema) {
+        sources.check(schema);
+        if (!sources.multiDatabaseEnabled()) return;
+        try {
+            metadataExecution.runSql(Operation.SOURCE_ACCESS, connection -> {
+                SourceAccess.verify(connection, schema, sources);
+                return null;
+            });
+        } catch (SQLException error) {
+            throw SourceFailure.unavailable(error);
+        }
+    }
+
+    private void verifyCandidate(Schema schema) throws SQLException {
+        if (!sources.multiDatabaseEnabled()) return;
+        try {
+            metadataExecution.runSql(Operation.SOURCE_ACCESS, db -> {
+                SourceAccess.verify(db, schema, sources);
+                return null;
+            });
+        } catch (SQLException error) {
+            if (SourceFailure.denied(error)) throw SourceFailure.denied();
+            if (!SourceAccess.schemaError(error)) throw error;
+            // 缺表或缺列时仅用结构校验定位字段。即使结构刚好恢复，也不能跳过失败的授权检查。
+            metadataExecution.runSql(Operation.SOURCE_ACCESS, db -> {
+                MappingStore.validateColumns(schema, db, new java.util.HashMap<>(),
+                        System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5), null);
+                return null;
+            });
+            throw error;
+        }
+    }
+
+    private PublishedSchema readable(PublishedSchema published) {
+        requireReadable(published.schema());
+        return published;
+    }
 
     private final MappingStore mappings;
     private final DataSource healthDataSource;
@@ -161,6 +228,7 @@ public class GraphService {
                     if (version == null || !version.toLowerCase(Locale.ROOT).contains("doris") || database == null
                             || database.isBlank())
                         throw new IllegalArgumentException("GRAPH_JDBC_URL 必须指向一个已选库的 Apache Doris 实例");
+                    if (guard != null) sources = guard.bind(database);
                 }
             }
             stage = "RELEASE";
@@ -206,8 +274,12 @@ public class GraphService {
         return publish(graph, schema, null);
     }
 
-    /** expectedVersion=0 表示仅允许首次创建；省略时保留原有无条件发布合同。 */
+    /** expectedVersion=0 表示仅允许首次创建；REST 入口要求提供版本前提。 */
     public PublishedSchema publish(String graph, Schema schema, Long expectedVersion) throws IOException, SQLException {
+        Schema.validate(schema);
+        checkWrite(schema);
+        mappings.checkExpected(graph, expectedVersion);
+        verifyCandidate(schema);
         return publications.publish(graph, schema, expectedVersion);
     }
 
@@ -225,6 +297,8 @@ public class GraphService {
     public PublishedSchema publishModel(String graph, Schema schema, SchemaPublication publication,
             WorkbenchDocuments.Editor editor, Map<String, Map<String, String>> expectedColumns)
             throws IOException, SQLException {
+        checkWrite(schema);
+        verifyCandidate(schema);
         return publications.publishModel(graph, schema, publication, editor, expectedColumns);
     }
 
@@ -245,6 +319,8 @@ public class GraphService {
     public PreparedPublication preparePublication(String graph, Schema schema, SchemaPublication publication,
             WorkbenchDocuments.Editor editor, Map<String, Map<String, String>> expectedColumns)
             throws IOException, SQLException {
+        checkWrite(schema);
+        verifyCandidate(schema);
         return publications.preparePublication(graph, schema, publication, editor, expectedColumns);
     }
 
@@ -254,23 +330,26 @@ public class GraphService {
 
     /** 结构检查先于Doris访问，检查结果仍绑定调用方传入的草稿。 */
     public DraftInspection.Report inspectDraft(WorkbenchDocuments.Draft draft) throws SQLException {
+        checkDraft(draft);
         return quality.inspectDraft(draft);
     }
 
     /** 未发布预览使用独立身份作用域，不发布模型。 */
     public Result preview(String graph, WorkbenchDocuments.ModelRevision model, DataQuality.Target target, String label,
             int limit) throws SQLException {
+        checkDraft(model.content());
         return quality.preview(graph, model, target, label, limit);
     }
 
     public DataQuality.Report draftQuality(WorkbenchDocuments.Draft draft, DataQuality.Options options)
             throws SQLException {
+        checkDraft(draft);
         return quality.draftQuality(draft, options);
     }
 
     public Optional<PublishedSchema> schema(String graph) throws IOException {
         return Optional.ofNullable(mappings.current(graph))
-                .map(published -> new PublishedSchema(published.version(), published.schema(), graph));
+                .map(published -> readable(new PublishedSchema(published.version(), published.schema(), graph)));
     }
 
     public java.util.Set<String> publishedNames(String after, int limit) throws IOException {
@@ -282,21 +361,39 @@ public class GraphService {
         return mappings.currentVersions(graphs);
     }
 
-    /** 工作台只浏览当前数据库的元数据，与发布、查询共享执行额度及连接池。 */
-    public List<DorisCatalog.Table> catalogTables(String search, int limit) throws SQLException {
-        DorisCatalog.validateSearch(search, limit);
-        return metadataExecution.runSql(Operation.CATALOG_TABLES,
-                connection -> DorisCatalog.tables(connection, search, limit));
+    public boolean multiDatabaseEnabled() {
+        return sources.multiDatabaseEnabled();
     }
 
-    public List<DorisCatalog.Column> catalogColumns(String table) throws SQLException {
-        DorisCatalog.validateTable(table);
+    public SourceDirectory.Page<SourceDirectory.Name> catalogs(String search, int limit, String cursor)
+            throws SQLException {
+        return metadataExecution.runSql(Operation.CATALOG_TABLES,
+                db -> new SourceDirectory(sources, db).catalogs(search, limit, cursor));
+    }
+
+    public SourceDirectory.Page<SourceDirectory.Name> databases(String catalog, String search, int limit,
+                                                                String cursor) throws SQLException {
+        return metadataExecution.runSql(Operation.CATALOG_TABLES,
+                db -> new SourceDirectory(sources, db).databases(catalog, search, limit, cursor));
+    }
+
+    public SourceDirectory.Page<DorisCatalog.Table> catalogTables(String catalog, String database, String search,
+                                                                 int limit, String cursor) throws SQLException {
+        DorisCatalog.validateSearch(search, limit);
+        sources.check(catalog, database);
+        return metadataExecution.runSql(Operation.CATALOG_TABLES,
+                db -> new SourceDirectory(sources, db).tables(catalog, database, search, limit, cursor));
+    }
+
+    public List<DorisCatalog.Column> catalogColumns(String catalog, String database, String table) throws SQLException {
+        var ref = new SourceRef(catalog, database, table);
+        sources.check(catalog, database);
         return metadataExecution.runSql(Operation.CATALOG_COLUMNS,
-                connection -> DorisCatalog.columns(connection, table));
+                db -> new SourceDirectory(sources, db).columns(ref));
     }
 
     public PublishedSchema schemaVersion(String graph, long version) throws IOException {
-        return publications.schemaVersion(graph, version);
+        return readable(publications.schemaVersion(graph, version));
     }
 
     /** 历史读取不访问 Doris；展示历史不等于该版本仍可通过当前源表校验。 */
@@ -306,16 +403,21 @@ public class GraphService {
 
     /** 回滚是用历史内容发布一个新版本；版本号继续递增，不能直接把当前指针降回旧版本。 */
     public PublishedSchema rollback(String graph, long version, long expectedVersion) throws IOException, SQLException {
+        var target = publications.schemaVersion(graph, version);
+        checkWrite(target.schema());
+        verifyCandidate(target.schema());
         return publications.rollback(graph, version, expectedVersion);
     }
 
     public QualityCheckResponse checkQuality(PublishedSchema published, DataQuality.Options options)
             throws SQLException {
+        sources.check(published.schema());
         return quality.checkQuality(published, options);
     }
 
     public QualityCheckResponse checkQuality(PublishedSchema published, DataQuality.Options options,
             QueryCancellation cancellation) throws SQLException {
+        sources.check(published.schema());
         return quality.checkQuality(published, options, cancellation);
     }
 
@@ -350,6 +452,7 @@ public class GraphService {
 
     public Result query(PublishedSchema published, String cypher, Map<String, Object> parameters,
                         QueryCancellation cancellation, String subject) throws SQLException {
+        sources.check(published.schema());
         if (analysisProcedures != null && org.ontograph.analysis.AnalysisProcedures.matches(cypher))
             return analysisProcedures.execute(published, cypher, parameters, cancellation, subject);
         return execution.query(published, cypher, parameters, cancellation, null);
@@ -358,16 +461,20 @@ public class GraphService {
     /** 一份报告内共享源端元数据，不跨请求缓存。 */
     public PublicationReview.Analysis reviewModel(WorkbenchDocuments.Draft candidate, PublishedSchema current,
             List<PublicationReview.Inspection> queries, long deadline) throws SQLException {
+        checkDraft(candidate);
+        if (current != null) sources.check(current.schema());
         return bindings.reviewModel(candidate, current, queries, deadline);
     }
 
     public QueryAssets.Validation validateAsset(PublishedSchema published, QueryAssets.Content content,
             Map<String, Object> parameters) throws SQLException {
+        sources.check(published.schema());
         return bindings.validateAsset(published, content, parameters);
     }
 
     public QueryAssets.Validation validateAsset(PublishedSchema published, QueryAssets.Content content,
             Map<String, Object> parameters, QueryCancellation cancellation) throws SQLException {
+        sources.check(published.schema());
         return bindings.validateAsset(published, content, parameters, cancellation);
     }
 

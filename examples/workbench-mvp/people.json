@@ -1,7 +1,7 @@
 {
   "vertices": {
-    "Person": {"table":"mvp_people","id":"id","properties":{"id":"id"}},
-    "Employee": {"table":"mvp_employees","id":"id","properties":{"id":"id"}}
+    "Person": {"catalog":"internal","database":"graph_demo","table":"mvp_people","id":"id","properties":{"id":"id"}},
+    "Employee": {"catalog":"internal","database":"graph_demo","table":"mvp_employees","id":"id","properties":{"id":"id"}}
   },
   "edges": {},
   "identityLabels": {"Employee":"Person"}

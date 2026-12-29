@@ -29,7 +29,10 @@ final class QueryAssetService {
     }
 
     QueryAssets.Revision queryAsset(String graph, String id, Long revision) throws IOException {
-        return revision == null ? store.query(graph, id) : store.query(graph, id, revision);
+        var asset = revision == null ? store.query(graph, id) : store.query(graph, id, revision);
+        // 旧修订的 validation 含物理库表，当前映射可能已迁走，不能用新库的权限代替。
+        if (asset != null) graphs.requireReadable(asset.validation().bindings());
+        return asset;
     }
 
     QueryAssets.History queryHistory(String graph, String id, Long before, int limit) throws IOException {
@@ -44,7 +47,7 @@ final class QueryAssetService {
         var published = assetSchema(graph, mappingVersion);
         var validation = graphs.validateAsset(published, content, QueryAssets.resolve(content, java.util.Map.of(), assetJson, true));
         return store.coordinated(java.util.Set.of(graph), () -> {
-            assetSchema(graph, mappingVersion);
+            checkVersion(graph, mappingVersion);
             return store.query(graph, id, expected, content, validation);
         });
     }
@@ -56,8 +59,20 @@ final class QueryAssetService {
         return published;
     }
 
+    /** 锁内只重核版本，不能持有共享元数据库事务等待 Doris。 */
+    void checkVersion(String graph, long version) throws IOException {
+        if (!graphs.multiDatabaseEnabled()) {
+            assetSchema(graph, version);
+            return;
+        }
+        var actual = graphs.publishedVersions(java.util.Set.of(graph)).get(graph);
+        if (actual == null) throw new MetadataFailure(MetadataFailure.Reason.GRAPH_NOT_FOUND, "图尚未发布");
+        if (actual != version)
+            throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "映射版本已变化，当前version为 " + actual);
+    }
+
     QueryAssets.Revision requireQuery(String graph, String id, long revision) throws IOException {
-        var asset = store.query(graph, id, revision);
+        var asset = queryAsset(graph, id, revision);
         if (asset == null) throw new MetadataFailure(MetadataFailure.Reason.VERSION_NOT_FOUND, "查询资产或修订不存在");
         return asset;
     }

@@ -1,5 +1,6 @@
 package org.ontograph.service;
 
+import org.ontograph.GraphFixtures;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.Semaphore;
@@ -23,8 +24,8 @@ import static org.mockito.Mockito.*;
 class LocalAnalysisExecutionTest {
     @Test
     void query_rejectBeforeBorrowingAndReleaseAdmissionOnEveryFailure() throws Exception {
-        var schema = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of())),
-                Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of())));
+        var schema = new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of())),
+                Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of())));
         var published = new GraphService.PublishedSchema(1, schema, "g");
         var endpoint = Map.of("elementId", ElementLookup.scope("g") + GraphValue.elementId(false, "P", "a"));
         var source = mock(DataSource.class);

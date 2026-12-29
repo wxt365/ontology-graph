@@ -20,7 +20,7 @@ class DorisNativeTypeTest {
         var columns = mock(PreparedStatement.class);
         var describe = mock(PreparedStatement.class);
         when(db.prepareStatement(contains("information_schema"))).thenReturn(columns);
-        when(db.prepareStatement("DESC `source`")).thenReturn(describe);
+        when(db.prepareStatement("DESC `internal`.`graph_demo`.`source`")).thenReturn(describe);
         var raw = mock(ResultSet.class);
         when(raw.next()).thenReturn(true, false);
         when(raw.getString(1)).thenReturn("id");
@@ -40,7 +40,7 @@ class DorisNativeTypeTest {
         var db = metadata("boolean", true);
         assertThrows(IllegalArgumentException.class, () -> store.publish("example", MappingVersionsTest.schema("a"), db));
         assertNull(store.current("example"));
-        verify(db).prepareStatement("DESC `source`");
+        verify(db).prepareStatement("DESC `internal`.`graph_demo`.`source`");
     }
 
     @Test

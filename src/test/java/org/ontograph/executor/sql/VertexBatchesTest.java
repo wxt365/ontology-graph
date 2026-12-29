@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.ResultSetMetaData;
@@ -14,8 +15,8 @@ import static org.mockito.Mockito.*;
 
 class VertexBatchesTest {
     private final Schema schema = new Schema(
-            Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of("name", "name"))),
-            Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of())));
+            Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of("name", "name"))),
+            Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of())));
 
     private boolean eligible(String cypher) {
         return Compiler.compile(schema, cypher, Map.of(), Compiler.MAX_ROWS).batchableVertices();

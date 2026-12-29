@@ -159,8 +159,9 @@ final class DashboardService {
         try {
             return store.coordinated(locks, () -> {
                 // 候选检查在锁外访问Doris，短提交事务内重核不可变查询修订和映射指针。
-                if (card.confirmedVersion() != null) queries.assetSchema(graph, card.confirmedVersion());
-                queries.requireQuery(graph, card.queryId(), card.queryRevision());
+                if (card.confirmedVersion() != null) queries.checkVersion(graph, card.confirmedVersion());
+                if (store.query(graph, card.queryId(), card.queryRevision()) == null)
+                    throw new MetadataFailure(MetadataFailure.Reason.VERSION_NOT_FOUND, "查询资产或修订不存在");
                 return store.board(graph, board, doc.revision(), new WorkbenchDocuments.Dashboard(doc.content().title(), cards));
             });
         } catch (SQLException error) {

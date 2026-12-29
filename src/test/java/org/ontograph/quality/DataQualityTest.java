@@ -30,7 +30,7 @@ class DataQualityTest {
         var edgeOnly = DataQuality.plan(schema, new DataQuality.Options(List.of(), List.of("knows", "knows"), null, 5000, 1, 4));
         assertEquals(4, edgeOnly.checks().size());
         assertTrue(edgeOnly.checks().stream().filter(check -> check.rule() == DataQuality.Rule.DANGLING_SOURCE)
-                .allMatch(check -> check.query().sql().contains("LEFT ANTI JOIN `people`")));
+                .allMatch(check -> check.query().sql().contains("LEFT ANTI JOIN `internal`.`graph_demo`.`people`")));
         for (var options : List.of(new DataQuality.Options(List.of("missing"), List.of(), null, 5000, 1, 128),
                 new DataQuality.Options(List.of(), List.of(), null, 5000, 1, 128),
                 new DataQuality.Options(null, null, null, 5000, 1, 1),

@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.sql.DriverManager;
 import java.util.*;
@@ -17,13 +18,13 @@ class DorisTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "DORIS_TEST_URL", matches = ".+")
     void matchesPuppyGraphBaseline() throws Exception {
-        var schema = Schema.load(Path.of("examples/modern/schema.json"));
         String name = "graph_test_" + UUID.randomUUID().toString().replace("-", "");
         try (var db = DriverManager.getConnection(System.getenv("DORIS_TEST_URL"),
                 System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
              var setup = db.createStatement()) {
             setup.execute("CREATE DATABASE " + name);
-            try {
+            try (var fixture = GraphFixtures.use(name)) {
+                var schema = GraphFixtures.load(Path.of("examples/modern/schema.json"));
                 setup.execute("USE " + name);
                 for (String sql : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
                     if (!sql.isBlank()) setup.execute(sql);

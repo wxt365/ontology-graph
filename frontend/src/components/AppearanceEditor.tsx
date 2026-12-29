@@ -41,6 +41,29 @@ export function AppearanceEditor({
             onChange={(e) => onChange({ ...value, color: e.target.value })}
           />
         </label>
+        <label>
+          画布显示属性
+          <select
+            aria-label="画布显示属性"
+            value={value.displayProperty ?? ""}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                displayProperty: e.target.value || undefined,
+              })
+            }
+          >
+            <option value="">自动（优先 name）</option>
+            {Object.keys(mapping.properties).map((name) => (
+              <option key={name} value={name}>
+                {name === "name" ? `${name}（推荐）` : name}
+              </option>
+            ))}
+          </select>
+          <span className="subtle">
+            查询实例图优先显示该属性。留空时自动使用 name，找不到可用值再回退到标签和身份。
+          </span>
+        </label>
         {edge && (
           <label>
             关系基数（说明）

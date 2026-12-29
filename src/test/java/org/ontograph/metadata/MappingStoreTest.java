@@ -1,5 +1,6 @@
 package org.ontograph.metadata;
 
+import org.ontograph.GraphFixtures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +21,7 @@ class MappingStoreTest {
     @Test
     void schema_sourceMapsMutated_publishedSnapshotStaysImmutable() {
         var properties = new LinkedHashMap<>(Map.of("id", "id"));
-        var mapping = new Schema.Mapping("people", "id", null, null, null, null, properties);
+        var mapping = GraphFixtures.mapping("people", "id", null, null, null, null, properties);
         var vertices = new LinkedHashMap<>(Map.of("Person", mapping));
         var edges = new LinkedHashMap<String, Schema.Mapping>();
         var schema = Schema.validate(new Schema(vertices, edges));
@@ -65,7 +66,7 @@ class MappingStoreTest {
             when(rows.getString(2)).thenReturn("bigint");
             return rows;
         });
-        var schema = new Schema(Map.of("Person", new Schema.Mapping("people", "id", null, null, null, null,
+        var schema = new Schema(Map.of("Person", GraphFixtures.mapping("people", "id", null, null, null, null,
                 Map.of("id", "id"))), Map.of());
         var store = new MappingStore(state, new ObjectMapper());
         assertEquals(1, store.publish("modern", schema, db).version());
@@ -103,7 +104,7 @@ class MappingStoreTest {
             when(rows.getString(2)).thenReturn(type.get());
             return rows;
         });
-        var schema = new Schema(Map.of("V", new Schema.Mapping("source", "id", null, null, null, null, Map.of())), Map.of());
+        var schema = new Schema(Map.of("V", GraphFixtures.mapping("source", "id", null, null, null, null, Map.of())), Map.of());
         var store = new MappingStore(state, new ObjectMapper());
         assertEquals(1, store.publish("types", schema, db).version());
         byte[] saved = Files.readAllBytes(state.resolve("types.json"));

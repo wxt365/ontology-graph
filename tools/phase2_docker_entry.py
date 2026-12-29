@@ -118,7 +118,7 @@ class EntryFailover:
         dashboard = scenario.request("entry", scenario.base(graph) + "/dashboards/default")
         slow = graph + "-entry-slow"
         scenario.request("a", "/graphs/" + slow + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id",
+            "vertices": {"slow": {"catalog": "internal", "database": lab.database, "table": "cancel_slow", "id": "id",
                                    "properties": {"id": "id", "delayed": "delayed"}}},
             "edges": {}})
         path = "/graphs/" + slow + "/query"

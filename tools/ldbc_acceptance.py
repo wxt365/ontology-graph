@@ -496,6 +496,9 @@ def main():
         if "bolt" in args.protocols:
             report["boltDriverVersion"] = neo4j.__version__
         schema = json.loads(Path("examples/ldbc/schema.json").read_text())
+        for group in ("vertices", "edges"):
+            for mapping in schema[group].values():
+                mapping["database"] = service.database
         status, _ = service.request(service.api, "PUT", "/graphs/snb/schema?expectedVersion=0", schema)
         if status != 200:
             raise AssertionError("LDBC 映射发布失败")

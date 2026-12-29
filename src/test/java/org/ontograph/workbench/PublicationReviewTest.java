@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -21,7 +22,7 @@ class PublicationReviewTest {
     static final String ID = QueryAssetsTest.ID;
 
     Schema schema(List<String> ids) {
-        return Schema.validate(new Schema(Map.of("P", new Schema.Mapping("source", null, null, null, null, null, Map.of("name", "name"), ids, null, null)), Map.of()));
+        return Schema.validate(new Schema(Map.of("P", GraphFixtures.mapping("source", null, null, null, null, null, Map.of("name", "name"), ids, null, null)), Map.of()));
     }
 
     WorkbenchDocuments.Editor editor(double x, String type) {
@@ -42,7 +43,7 @@ class PublicationReviewTest {
         assertTrue(changes.stream().anyMatch(c -> c.path().endsWith("idColumns") && c.risky()));
         assertTrue(changes.stream().anyMatch(c -> c.category().equals("EXPECTED_TYPE") && c.risky()));
         assertTrue(changes.stream().anyMatch(c -> c.path().endsWith(".x") && !c.risky()));
-        var single = new Schema(Map.of("P", new Schema.Mapping("source", "a", null, null, null, null, Map.of("name", "name"))), Map.of());
+        var single = new Schema(Map.of("P", GraphFixtures.mapping("source", "a", null, null, null, null, Map.of("name", "name"))), Map.of());
         assertTrue(PublicationReview.diff(single, null, schema(List.of("a")), null).isEmpty());
     }
 

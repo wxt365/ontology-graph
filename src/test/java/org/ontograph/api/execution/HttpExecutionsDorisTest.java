@@ -1,5 +1,6 @@
 package org.ontograph.api.execution;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.Path;
@@ -42,7 +43,7 @@ class HttpExecutionsDorisTest {
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url); var monitor = DriverManager.getConnection(url, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"))) {
-                var schema = new Schema(Map.of("V", new Schema.Mapping(table, "id", null, null, null, null, Map.of("wait", "delayed"))), Map.of());
+                var schema = new Schema(Map.of("V", GraphFixtures.mapping(table, "id", null, null, null, null, Map.of("wait", "delayed"))), Map.of());
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", json.writeValueAsString(schema), true, 200);
                 String id = UUID.randomUUID().toString(), path = "/graphs/example/query", status = "/workbench/api/graphs/example/executions/" + id;
                 http.call(server, "PUT", status, json.writeValueAsString(Map.of("path", path)), false, 401);
@@ -90,7 +91,7 @@ class HttpExecutionsDorisTest {
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url); var monitor = DriverManager.getConnection(url, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD")); var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-                var schema = new Schema(Map.of("V", new Schema.Mapping(table, "id", null, null, null, null, Map.of("wait", "delayed"))), Map.of());
+                var schema = new Schema(Map.of("V", GraphFixtures.mapping(table, "id", null, null, null, null, Map.of("wait", "delayed"))), Map.of());
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", json.writeValueAsString(schema), true, 200);
                 String id = UUID.randomUUID().toString(), path = "/graphs/example/query", status = "/workbench/api/graphs/example/executions/" + id;
                 http.call(server, "PUT", status, json.writeValueAsString(Map.of("path", path)), true, 200);

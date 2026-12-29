@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,7 +38,7 @@ public final class FileExpirationWorker {
                 return null;
             });
             MetadataSnapshots.expireFile(state, Path.of(args[1]), Path.of(args[2]),
-                    MetadataMigrationTest.TOKEN, args[3], Set.of(QueryHistoryMaintenance.CAPABILITY));
+                    MetadataMigrationTest.TOKEN, args[3], Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY));
         }
         throw new AssertionError("未命中测试中断边界");
     }

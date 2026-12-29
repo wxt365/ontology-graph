@@ -172,7 +172,7 @@ public final class DataQuality {
             var ids = KeySql.columns("", vertex.ids());
             var fields = List.of(new SampleField("id", ids));
             if (rules.contains(Rule.NULL_ID)) add(plans, options, Target.VERTEX, label, Rule.NULL_ID, Unit.ROWS,
-                    fields, "SELECT " + sampleProjection(fields) + " FROM " + ident(vertex.table())
+                    fields, "SELECT " + sampleProjection(fields) + " FROM " + vertex.source().sql()
                             + " WHERE " + KeySql.missing(ids), bad);
             if (rules.contains(Rule.DUPLICATE_ID)) duplicates(plans, options, Target.VERTEX, label, vertex, bad);
             if (rules.contains(Rule.IDENTITY_SUBSET) && schema.identityLabels().containsKey(label)) {
@@ -180,8 +180,8 @@ public final class DataQuality {
                 var keys = KeySql.columns("s", vertex.ids());
                 var subsetFields = List.of(new SampleField("id", keys));
                 add(plans, options, Target.VERTEX, label, Rule.IDENTITY_SUBSET, Unit.ROWS, subsetFields,
-                        "SELECT " + sampleProjection(subsetFields) + " FROM " + ident(vertex.table()) + " s LEFT ANTI JOIN "
-                                + ident(parent.table()) + " p ON " + KeySql.equal(keys, KeySql.columns("p", parent.ids()))
+                        "SELECT " + sampleProjection(subsetFields) + " FROM " + vertex.source().sql() + " s LEFT ANTI JOIN "
+                                + parent.source().sql() + " p ON " + KeySql.equal(keys, KeySql.columns("p", parent.ids()))
                                 + " WHERE " + KeySql.present(keys), bad);
             }
         }
@@ -192,14 +192,14 @@ public final class DataQuality {
                     new SampleField("target", KeySql.columns("e", edge.targets())));
             String projection = "SELECT " + sampleProjection(fields) + " FROM ";
             if (rules.contains(Rule.NULL_ID)) add(plans, options, Target.EDGE, label, Rule.NULL_ID, Unit.ROWS,
-                    fields, projection + ident(edge.table()) + " e WHERE " + KeySql.missing(KeySql.columns("e", edge.ids())), bad);
+                    fields, projection + edge.source().sql() + " e WHERE " + KeySql.missing(KeySql.columns("e", edge.ids())), bad);
             if (rules.contains(Rule.DUPLICATE_ID)) duplicates(plans, options, Target.EDGE, label, edge, bad);
             for (var rule : List.of(Rule.DANGLING_SOURCE, Rule.DANGLING_TARGET))
                 if (rules.contains(rule)) {
                     var vertex = schema.vertices().get(rule == Rule.DANGLING_SOURCE ? edge.from() : edge.to());
                     var endpoint = KeySql.columns("e", rule == Rule.DANGLING_SOURCE ? edge.sources() : edge.targets());
                     add(plans, options, Target.EDGE, label, rule, Unit.ROWS, fields,
-                            projection + ident(edge.table()) + " e LEFT ANTI JOIN " + ident(vertex.table())
+                            projection + edge.source().sql() + " e LEFT ANTI JOIN " + vertex.source().sql()
                                     + " v ON " + KeySql.equal(endpoint, KeySql.columns("v", vertex.ids())), bad);
                 }
         }
@@ -218,7 +218,7 @@ public final class DataQuality {
         var ids = KeySql.columns("", mapping.ids());
         var fields = List.of(new SampleField("id", ids), new SampleField("occurrences", List.of("COUNT(*)")));
         add(plans, options, target, label, Rule.DUPLICATE_ID, Unit.IDS, fields,
-                "SELECT " + sampleProjection(fields) + " FROM " + ident(mapping.table())
+                "SELECT " + sampleProjection(fields) + " FROM " + mapping.source().sql()
                         + " WHERE " + KeySql.present(ids) + " GROUP BY " + String.join(",", ids) + " HAVING COUNT(*) > 1", bad);
     }
 

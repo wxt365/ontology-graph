@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.Map;
 
@@ -30,7 +31,7 @@ class MvpScenariosDorisTest {
             var json = new com.fasterxml.jackson.databind.ObjectMapper();
             String root = "/workbench/api/graphs/sales/", query = java.util.UUID.randomUUID().toString(), card = root + "dashboards/default/cards/sales";
             try (var server = http.start(url)) {
-                String schema = Files.readString(Path.of("examples/workbench-mvp/sales.json"));
+                String schema = GraphFixtures.read(Path.of("examples/workbench-mvp/sales.json"));
                 http.call(server, "PUT", "/graphs/sales/schema?expectedVersion=0", schema, true, 200);
                 var content = new QueryAssets.Content("销售额", null, "MATCH (s:Sale) RETURN sum(s.amount)", Map.of());
                 http.call(server, "PUT", root + "queries/" + query, json.writeValueAsString(Map.of("expectedRevision", 0, "mappingVersion", 1, "content", content)), true, 200);
@@ -67,7 +68,7 @@ class MvpScenariosDorisTest {
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {
-                http.call(server, "PUT", "/graphs/orders/schema?expectedVersion=0", Files.readString(Path.of("examples/workbench-mvp/orders.json")), true, 200);
+                http.call(server, "PUT", "/graphs/orders/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/workbench-mvp/orders.json")), true, 200);
                 var service = server.getBean(GraphService.class);
                 var ordersGraph = service.schema("orders").orElseThrow();
                 assertEquals(3, ((Number) service.query(ordersGraph, "MATCH (o:Order) RETURN count(DISTINCT o)", Map.of()).rows().getFirst().getFirst()).intValue());
@@ -78,7 +79,7 @@ class MvpScenariosDorisTest {
                 assertEquals(0, ((Number) service.query(ordersGraph, "MATCH (o:Order {id:1})-[r:placedBy]->(c:Customer) RETURN count(r)", Map.of()).rows().getFirst().getFirst()).intValue());
                 var quality = http.call(server, "POST", "/graphs/orders/quality/check", "{\"vertices\":[],\"edges\":[\"placedBy\"],\"checks\":[\"DANGLING_TARGET\"]}", true, 200);
                 assertEquals(1, quality.at("/checks/0/violations").asInt(), quality.toString());
-                http.call(server, "PUT", "/graphs/staff/schema?expectedVersion=0", Files.readString(Path.of("examples/workbench-mvp/people.json")), true, 200);
+                http.call(server, "PUT", "/graphs/staff/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/workbench-mvp/people.json")), true, 200);
                 var staffGraph = service.schema("staff").orElseThrow();
                 for (var expected : Map.of("MATCH (n) RETURN count(DISTINCT n)", 100, "MATCH (n:Person) RETURN count(DISTINCT n)", 100,
                         "MATCH (n:Employee) RETURN count(DISTINCT n)", 20, "MATCH ()-[r]->() RETURN count(r)", 0).entrySet())

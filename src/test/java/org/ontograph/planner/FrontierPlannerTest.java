@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -88,7 +89,7 @@ class FrontierPlannerTest {
         var original = schema();
         var edges = new LinkedHashMap<>(original.edges());
         var knows = edges.get("knows");
-        edges.put("NoWeight", new Schema.Mapping("bare", knows.id(), knows.from(), knows.to(), knows.src(), knows.dst(), Map.of()));
+        edges.put("NoWeight", GraphFixtures.mapping("bare", knows.id(), knows.from(), knows.to(), knows.src(), knows.dst(), Map.of()));
         var weight = new BigInteger("9007199254740993");
         var plan = compile(new Schema(original.vertices(), edges),
                 "MATCH p=(a:person)<-[r:knows|NoWeight*0..2 {weight:$weight}]-(b:person)-[:created*0..1]->(c:software) RETURN count(p)",

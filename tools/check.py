@@ -211,7 +211,8 @@ def browser_service(env):
                     with urllib.request.urlopen(f"http://127.0.0.1:{management}/actuator/health/readiness", timeout=2) as response:
                         return response.status == 200 and json.load(response)["status"] == "UP"
                 wait_ready(ready, process)
-                yield dict(env, WORKBENCH_E2E_URL=f"http://127.0.0.1:{http}", WORKBENCH_E2E_USER=user, WORKBENCH_E2E_PASSWORD=password)
+                yield dict(env, WORKBENCH_E2E_URL=f"http://127.0.0.1:{http}", WORKBENCH_E2E_DATABASE=database,
+                           WORKBENCH_E2E_USER=user, WORKBENCH_E2E_PASSWORD=password)
         finally:
             if process:
                 process.terminate()

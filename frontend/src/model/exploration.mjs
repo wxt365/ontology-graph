@@ -8,8 +8,8 @@ import {
 } from "./graph.mjs";
 
 /** 批次只合并同图同版本的元素；属性取最后一次完整读取，移除后可恢复较早观察。 */
-/** @param {Batch[]} batches @param {string[]} [hidden] */
-export function canvasBatches(batches, hidden = []) {
+/** @param {Batch[]} batches @param {string[]} [hidden] @param {import('./types').Draft['editor']} [display] */
+export function canvasBatches(batches, hidden = [], display) {
   const vertices = new Map(
       /** @type {[string,import("./types").GraphVertex][]} */ ([]),
     ),
@@ -70,7 +70,7 @@ export function canvasBatches(batches, hidden = []) {
       !hiddenSet.has("v:" + value.source) &&
       !hiddenSet.has("v:" + value.target),
   );
-  const graph = instanceElements([values, visibleEdges]);
+  const graph = instanceElements([values, visibleEdges], 400, 800, display);
   graph.elements = graph.elements.map((element) => ({
     ...element,
     data: {
@@ -89,8 +89,8 @@ export function batchSize(rows) {
   return new TextEncoder().encode(stringify(rows)).byteLength;
 }
 
-/** @param {Batch[]} batches @param {Batch} candidate */
-export function appendBatch(batches, candidate) {
+/** @param {Batch[]} batches @param {Batch} candidate @param {import('./types').Draft['editor']} [display] */
+export function appendBatch(batches, candidate, display) {
   if (batches.some((batch) => batch.id === candidate.id))
     throw new Error("批次标识已存在");
   if (
@@ -99,8 +99,8 @@ export function appendBatch(batches, candidate) {
       32 * 1024 * 1024
   )
     throw new Error("画布批次达到32批或32 MiB上限，请先移除批次或缩小范围");
-  const current = canvasBatches(batches),
-    next = canvasBatches([...batches, candidate]);
+  const current = canvasBatches(batches, [], display),
+    next = canvasBatches([...batches, candidate], [], display);
   if (
     next.totalNodes > Math.max(400, current.totalNodes) ||
     next.totalEdges > Math.max(800, current.totalEdges)

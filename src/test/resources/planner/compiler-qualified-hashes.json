@@ -1,0 +1,129 @@
+{
+  "composite-elements": {
+    "executionSha256": "bea3658eaec58da069d9d6278d8d397f7d546136abc373b23019762311724786",
+    "plans": {
+      "result": {
+        "sqlSha256": "524f3ce6167ecc7fccdcf3b4d561e80979c70fed20a355270eb9e464c7ace4a4"
+      }
+    }
+  },
+  "empty-relations": {
+    "executionSha256": "cf415a46f3cb4733f6040225ad5bc15b5932115fb8a5aef268fdca22567f62ae",
+    "plans": {
+      "result": {
+        "sqlSha256": "c9cc5fbdad4def74e466630bedd6172b04f57d45ac539e9228a1e3c7d32ed814"
+      }
+    }
+  },
+  "frontier-composite": {
+    "executionSha256": "06075de6f681f1015d053489ae6b5c8eece53dea6b62de724f083056803cf07c",
+    "plans": {
+      "result": {
+        "sqlSha256": "b86ef627e4c7ca6ba38674e0ccdd0ef6ac694723aed0b59f2feaf24f94b660f6"
+      },
+      "seed-0": {
+        "sqlSha256": "ef204219029ca2c90cda1c2a339940277600ec01cfe6569306f57c1f6159cdab"
+      }
+    }
+  },
+  "frontier-deep-fixed": {
+    "executionSha256": "405d762d1149730f88e9a86cb1019278ec8a9d09c3ec767d880884581a063633",
+    "plans": {
+      "result": {
+        "sqlSha256": "fd7b23c7f9814fcd8fb0378a1ba94d1e4306aec7bee0b89211374e97baa6850b"
+      },
+      "seed-0": {
+        "sqlSha256": "360074eec435c82a6e030f690aca68987ee87d5b8a41828161751dde73835420"
+      }
+    }
+  },
+  "frontier-quantifier": {
+    "executionSha256": "21609d1bf8022f61fb4311920d77d0761acf07794c4016c46ed57de7318afcdc",
+    "plans": {
+      "result": {
+        "sqlSha256": "b800a55692a41649b7904b02e2c7cafa7add2bca9b678648aa3385285cec3936"
+      },
+      "rule-0": {
+        "sqlSha256": "23efcc066801cbeb762798bb48118686777e935fbf8a47fdc4d1e782bd765f95"
+      },
+      "seed-0": {
+        "sqlSha256": "334ba7072a7dc15c7836272bb3afc126af82bb3dba3f97f0fe4d54b9e2d11cf7"
+      }
+    }
+  },
+  "identity-members": {
+    "executionSha256": "2953d425344ef61aa0e0cc7959e77bfb7136fbef24d8812ad2b66006a7954a83",
+    "plans": {
+      "result": {
+        "sqlSha256": "c6af85b7b07d318fccb13a5d67da0a72ae3ceec0f5437a9d74d78bf4ff0962c6"
+      }
+    }
+  },
+  "identity-shared-variable": {
+    "executionSha256": "3d6a937048a9dee046d6402e736dc2cff7ba4720e5cac8f3a8f4bf6ce19575a1",
+    "plans": {
+      "result": {
+        "sqlSha256": "a45068fca424e0908aece556b10938491223d35ecef86cec4d0d8f24e7fe86fb"
+      }
+    }
+  },
+  "incoming-heterogeneous": {
+    "executionSha256": "843f155fe0f5113e8b2c4638c1d7edfceee6c241bd17bf93864e08eb22e3daf1",
+    "plans": {
+      "result": {
+        "sqlSha256": "6fd1c285abb3879b598598b44786af0310a4e215193518d979d9e1372d9918fc"
+      }
+    }
+  },
+  "literal-order": {
+    "executionSha256": "6b48c2b41e37383231af71c7a6a8e1cb103483dabfc9eea70416bbbf149340af",
+    "plans": {
+      "result": {
+        "sqlSha256": "16aa9e2d93c353d13b4b4c8c8b6ad255d1667fd7d8bb423a4afd0b959ea96419"
+      }
+    }
+  },
+  "multiple-patterns": {
+    "executionSha256": "ef665589a287713e570188efd1c732d28ce5e3f69bb10f76963cc554d5d20ca3",
+    "plans": {
+      "result": {
+        "sqlSha256": "a72f70124910f9a6a7acbdc4b50778e339c98fa3c796fd2a7235a19a32e9bfe4"
+      }
+    }
+  },
+  "outgoing-elements": {
+    "executionSha256": "d9c7bfe5270ddfde668db0c7b73dfcd33462d35b62e8b5bd86f204a75269e399",
+    "plans": {
+      "result": {
+        "sqlSha256": "990e916861438114c1d03992e32fe56025eb8d3e44343feab9961f95940d3f12"
+      }
+    }
+  },
+  "shortest-composite": {
+    "executionSha256": "8d36d0f6255e99b1a9aa2a672ee3d0c906ccffa20074e338eb3424b282601677",
+    "plans": {
+      "finish": {
+        "sqlSha256": "a2e7ac9fbb3a43d9b872be1b0e0684b6439f6f66a6e1a68e585acbbbb78a17a9"
+      },
+      "start": {
+        "sqlSha256": "a2e7ac9fbb3a43d9b872be1b0e0684b6439f6f66a6e1a68e585acbbbb78a17a9"
+      }
+    }
+  },
+  "undirected-path-distinct": {
+    "executionSha256": "7d4fb34c9d9accbdc7ba14ac0b3a3184319b937169a1e27ce226679f80573662",
+    "plans": {
+      "result": {
+        "sqlSha256": "b120baf801ca436b048f425dc42f3e90381b24d9789df253b0d05831fc3d0e33"
+      }
+    }
+  },
+  "unlabelled-properties": {
+    "executionSha256": "d6ebb17081c2b829c91462b41732745e5fd85288ec919760e2041fc13295cbc0",
+    "plans": {
+      "result": {
+        "sqlSha256": "0edadd0ee2d18266abdd9fc855d65744d808c16419b962327852257ae762c932"
+      }
+    }
+  }
+}

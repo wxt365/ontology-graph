@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -37,8 +38,8 @@ class NeighborExpansionDorisTest {
             setup.execute("CREATE VIEW slow_rel AS SELECT CAST(number AS INT) AS id,CAST(1 AS INT) AS src,CAST(2 AS INT) AS dst,SLEEP(15) AS wait FROM numbers(\"number\"=\"1\")");
             var http = new WorkbenchDorisTest();
             http.state = state;
-            var schema = new Schema(Map.of("V", new Schema.Mapping("vertices", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("slow_rel", "id", "V", "V", "src", "dst", Map.of("wait", "wait"))));
+            var schema = new Schema(Map.of("V", GraphFixtures.mapping("vertices", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("slow_rel", "id", "V", "V", "src", "dst", Map.of("wait", "wait"))));
             try (var server = http.start(url); var monitor = java.sql.DriverManager.getConnection(url, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
                  var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", json.writeValueAsString(schema), true, 200);
@@ -67,7 +68,7 @@ class NeighborExpansionDorisTest {
                 try (var rows = statement.executeQuery("SHOW FULL PROCESSLIST")) {
                     while (rows.next()) {
                         String info = rows.getString("Info");
-                        if (info != null && info.contains("FROM `slow_rel` e")) found = true;
+                        if (info != null && info.contains("`slow_rel` e")) found = true;
                     }
                 }
             }
@@ -90,11 +91,11 @@ class NeighborExpansionDorisTest {
             setup.execute("CREATE TABLE software(id INT,name VARCHAR(32)) DUPLICATE KEY(id) DISTRIBUTED BY HASH(id) BUCKETS 1 PROPERTIES('replication_num'='1')");
             setup.execute("INSERT INTO software VALUES (1,'s')");
             setup.execute("CREATE VIEW mixed AS SELECT 's-edge' AS id,CAST('图' AS VARCHAR(32)) AS ss,CAST('" + a + "' AS LARGEINT) AS si,CAST(1 AS INT) AS ti");
-            var person = new Schema.Mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
-            var child = new Schema.Mapping("child", null, null, null, null, null, person.properties(), person.idColumns(), null, null);
-            var edge = new Schema.Mapping("rel", null, "P", "P", null, null, Map.of(), List.of("site", "id"), List.of("ss", "si"), List.of("ts", "ti"));
-            var mixed = new Schema.Mapping("mixed", "id", "P", "S", null, "ti", Map.of(), null, List.of("ss", "si"), null);
-            var schema = new Schema(Map.of("P", person, "C", child, "S", new Schema.Mapping("software", "id", null, null, null, null, Map.of("name", "name"))), Map.of("R", edge, "SRel", mixed), Map.of("C", "P"));
+            var person = GraphFixtures.mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
+            var child = GraphFixtures.mapping("child", null, null, null, null, null, person.properties(), person.idColumns(), null, null);
+            var edge = GraphFixtures.mapping("rel", null, "P", "P", null, null, Map.of(), List.of("site", "id"), List.of("ss", "si"), List.of("ts", "ti"));
+            var mixed = GraphFixtures.mapping("mixed", "id", "P", "S", null, "ti", Map.of(), null, List.of("ss", "si"), null);
+            var schema = new Schema(Map.of("P", person, "C", child, "S", GraphFixtures.mapping("software", "id", null, null, null, null, Map.of("name", "name"))), Map.of("R", edge, "SRel", mixed), Map.of("C", "P"));
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {

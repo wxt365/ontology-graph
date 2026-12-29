@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
@@ -66,10 +67,10 @@ class WccDorisTest {
             setup.execute("INSERT INTO software VALUES (1),(2)");
             setup.execute("INSERT INTO links VALUES (1,1,2),(2,3,2),(2,3,2),(3,3,3),(4,4,5),(5,4,5),(6,6,999)");
             setup.execute("INSERT INTO uses VALUES (1,1,1),(2,999,2)");
-            var schema = new Schema(Map.of("P", new Schema.Mapping("nodes", "id", null, null, null, null, Map.of()),
-                    "S", new Schema.Mapping("software", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of()),
-                            "U", new Schema.Mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
+            var schema = new Schema(Map.of("P", GraphFixtures.mapping("nodes", "id", null, null, null, null, Map.of()),
+                    "S", GraphFixtures.mapping("software", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of()),
+                            "U", GraphFixtures.mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
             var projection = Map.of("mappingVersion", 1, "vertexLabels", List.of("P", "S"), "relationshipTypes", List.of("R", "U"));
             String jobId = UUID.randomUUID().toString();
             var expected = Set.of(Set.of(id("P", 1), id("P", 2), id("P", 3), id("S", 1)),
@@ -153,9 +154,9 @@ class WccDorisTest {
             setup.execute("INSERT INTO entities VALUES ('图:;'," + large + "),('图:;',2),('图:;',3)");
             setup.execute("INSERT INTO members VALUES ('图:;',2),('图:;',2)");
             setup.execute("INSERT INTO dependencies VALUES (1,'图:;'," + large + ",'图:;',3),(2,'图:;',2,'图:;',3),(3,'图:;',2,'图:;',3)");
-            var primary = new Schema.Mapping("entities", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var child = new Schema.Mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var edge = new Schema.Mapping("dependencies", "id", "C", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
+            var primary = GraphFixtures.mapping("entities", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var child = GraphFixtures.mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var edge = GraphFixtures.mapping("dependencies", "id", "C", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
             var schema = new Schema(Map.of("P", primary, "C", child), Map.of("R", edge), Map.of("C", "P"));
             var projection = Map.of("mappingVersion", 1, "vertexLabels", List.of("P", "C"), "relationshipTypes", List.of("R"));
             try (var server = start(url, "--graph.analysis.max-vertices=2")) {
@@ -222,9 +223,9 @@ class WccDorisTest {
             setup.execute("CREATE TABLE links (id BIGINT NOT NULL,src BIGINT,dst BIGINT) DUPLICATE KEY(id)" + tail);
             setup.execute("INSERT INTO people VALUES (1),(2)");
             setup.execute("CREATE VIEW slow_people AS SELECT CAST(SLEEP(5)+1 AS BIGINT) AS id");
-            var slow = new Schema(Map.of("P", new Schema.Mapping("slow_people", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of())));
-            var fast = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of())), slow.edges());
+            var slow = new Schema(Map.of("P", GraphFixtures.mapping("slow_people", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of())));
+            var fast = new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of())), slow.edges());
             var projection = Map.of("mappingVersion", 1, "vertexLabels", List.of("P"), "relationshipTypes", List.of("R"));
             try (var server = start(url)) {
                 http.call(server, "PUT", "/graphs/wcc/schema?expectedVersion=0", json.writeValueAsString(slow), true, 200);
@@ -276,8 +277,8 @@ class WccDorisTest {
             setup.execute("INSERT INTO medium_links SELECT number+1,number+1,number+2 FROM numbers('number'='9999')");
             setup.execute("INSERT INTO medium_links SELECT number+10000,10001,number+10002 FROM numbers('number'='9999')");
             setup.execute("INSERT INTO medium_links VALUES (19999,1,2),(20000,20001,20001)");
-            var schema = new Schema(Map.of("P", new Schema.Mapping("medium_people", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("medium_links", "id", "P", "P", "src", "dst", Map.of())));
+            var schema = new Schema(Map.of("P", GraphFixtures.mapping("medium_people", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("medium_links", "id", "P", "P", "src", "dst", Map.of())));
             try (var server = start(url)) {
                 http.call(server, "PUT", "/graphs/wcc/schema?expectedVersion=0", json.writeValueAsString(schema), true, 200);
                 String id = UUID.randomUUID().toString();

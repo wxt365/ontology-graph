@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -16,12 +17,12 @@ import org.ontograph.planner.LocalGraphProcedures.Kind;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LocalGraphAnalysisTest {
-    private final Schema schema = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of()),
-            "S", new Schema.Mapping("software", "id", null, null, null, null, Map.of())),
-            Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of()),
-                    "S", new Schema.Mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
-    private final Map<String, Map<String, String>> columns = Map.of("people", Map.of("id", "varchar(32)"),
-            "software", Map.of("id", "varchar(32)"));
+    private final Schema schema = new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of()),
+            "S", GraphFixtures.mapping("software", "id", null, null, null, null, Map.of())),
+            Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of()),
+                    "S", GraphFixtures.mapping("uses", "id", "P", "S", "src", "dst", Map.of())));
+    private final Map<String, Map<String, String>> columns = Map.of("internal.graph_demo.people", Map.of("id", "varchar(32)"),
+            "internal.graph_demo.software", Map.of("id", "varchar(32)"));
 
     private AnalysisScope scope(LocalAnalysisLimits limits) {
         return new AnalysisScope(new QueryCancellation(), System.nanoTime() + 10_000_000_000L, limits);

@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SourcePicker } from "./SourcePicker";
+import { locationQuery } from "../model/source-location.mjs";
 import { api } from "../model/client";
 import { randomId } from "../model/ids.mjs";
 import { emptyLogicalProperty } from "../model/logical.mjs";
@@ -18,27 +20,37 @@ export function ElementForm({
   vertices: Record<string, LogicalElement>;
   onChange: (value: LogicalElement) => void;
 }) {
+  const scope = locationQuery(e);
+  const listing = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setTables([]);
+    return () => listing.current?.abort();
+  }, [scope]);
   const [tables, setTables] = useState<{ name: string; type: string }[]>([]),
     [columns, setColumns] = useState<{ name: string; type: string }[]>([]),
     [error, setError] = useState("");
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     setColumns([]);
     setError("");
     if (e.table)
       void api<{ name: string; type: string }[]>(
-        `/workbench/api/catalog/tables/${encodeURIComponent(e.table)}/columns`,
+        `/workbench/api/catalog/tables/${encodeURIComponent(e.table)}/columns` +
+          (scope ? "?" + scope : ""),
+        undefined,
+        "GET",
+        { signal: controller.signal },
       )
         .then((value) => {
-          if (active) setColumns(value);
+          if (!controller.signal.aborted) setColumns(value);
         })
         .catch((error) => {
-          if (active) setError(error.message);
+          if (!controller.signal.aborted) setError(error.message);
         });
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [e.table]);
+  }, [e.table, scope]);
   const detail = (field: keyof LogicalElement["details"], value: string) =>
     onChange({ ...e, details: { ...e.details, [field]: value } });
   function reference(
@@ -135,26 +147,89 @@ export function ElementForm({
           onChange={(event) => detail("color", event.target.value)}
         />
       </label>
+      <SourcePicker
+        value={e}
+        onChange={(location) => {
+          if (!e.database && !e.table) {
+            onChange({ ...e, ...location });
+            return;
+          }
+          if (
+            e.table &&
+            !window.confirm("切换数据库会清空当前表、键列和属性绑定，继续？")
+          )
+            return;
+          onChange({
+            ...e,
+            ...location,
+            table: "",
+            idColumns: [],
+            candidateKeys: {},
+            selectedKey: null,
+            sourceColumns: edge ? [] : null,
+            targetColumns: edge ? [] : null,
+            properties: Object.fromEntries(
+              Object.entries(e.properties).map(([key, property]) => [
+                key,
+                { ...property, column: "" },
+              ]),
+            ),
+          });
+        }}
+      />
       <label>
         Doris 表 / 视图
         <input
           aria-label="逻辑Doris表或视图"
+          disabled={!scope}
           list={`logical-tables-${id}`}
           value={e.table ?? ""}
           onChange={(event) => onChange({ ...e, table: event.target.value })}
         />
       </label>
+      <label>
+        画布显示属性
+        <select
+          aria-label="逻辑画布显示属性"
+          value={e.details.displayProperty ?? ""}
+          onChange={(event) => detail("displayProperty", event.target.value)}
+        >
+          <option value="">自动（优先 name）</option>
+          {Object.values(e.properties).map((property) =>
+            property.name ? (
+              <option key={property.name} value={property.name}>
+                {property.displayName || property.name}
+                {property.name === "name" ? "（推荐）" : ""}
+              </option>
+            ) : null,
+          )}
+        </select>
+        <span className="subtle">
+          留空时自动使用 name，找不到可用值再回退到标签和身份。
+        </span>
+      </label>
       <button
-        onClick={() =>
+        disabled={!scope}
+        onClick={() => {
+          listing.current?.abort();
+          const request = new AbortController();
+          listing.current = request;
           void api<{ name: string; type: string }[]>(
-            `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(e.table ?? "")}`,
+            `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(e.table ?? "")}` +
+              (scope ? "&" + scope : ""),
+            undefined,
+            "GET",
+            { signal: request.signal },
           )
             .then((value) => {
+              if (request.signal.aborted) return;
               setTables(value);
               setError("");
             })
-            .catch((error) => setError(error.message))
-        }
+            .catch((error) => {
+              if (!request.signal.aborted) setError(error.message);
+            });
+        }}
       >
         浏览逻辑映射源表
       </button>

@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Stream;
@@ -95,11 +96,11 @@ class ProjectionPlannerTest {
     void compile_flatProjectionLimit_accepts2048ColumnsAndRejectsNextProperty() {
         var properties = new LinkedHashMap<String, String>();
         for (int index = 0; index < 2046; index++) properties.put("p" + index, "col" + index);
-        var mapping = new Schema.Mapping("people", "id", null, null, null, null, properties);
+        var mapping = GraphFixtures.mapping("people", "id", null, null, null, null, properties);
         var plan = Compiler.compile(new Schema(Map.of("Wide", mapping), Map.of()), "MATCH (n:Wide) RETURN n");
         assertEquals(2048, plan.shape().columns().getFirst().width());
         properties.put("overflow", "overflow");
-        var wider = new Schema.Mapping("people", "id", null, null, null, null, properties);
+        var wider = GraphFixtures.mapping("people", "id", null, null, null, null, properties);
         var failure = assertThrows(IllegalArgumentException.class, () -> Compiler.compile(
                 new Schema(Map.of("Wide", wider), Map.of()), "MATCH (n:Wide) RETURN n"));
         assertEquals("返回属性过多，Doris 扁平投影最多 2048 列", failure.getMessage());

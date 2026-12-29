@@ -1,3 +1,4 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import {
   openLibrary,
   closeWorkspace,
@@ -6,7 +7,6 @@ import {
   queryParameters,
 } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
-import fs from "node:fs";
 import assert from "node:assert/strict";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
@@ -48,12 +48,7 @@ async function put(path, data) {
   return r.json();
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await put(`${origin}/graphs/${graph}/schema?expectedVersion=0`, schema);
   await page.goto(origin + "/workbench/");
   await login();
@@ -229,6 +224,7 @@ try {
   console.log("通过：并发保存返回冲突并保留本地编辑，显式重读最新资产");
   // 同一逻辑点改用另一来源，保留键和属性类型，必须核对口径才能试跑。
   schema.vertices.person = {
+    ...schema.vertices.software,
     table: "software",
     id: "software_id",
     properties: { name: "title", age: "lang" },

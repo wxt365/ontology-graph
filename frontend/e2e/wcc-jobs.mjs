@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
@@ -13,12 +13,7 @@ const headers = {
     "Basic " + Buffer.from(`${user}:${password}`).toString("base64"),
 };
 const graph = "wcc-" + Date.now().toString(36);
-const schema = JSON.parse(
-  fs.readFileSync(
-    new URL("../../examples/modern/schema.json", import.meta.url),
-    "utf8",
-  ),
-);
+const schema = fixtureSchema();
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.WORKBENCH_CHROMIUM_PATH

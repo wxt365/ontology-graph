@@ -89,7 +89,7 @@ class GraphController {
      * 首次成功发布的版本为 1，之后每次成功发布递增 1。校验失败时继续使用原版本。
      *
      * @param graph 路径中的图标识
-     * @param expectedVersion 可选的当前版本前提，0 仅允许首次创建；不匹配返回 409
+     * @param expectedVersion 必填的当前版本前提，0 仅允许首次创建；不匹配返回 409
      * @param request JSON 请求体包含顶点映射 {@code vertices}、边映射 {@code edges}
      *                及可选的顶点身份标签映射 {@code identityLabels}
      * @return HTTP 200，响应包含发布后的 {@code version} 和 {@code schema}
@@ -102,9 +102,9 @@ class GraphController {
             @RequestParam(name = "expectedVersion", required = false) String expectedVersion,
             HttpServletRequest request) throws IOException, SQLException {
         try {
-            Long expected = expectedVersion == null ? null : number(expectedVersion, "expectedVersion", 0);
             var schema = Schema.validate(read(request, Schema.class));
-            return expected == null ? service.publish(graph, schema) : service.publish(graph, schema, expected);
+            if (expectedVersion == null) throw new IllegalArgumentException("发布映射必须指定 expectedVersion");
+            return service.publish(graph, schema, number(expectedVersion, "expectedVersion", 0));
         } catch (IllegalArgumentException e) {
             throw new Failure(400, "INVALID_SCHEMA", e.getMessage());
         }
@@ -282,6 +282,8 @@ class GraphController {
     }
 
     private <T> T read(HttpServletRequest request, Class<T> type) throws IOException {
+        if (request.getParameterMap().containsKey("catalog") || request.getParameterMap().containsKey("database"))
+            throw new Failure(400, "UNSUPPORTED_SOURCE_SCOPE", "请求参数不能覆盖映射的来源");
         byte[] bytes = requestLimits.read(request);
         return json.readValue(bytes, type);
     }
@@ -369,6 +371,8 @@ class GraphErrors {
                 path += reference.getFieldName() == null ? "[" + reference.getIndex() + "]"
                         : "." + reference.getFieldName();
         }
+        if (path.endsWith(".catalog") || path.endsWith(".database"))
+            return failure(400, "INVALID_SCHEMA", path + " 必须是非空来源标识符");
         return failure(400, "INVALID_JSON", path + " 的 JSON 类型、字段或结构不合法");
     }
 
@@ -392,8 +396,15 @@ class GraphErrors {
         return failure(503, "QUERY_BUSY", error.getMessage());
     }
 
+    @ExceptionHandler(org.ontograph.metadata.SourceFailure.class)
+    ResponseEntity<ErrorBody> source(org.ontograph.metadata.SourceFailure error) {
+        return failure(error.status(), error.code(), error.getMessage());
+    }
+
     @ExceptionHandler(SQLException.class)
     ResponseEntity<ErrorBody> doris(SQLException error) {
+        if (org.ontograph.metadata.SourceFailure.denied(error))
+            return source(org.ontograph.metadata.SourceFailure.denied());
         if (QueryFailure.classify(error, false) == QueryFailure.Kind.TIMEOUT)
             return failure(504, "QUERY_TIMEOUT", "Doris 查询超时");
         return failure(502, "DORIS_ERROR", "Doris 请求失败");

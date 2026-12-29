@@ -22,6 +22,10 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 public final class AnalysisStore implements AutoCloseable {
     private static final Set<Path> PROCESS_OWNERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private boolean closed;
+    // 独立作业目录不随 FILE/共享库快照迁移。首份带位置的输入落盘前，先阻止旧执行器打开它。
+    private static final byte[] ORIGINAL = "ontograph-analysis-v1\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    private static final byte[] QUALIFIED = "ontograph-analysis-v2\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    private boolean qualified;
     /** 固定格式护栏，避免损坏文件触发无限读取；不随实例运行额度降低而误判历史。 */
     private static final int RECORD_BYTES = 4 * 1024 * 1024;
     private static final int PAGE_BYTES = 2 * 1024 * 1024;
@@ -82,14 +86,16 @@ public final class AnalysisStore implements AutoCloseable {
         try {
             Path format = this.root.resolve(".format");
             if (Files.exists(format, NOFOLLOW_LINKS)) {
-                if (!Arrays.equals(read(format, 32), "ontograph-analysis-v1\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+                byte[] marker = read(format, 32);
+                qualified = Arrays.equals(marker, QUALIFIED);
+                if (!qualified && !Arrays.equals(marker, ORIGINAL))
                     throw new IOException("图分析状态格式不兼容");
             } else {
                 try (var files = Files.newDirectoryStream(this.root)) {
                     for (var file : files) if (!file.getFileName().toString().equals(".owner.lock"))
                         throw new IOException("分析目录缺少格式标记但已有数据，须先核实备份");
                 }
-                write(format, "ontograph-analysis-v1\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                write(format, ORIGINAL);
             }
             recover();
         } catch (IOException | RuntimeException error) {
@@ -125,6 +131,10 @@ public final class AnalysisStore implements AutoCloseable {
 
     public synchronized void save(AnalysisJob.Record value) throws IOException {
         validate(value, value.id());
+        if (!qualified && value.schema().qualified()) {
+            write(root.resolve(".format"), QUALIFIED);
+            qualified = true;
+        }
         byte[] bytes = json.writeValueAsBytes(new Envelope(AnalysisJob.FORMAT,
                 WccEngine.hash(json.writeValueAsBytes(value)), value));
         AnalysisFailure.limit("JOB_RECORD_BYTES", RECORD_BYTES, bytes.length);

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -51,7 +52,7 @@ class ReachabilityAssetsDorisTest {
             var content = new QueryAssets.Content("影响范围", null, CALL, Map.of("options",
                     new QueryAssets.Parameter(QueryAssets.Type.REACHABILITY_OPTIONS, true, encode(options(1, 2)))));
             try (var server = http.start(url)) {
-                String schema = Files.readString(Path.of("examples/modern/schema.json"));
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", schema, true, 200);
                 var saved = http.call(server, "PUT", query, encode(Map.of("expectedRevision", 0,
                         "mappingVersion", 1, "content", content)), true, 200);

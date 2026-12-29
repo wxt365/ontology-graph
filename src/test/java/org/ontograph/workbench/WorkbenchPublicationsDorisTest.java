@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -35,11 +36,11 @@ class WorkbenchPublicationsDorisTest {
         GraphServerTest.withDatabase((url, setup) -> {
             for (String sql : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
                 if (!sql.isBlank()) setup.execute(sql);
-            String schema = Files.readString(Path.of("examples/modern/schema.json"));
+            String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
             String modelId;
             try (var server = start(url)) {
                 var api = "/workbench/api/graphs/example/";
-                var draft = new WorkbenchDocuments.Draft(0L, Schema.load(Path.of("examples/modern/schema.json")), new WorkbenchDocuments.Editor(Map.of("person", new WorkbenchDocuments.Appearance("人员", "版本一说明", "#126e65", 120.5, 240.0, null, Map.of())), Map.of()));
+                var draft = new WorkbenchDocuments.Draft(0L, GraphFixtures.load(Path.of("examples/modern/schema.json")), new WorkbenchDocuments.Editor(Map.of("person", new WorkbenchDocuments.Appearance("人员", "版本一说明", "#126e65", 120.5, 240.0, null, Map.of())), Map.of()));
                 call(server, "POST", api + "publications/" + id + "/prepare", "{}", true, 400);
                 call(server, "POST", api + "publications/" + id + "/prepare", "{\"draftRevision\":\"1\"}", true, 400);
                 call(server, "POST", api + "publications/" + id + "/prepare", "{\"draftRevision\":1}", false, 401);

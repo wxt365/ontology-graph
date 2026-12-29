@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,7 @@ class NeighborExpansionTest {
                 NeighborExpansion.Direction.OUT, List.of("R"), 1, null);
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var error = assertThrows(Query.ResultLimit.class, () -> expansion.read(request,
-                Map.of("people", Map.of("id", "int"), "rel", Map.of("id", "int")), plan -> {
+                Map.of("internal.graph_demo.people", Map.of("id", "int"), "internal.graph_demo.rel", Map.of("id", "int")), plan -> {
                     calls.incrementAndGet();
                     return List.of(List.of(vertex(1)));
                 }, new Query.ResultBudget(new Query.ExecutionLimits(30, 8, 64))));
@@ -27,8 +28,8 @@ class NeighborExpansionTest {
     }
 
     Schema schema() {
-        return new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of())),
-                Map.of("R", new Schema.Mapping("rel", "id", "P", "P", "src", "dst", Map.of())));
+        return new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of())),
+                Map.of("R", GraphFixtures.mapping("rel", "id", "P", "P", "src", "dst", Map.of())));
     }
 
     String id(long value) {
@@ -44,8 +45,8 @@ class NeighborExpansionTest {
         var expansion = new NeighborExpansion();
         var schema = schema();
         var request = expansion.prepare("example", 1, schema, id(1), null, NeighborExpansion.Direction.OUT, List.of("R"), 1, null);
-        var page = expansion.read(request, Map.of("people", Map.of("id", "int"), "rel", Map.of("id", "int")), plan -> {
-            if (plan.sql().contains("FROM `rel` e")) {
+        var page = expansion.read(request, Map.of("internal.graph_demo.people", Map.of("id", "int"), "internal.graph_demo.rel", Map.of("id", "int")), plan -> {
+            if (plan.sql().contains("FROM `internal`.`graph_demo`.`rel` e")) {
                 var rows = new ArrayList<List<Object>>();
                 for (long n : List.of(1L, 2L))
                     rows.add(List.of(n, 1L, 2L,
@@ -79,7 +80,7 @@ class NeighborExpansionTest {
 
     @Test
     void plan_nativeCompositeKeysetAndOrDirections_preservesBindingsAndFiltersDanglingEndpoints() throws Exception {
-        var edges = Map.of("R", new Schema.Mapping("rel", null, "P", "P", "src", "dst", Map.of(), List.of("site", "id"), null, null));
+        var edges = Map.of("R", GraphFixtures.mapping("rel", null, "P", "P", "src", "dst", Map.of(), List.of("site", "id"), null, null));
         var schema = new Schema(schema().vertices(), edges);
         var plan = NeighborExpansion.plan(schema, "R", "P", 7L, NeighborExpansion.Direction.BOTH, new GraphKey.Tuple(List.of("图", 10L)), 3);
         assertTrue(plan.sql().contains("e.`src` = ?") && plan.sql().contains("e.`dst` = ?"));
@@ -87,7 +88,7 @@ class NeighborExpansionTest {
         assertTrue(plan.sql().contains("ORDER BY e.`site`,e.`id` LIMIT 3"));
         assertFalse(plan.sql().contains("OFFSET"));
         assertFalse(plan.sql().contains("CAST("));
-        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `people` a"));
+        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `internal`.`graph_demo`.`people` a"));
         assertEquals(List.of(7L, 7L, "图", "图", 10L), plan.parameters());
     }
 }

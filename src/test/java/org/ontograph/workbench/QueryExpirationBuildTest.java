@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,7 +98,7 @@ class QueryExpirationBuildTest {
         assertEquals(result.snapshot(), MetadataSnapshots.inspect(target));
         Path restored = root.resolve("restored");
         MetadataSnapshots.importFile(target, restored, TOKEN, new MetadataSnapshots.ImportApproval(
-                result.snapshot().digest(), java.util.Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                result.snapshot().digest(), java.util.Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         var store = new WorkbenchStore(restored, json);
         for (long revision : List.of(1L, 3L, 5L, 6L)) {
             assertEquals(revision, store.query(GRAPH, ID, revision).revision());
@@ -190,14 +191,14 @@ class QueryExpirationBuildTest {
         var fixture = fixture();
         var approved = plan(fixture);
         var strict = Schema.strictMapper(new ObjectMapper());
-        assertEquals(1, strict.readValue(fixture.bundle().resolve("manifest.json").toFile(),
-                LegacyManifest.class).format());
+        assertThrows(IOException.class, () -> strict.readValue(
+                fixture.bundle().resolve("manifest.json").toFile(), LegacyManifest.class));
         Path target = root.resolve("result");
         MetadataSnapshots.expire(fixture.bundle(), root.resolve("plan.json"), target, approved.digest());
         Path file = target.resolve("manifest.json");
         var manifest = json.readValue(file.toFile(), MetadataSnapshots.Manifest.class);
         assertEquals(2, manifest.format());
-        assertEquals(List.of(QueryHistoryMaintenance.CAPABILITY), manifest.requiredCapabilities());
+        assertEquals(List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY), manifest.requiredCapabilities());
         assertThrows(IOException.class, () -> strict.readValue(file.toFile(), LegacyManifest.class));
         for (List<String> capabilities : List.of(List.of("unknown-reader"), List.<String>of())) {
             ObjectNode node = (ObjectNode) json.valueToTree(manifest);
@@ -282,7 +283,7 @@ class QueryExpirationBuildTest {
         var result = MetadataSnapshots.expire(fixture.bundle(), root.resolve("plan.json"),
                 root.resolve("result"), approved.digest());
         assertEquals(MetadataSnapshots.inspect(fixture.bundle()), result.snapshot());
-        assertEquals(1, json.readTree(root.resolve("result/manifest.json").toFile()).path("format").intValue());
+        assertEquals(2, json.readTree(root.resolve("result/manifest.json").toFile()).path("format").intValue());
     }
 
     @Test

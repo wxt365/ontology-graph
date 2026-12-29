@@ -1,5 +1,6 @@
 package org.ontograph.analysis;
 
+import org.ontograph.GraphFixtures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,8 +35,8 @@ class AnalysisJobsTest {
 
     private WccProjection projection() { return new WccProjection(1, List.of("P"), List.of("R"), null); }
     private void published() throws Exception {
-        var schema = new Schema(Map.of("P", new Schema.Mapping("source", "id", null, null, null, null, Map.of())),
-                Map.of("R", new Schema.Mapping("edges", "id", "P", "P", "id", "id", Map.of())));
+        var schema = new Schema(Map.of("P", GraphFixtures.mapping("source", "id", null, null, null, null, Map.of())),
+                Map.of("R", GraphFixtures.mapping("edges", "id", "P", "P", "id", "id", Map.of())));
         new MappingStore(root.resolve("schemas"), json).publish("example", schema, 0L, MappingVersionsTest.metadata());
     }
     private AnalysisJob.Status waitFor(AnalysisJobs jobs, String id, Set<String> states) throws Exception {

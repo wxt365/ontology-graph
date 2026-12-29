@@ -15,6 +15,7 @@ class Scenario:
     def __init__(self):
         if os.environ.get("GRAPH_PHASE2_DISPOSABLE") != "true":
             raise RuntimeError("必须显式配置可丢弃集群 GRAPH_PHASE2_DISPOSABLE=true")
+        self.database = os.environ.get("GRAPH_PHASE2_DATABASE", "graph_demo")
         self.urls = {key: os.environ["GRAPH_PHASE2_" + key.upper() + "_URL"].rstrip("/") for key in ["a", "b", "c", "entry", "manage_a", "manage_b", "manage_c"]}
         self.auth = "Basic " + base64.b64encode((os.environ["GRAPH_PHASE2_HTTP_USER"] + ":" + os.environ["GRAPH_PHASE2_HTTP_PASSWORD"]).encode()).decode()
 
@@ -71,6 +72,9 @@ class Scenario:
         assert self.request("manage_a", "/actuator/graphcluster", "POST", {"action": "INVALID"}, expected=400)["code"] == "INVALID_CLUSTER_ACTION"
         graph = "route-" + uuid.uuid4().hex
         schema = json.loads((Path(__file__).resolve().parents[1] / "examples/modern/schema.json").read_text())
+        for group in ("vertices", "edges"):
+            for mapping in schema[group].values():
+                mapping["database"] = self.database
         self.request("a", "/graphs/" + graph + "/schema?expectedVersion=0", "PUT", schema)
         path = "/graphs/" + graph + "/query"
         identifier, reserved = self.reserve("a", graph, path)
@@ -122,7 +126,7 @@ class Scenario:
         state["continuation"] = continuation
         slow = graph + "-slow"
         self.request("a", "/graphs/" + slow + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
+            "vertices": {"slow": {"catalog": "internal", "database": self.database, "table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
         slow_path = "/graphs/" + slow + "/query"
         identifier, _ = self.reserve("a", slow, slow_path)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -185,7 +189,7 @@ class Scenario:
     def control_phase(self, state):
         graph = state["graph"] + "-control"
         self.request("a", "/graphs/" + graph + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
+            "vertices": {"slow": {"catalog": "internal", "database": self.database, "table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
         path = "/graphs/" + graph + "/query"
         identifiers = [self.reserve("a", graph, path)[0] for _ in range(2)]
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
@@ -238,7 +242,7 @@ class Scenario:
     def crash_phase(self, state):
         graph = state["graph"] + "-crash"
         self.request("a", "/graphs/" + graph + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
+            "vertices": {"slow": {"catalog": "internal", "database": self.database, "table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
         path = "/graphs/" + graph + "/query"
         identifier, _ = self.reserve("a", graph, path)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -254,7 +258,7 @@ class Scenario:
     def force_phase(self, state):
         graph = state["graph"] + "-force"
         self.request("a", "/graphs/" + graph + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
+            "vertices": {"slow": {"catalog": "internal", "database": self.database, "table": "cancel_slow", "id": "id", "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
         path = "/graphs/" + graph + "/query"
         identifier, _ = self.reserve("a", graph, path)
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

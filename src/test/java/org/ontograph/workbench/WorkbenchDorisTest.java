@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -52,7 +53,7 @@ class WorkbenchDorisTest {
                 call(server, "GET", "/graphs/alpha/schema", "", true, 404);
                 call(server, "PUT", "/workbench/api/graphs/alpha/dashboard", board, true, 200);
                 call(server, "PUT", "/workbench/api/graphs/alpha/dashboard", board, true, 409);
-                String schema = Files.readString(Path.of("examples/modern/schema.json"));
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
                 call(server, "PUT", "/graphs/beta/schema?expectedVersion=0", schema, true, 200);
                 var page = call(server, "GET", "/workbench/api/graphs?limit=1", "", true, 200);
                 assertEquals("alpha", page.at("/items/0/graph").asText());
@@ -63,13 +64,15 @@ class WorkbenchDorisTest {
                 assertEquals(1, page.at("/items/0/publishedVersion").asInt());
                 assertTrue(page.get("nextAfter").isNull());
                 call(server, "GET", "/workbench/api/graphs?limit=101", "", true, 400);
-                var tables = call(server, "GET", "/workbench/api/catalog/tables?search=peo&limit=10", "", true, 200);
+                String location = "?catalog=internal&database=" + GraphFixtures.database();
+                call(server, "GET", "/workbench/api/catalog/tables", "", true, 400);
+                var tables = call(server, "GET", "/workbench/api/catalog/tables" + location + "&search=peo&limit=10", "", true, 200);
                 assertTrue(tables.isArray());
                 assertTrue(tables.toString().contains("people"), tables.toString());
-                assertTrue(call(server, "GET", "/workbench/api/catalog/tables?search=%25", "", true, 200).isEmpty(), "通配符必须按字面值转义");
-                var columns = call(server, "GET", "/workbench/api/catalog/tables/people/columns", "", true, 200);
+                assertTrue(call(server, "GET", "/workbench/api/catalog/tables" + location + "&search=%25", "", true, 200).isEmpty(), "通配符必须按字面值转义");
+                var columns = call(server, "GET", "/workbench/api/catalog/tables/people/columns" + location, "", true, 200);
                 assertTrue(columns.toString().contains("name"));
-                assertTrue(call(server, "GET", "/workbench/api/catalog/tables/absent/columns", "", true, 200).isEmpty());
+                call(server, "GET", "/workbench/api/catalog/tables/absent/columns" + location, "", true, 400);
                 assertEquals(0, server.getBean(HikariDataSource.class).getHikariPoolMXBean().getActiveConnections());
             }
             try (var server = start(url)) {

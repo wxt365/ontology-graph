@@ -36,7 +36,7 @@ public final class WccSql {
         columns.addAll(from); columns.addAll(to);
         String sql = "WITH sv AS (" + selected(schema, domains.get(fromIdentity)) + "), tv AS ("
                 + selected(schema, domains.get(toIdentity)) + ") SELECT DISTINCT " + String.join(",", columns)
-                + " FROM " + ident(edge.table()) + " e WHERE " + KeySql.present(ids)
+                + " FROM " + edge.source().sql() + " e WHERE " + KeySql.present(ids)
                 + " AND " + member(schema, edge.from(), from, "s")
                 + " AND " + member(schema, edge.to(), to, "t")
                 + " AND EXISTS (SELECT 1 FROM sv WHERE " + KeySql.equal(from, qualifiedNames("sv", from.size())) + ")"
@@ -53,7 +53,7 @@ public final class WccSql {
             var ids = KeySql.columns("v", mapping.ids());
             var columns = new ArrayList<String>();
             for (int i = 0; i < ids.size(); i++) columns.add(ids.get(i) + " AS k" + i);
-            branches.add("SELECT DISTINCT " + String.join(",", columns) + " FROM " + ident(mapping.table())
+            branches.add("SELECT DISTINCT " + String.join(",", columns) + " FROM " + mapping.source().sql()
                     + " v WHERE " + KeySql.present(ids) + " AND " + member(schema, label, ids, "m"));
         }
         return String.join(" UNION ", branches);
@@ -79,7 +79,7 @@ public final class WccSql {
     }
 
     private static String exists(Schema.Mapping mapping, List<String> keys, String alias) {
-        return "EXISTS (SELECT 1 FROM " + ident(mapping.table()) + " " + alias + " WHERE "
+        return "EXISTS (SELECT 1 FROM " + mapping.source().sql() + " " + alias + " WHERE "
                 + KeySql.equal(KeySql.columns(alias, mapping.ids()), keys) + ")";
     }
 }

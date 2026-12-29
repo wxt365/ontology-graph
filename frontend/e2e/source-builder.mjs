@@ -103,7 +103,7 @@ try {
   let release, held;
   let failColumns = true;
   await page.route(
-    "**/workbench/api/catalog/tables/software/columns",
+    "**/workbench/api/catalog/tables/software/columns?*",
     async (route) => {
       if (failColumns) {
         failColumns = false;
@@ -115,7 +115,7 @@ try {
     },
   );
   await page.route(
-    "**/workbench/api/catalog/tables/people/columns",
+    "**/workbench/api/catalog/tables/people/columns?*",
     async (route) => {
       held = true;
       await new Promise((resolve) => {
@@ -156,12 +156,12 @@ try {
   await drawer().getByRole("button", { name: "配置映射", exact: true }).click();
   assert.ok(held);
   const response = page.waitForResponse(
-    "**/workbench/api/catalog/tables/people/columns",
+    "**/workbench/api/catalog/tables/people/columns?*",
   );
   release();
   await response;
-  await page.unroute("**/workbench/api/catalog/tables/people/columns");
-  await page.unroute("**/workbench/api/catalog/tables/software/columns");
+  await page.unroute("**/workbench/api/catalog/tables/people/columns?*");
+  await page.unroute("**/workbench/api/catalog/tables/software/columns?*");
   assert.equal(
     await drawer().getByLabel("映射标签", { exact: true }).inputValue(),
     "software",

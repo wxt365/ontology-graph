@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -97,7 +98,7 @@ class DraftReviewDorisTest {
                 var broken = draft("integer", false);
                 var vertices = new LinkedHashMap<>(broken.schema().vertices());
                 var person = vertices.get("person");
-                vertices.put("person", new Schema.Mapping("absent_table", person.id(), null, null, null, null, person.properties()));
+                vertices.put("person", GraphFixtures.mapping("absent_table", person.id(), null, null, null, null, person.properties()));
                 save(server, 4, new WorkbenchDocuments.Draft(0L, new Schema(vertices, broken.schema().edges()), broken.editor()));
                 var invalid = call(server, "POST", base + "draft/validate", "{\"draftRevision\":5}", true, 200);
                 assertFalse(invalid.at("/report/valid").asBoolean());
@@ -125,7 +126,7 @@ class DraftReviewDorisTest {
             setup.execute("CREATE TABLE draft_types (id BIGINT,amount DECIMAL(20,4),flag BOOLEAN,day DATE,at_time DATETIME(6),label STRING,measure DOUBLE) UNIQUE KEY(id) DISTRIBUTED BY HASH(id) BUCKETS 1 PROPERTIES(\"replication_num\"=\"1\")");
             setup.execute("INSERT INTO draft_types VALUES(1,1234567890123456.7890,TRUE,'2026-12-10','2026-12-10 12:34:56.123000','typed',1.25)");
             try (var server = start(url)) {
-                var mapping = new Schema.Mapping("draft_bad", "id", null, null, null, null, Map.of("name", "name"));
+                var mapping = GraphFixtures.mapping("draft_bad", "id", null, null, null, null, Map.of("name", "name"));
                 save(server, 0, new WorkbenchDocuments.Draft(0L, new Schema(Map.of("P", mapping), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of())));
                 var report = call(server, "POST", base + "draft/quality", "{\"draftRevision\":1,\"options\":{\"checks\":[\"NULL_ID\",\"DUPLICATE_ID\"],\"maxExamples\":5}}", true, 200);
                 assertTrue(report.at("/report/complete").asBoolean());
@@ -142,7 +143,7 @@ class DraftReviewDorisTest {
                 var info = new LinkedHashMap<String, WorkbenchDocuments.PropertyInfo>();
                 for (var entry : Map.of("amount", "decimal", "flag", "boolean", "day", "date", "at_time", "datetime", "label", "string", "measure", "double").entrySet())
                     info.put(entry.getKey(), new WorkbenchDocuments.PropertyInfo(entry.getValue(), null, null));
-                var typed = new WorkbenchDocuments.Draft(0L, new Schema(Map.of("T", new Schema.Mapping("draft_types", "id", null, null, null, null, properties)), Map.of()),
+                var typed = new WorkbenchDocuments.Draft(0L, new Schema(Map.of("T", GraphFixtures.mapping("draft_types", "id", null, null, null, null, properties)), Map.of()),
                         new WorkbenchDocuments.Editor(Map.of("T", new WorkbenchDocuments.Appearance(null, null, null, null, null, null, info)), Map.of()));
                 save(server, 1, typed);
                 var valid = call(server, "POST", base + "draft/validate", "{\"draftRevision\":2}", true, 200);
@@ -150,7 +151,7 @@ class DraftReviewDorisTest {
                 var sample = preview(server, 2, "VERTEX", "T", 10);
                 assertTrue(sample.at("/rows/0/0/properties/flag").isBoolean(), sample.toString());
                 assertEquals(0, new java.math.BigDecimal("1234567890123456.7890").compareTo(sample.at("/rows/0/0/properties/amount").decimalValue()));
-                var invalidKey = new WorkbenchDocuments.Draft(0L, new Schema(Map.of("B", new Schema.Mapping("draft_types", "flag", null, null, null, null, Map.of())), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
+                var invalidKey = new WorkbenchDocuments.Draft(0L, new Schema(Map.of("B", GraphFixtures.mapping("draft_types", "flag", null, null, null, null, Map.of())), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
                 save(server, 2, invalidKey);
                 var keyReport = call(server, "POST", base + "draft/validate", "{\"draftRevision\":3}", true, 200);
                 assertFalse(keyReport.at("/report/valid").asBoolean());
@@ -162,9 +163,9 @@ class DraftReviewDorisTest {
     }
 
     WorkbenchDocuments.Draft draft(String type, boolean incomplete) throws Exception {
-        var source = Schema.load(Path.of("examples/modern/schema.json"));
+        var source = GraphFixtures.load(Path.of("examples/modern/schema.json"));
         var vertices = new LinkedHashMap<>(source.vertices());
-        if (incomplete) vertices.put("Unmapped", new Schema.Mapping("", "", null, null, null, null, Map.of()));
+        if (incomplete) vertices.put("Unmapped", GraphFixtures.mapping("", "", null, null, null, null, Map.of()));
         return new WorkbenchDocuments.Draft(0L, new Schema(vertices, source.edges()), new WorkbenchDocuments.Editor(Map.of("person", new WorkbenchDocuments.Appearance(null, null, null, null, null, null, Map.of("age", new WorkbenchDocuments.PropertyInfo(type, null, null)))), Map.of()));
     }
 

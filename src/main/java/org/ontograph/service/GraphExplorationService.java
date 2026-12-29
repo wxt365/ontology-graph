@@ -10,6 +10,8 @@ import org.ontograph.exploration.ElementLookup;
 import org.ontograph.exploration.NeighborExpansion;
 import org.ontograph.exploration.PathExploration;
 import org.ontograph.metadata.MappingStore;
+import org.ontograph.metadata.SourcePolicy;
+import org.ontograph.metadata.Schema;
 import org.ontograph.metadata.MetadataFailure;
 import org.ontograph.observability.QueryObservation;
 import org.ontograph.service.GraphService.PublishedSchema;
@@ -19,6 +21,13 @@ import org.ontograph.service.GraphService.Result;
  * 身份定位、邻居分页和两点路径准备；版本及游标状态只属于当前服务实例。
  */
 final class GraphExplorationService {
+    private java.util.function.Consumer<Schema> access =
+            SourcePolicy.SINGLE::check;
+
+    void access(java.util.function.Consumer<Schema> access) {
+        this.access = access;
+    }
+
     private final MappingStore mappings;
     private final DorisQueryExecution execution;
     private final ShortestPathLimits shortestLimits;
@@ -86,6 +95,7 @@ final class GraphExplorationService {
         var published = new PublishedSchema(stored.version(), stored.schema(), graph);
         if (published.version() != version)
             throw new MetadataFailure(MetadataFailure.Reason.VERSION_CONFLICT, "映射版本已变化，请清空旧画布并重新查询");
+        access.accept(published.schema());
         return published;
     }
 

@@ -60,7 +60,7 @@ public final class GraphElements {
                 mapping.properties().values().forEach(column -> fields.add(ident(column)));
                 var shape = new ResultShape(List.of(new ResultShape.Element(schema, edge, List.of(new ResultShape.ElementType(label, mapping)))));
                 var parameters = new ArrayList<Object>();
-                var query = new Compiler.Plan("SELECT " + String.join(",", fields) + " FROM " + ident(mapping.table())
+                var query = new Compiler.Plan("SELECT " + String.join(",", fields) + " FROM " + mapping.source().sql()
                         + " WHERE " + KeySql.in(KeySql.columns("", mapping.ids()), batch, parameters)
                         + " LIMIT " + (batch.size() + 1), parameters, shape);
                 for (var row : runner.run(query)) {

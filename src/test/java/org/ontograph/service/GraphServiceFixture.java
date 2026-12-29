@@ -7,6 +7,9 @@ import javax.sql.DataSource;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.ontograph.executor.frontier.ShortestPathLimits;
 import org.ontograph.executor.frontier.TraversalLimits;
+import org.ontograph.GraphFixtures;
+import org.ontograph.metadata.SourceGuard;
+import org.ontograph.metadata.SourcePolicy;
 import org.ontograph.metadata.storage.MetadataStorage;
 import org.ontograph.observability.QueryMetrics;
 
@@ -33,7 +36,11 @@ public final class GraphServiceFixture {
     public static GraphService create(ObjectMapper json, Path state, DataSource source, int maximum,
                                       QueryMetrics metrics, TraversalLimits traversal, ShortestPathLimits shortest,
                                       MetadataStorage storage) throws IOException {
-        return new GraphService(json, state, source, maximum, metrics, traversal, shortest,
+        var service = new GraphService(json, state, source, maximum, metrics, traversal, shortest,
                 QueryResultLimits.DEFAULT, storage, null);
+        var guard = new SourceGuard(SourcePolicy.SINGLE, state, storage);
+        guard.bind(GraphFixtures.database());
+        service.sources(guard);
+        return service;
     }
 }

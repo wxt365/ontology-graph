@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -30,7 +31,7 @@ class ListPredicatePlannerTest {
         var vertices = new LinkedHashMap<>(original.vertices());
         for (String table : List.of("__ONTOGRAPH_MATCHES", "__ONTOGRAPH_MATCHES__LIST_0",
                 "__ONTOGRAPH_MATCHES__LIST_0_", "__ONTOGRAPH_MATCHES__RULE_0", "__ONTOGRAPH_MATCHES__RULE_0_"))
-            vertices.put("unused" + vertices.size(), new Schema.Mapping(table, "id", null, null, null, null, Map.of()));
+            vertices.put("unused" + vertices.size(), GraphFixtures.mapping(table, "id", null, null, null, null, Map.of()));
         var plan = compile(new Schema(vertices, original.edges()),
                 "MATCH (a:person)-[r:knows*0..1]->(b:person) WHERE ALL(x IN r WHERE x.weight>0) "
                         + "AND ANY(y IN r WHERE y.weight<2) RETURN count(a)", Map.of());

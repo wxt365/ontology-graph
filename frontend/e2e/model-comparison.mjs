@@ -1,7 +1,7 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { modelTool, closeWorkspace, editBoard } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
 );
@@ -81,12 +81,7 @@ async function compare(from, to) {
     .waitFor();
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await call(
     "PUT",
     `${origin}/graphs/${graph}/schema?expectedVersion=0`,

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
@@ -31,15 +32,16 @@ class FileReaderFloorCompatibilityTest {
         FileReaderFloor.enable(fixture.state(), token, QueryHistoryMaintenance.CAPABILITY);
         assertEquals(expected, MetadataSnapshots.exportFile(fixture.state(), bundle, token));
         assertFalse(Files.exists(bundle.resolve("data/.metadata-reader-floor")));
-        assertEquals(expected, MetadataSnapshots.importFile(bundle, target, token));
-        assertFalse(FileReaderFloor.status(target).enabled());
+        var approval = new MetadataSnapshots.ImportApproval(expected.digest(), Set.of(SourceRef.CAPABILITY));
+        assertEquals(expected, MetadataSnapshots.importFile(bundle, target, token, approval));
+        assertEquals(java.util.List.of(SourceRef.CAPABILITY), FileReaderFloor.status(target).requiredCapabilities());
         FileReaderFloor.enable(target, token, QueryHistoryMaintenance.CAPABILITY);
         byte[] floor = Files.readAllBytes(target.resolve(".metadata-reader-floor"));
-        assertEquals(expected, MetadataSnapshots.importFile(bundle, target, token));
+        assertEquals(expected, MetadataSnapshots.importFile(bundle, target, token, approval));
         assertArrayEquals(floor, Files.readAllBytes(target.resolve(".metadata-reader-floor")));
         MetadataMigrationTest.assertRestored(target, fixture);
         Files.writeString(target.resolve(".metadata-reader-floor"), "{}");
-        assertThrows(MetadataFailure.class, () -> MetadataSnapshots.importFile(bundle, target, token));
+        assertThrows(java.io.IOException.class, () -> MetadataSnapshots.importFile(bundle, target, token, approval));
         assertThrows(MetadataFailure.class, () -> MetadataSnapshots.exportFile(target, root.resolve("rejected"), token));
         assertFalse(Files.exists(root.resolve("rejected")));
     }
@@ -51,11 +53,11 @@ class FileReaderFloorCompatibilityTest {
         FileReaderFloor.enable(fixture.state(), token, QueryHistoryMaintenance.CAPABILITY);
         byte[] floor = Files.readAllBytes(fixture.state().resolve(".metadata-reader-floor"));
         var result = MetadataSnapshots.expireFile(fixture.state(), fixture.source(), fixture.planFile(), token,
-                fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY));
+                fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY));
         assertFalse(result.reused());
         assertEquals(MetadataSnapshots.inspect(fixture.result()), result.snapshot());
         assertTrue(MetadataSnapshots.expireFile(fixture.state(), fixture.source(), fixture.planFile(), token,
-                fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY)).reused());
+                fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)).reused());
         assertArrayEquals(floor, Files.readAllBytes(fixture.state().resolve(".metadata-reader-floor")));
         var store = new WorkbenchStore(fixture.state(), new ObjectMapper());
         assertEquals(1, store.query(MetadataMigrationTest.GRAPH, fixture.query(), 1).revision());

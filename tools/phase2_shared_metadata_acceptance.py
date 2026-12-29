@@ -37,6 +37,9 @@ def main():
     graph = "ha-" + uuid.uuid4().hex
     base = "/workbench/api/graphs/" + graph
     schema = json.loads((Path(__file__).resolve().parents[1] / "examples/modern/schema.json").read_text())
+    for group in ("vertices", "edges"):
+        for mapping in schema[group].values():
+            mapping["database"] = os.environ.get("GRAPH_PHASE2_DATABASE", "graph_demo")
     draft = {"baseVersion": 0, "schema": schema, "editor": {"vertices": {}, "edges": {}}}
     request(0, base + "/draft", "PUT", {"expectedRevision": 0, "content": draft})
     publication = str(uuid.uuid4())

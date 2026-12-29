@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -12,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ResultShapeTest {
     @Test
     void read_identityChild_sharesPrimaryIdentityAndKeepsMappedProperties() throws Exception {
-        var primary = new Schema.Mapping("messages", "id", null, null, null, null, Map.of("id", "id"));
-        var child = new Schema.Mapping("comments", "id", null, null, null, null, Map.of("content", "content"));
+        var primary = GraphFixtures.mapping("messages", "id", null, null, null, null, Map.of("id", "id"));
+        var child = GraphFixtures.mapping("comments", "id", null, null, null, null, Map.of("content", "content"));
         var schema = Schema.validate(new Schema(Map.of("Message", primary, "Comment", child), Map.of(), Map.of("Comment", "Message")));
         var element = new ResultShape.Element(schema, false, List.of(new ResultShape.ElementType("Comment", child)));
         var vertex = (GraphValue.Vertex) element.read(List.of("Comment", 42L, "回复"), 0);

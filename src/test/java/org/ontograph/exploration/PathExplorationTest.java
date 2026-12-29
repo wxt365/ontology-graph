@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigInteger;
 import java.sql.SQLException;
 import java.util.*;
@@ -16,9 +17,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PathExplorationTest {
     Schema schema() {
-        var parent = new Schema.Mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
-        var child = new Schema.Mapping("members", null, null, null, null, null, Map.of("display", "name"), parent.idColumns(), null, null);
-        var edge = new Schema.Mapping("rel", "id", "P", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
+        var parent = GraphFixtures.mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null);
+        var child = GraphFixtures.mapping("members", null, null, null, null, null, Map.of("display", "name"), parent.idColumns(), null, null);
+        var edge = GraphFixtures.mapping("rel", "id", "P", "P", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
         return new Schema(Map.of("P", parent, "C", child), Map.of("R", edge), Map.of("C", "P"));
     }
 
@@ -33,8 +34,8 @@ class PathExplorationTest {
     @Test
     void seed_hiddenCompositeKeysAndParentMembership_areNativeBoundAndLimited() throws Exception {
         var target = ElementLookup.decode("example", schema(), id(), "C");
-        var plan = PathExploration.seed(schema(), target, Map.of("members", Map.of("site", "varchar(32)", "id", "largeint")));
-        assertTrue(plan.sql().contains("JOIN `people` p ON v.`site` = p.`site` AND v.`id` = p.`id`"));
+        var plan = PathExploration.seed(schema(), target, Map.of("internal.graph_demo.members", Map.of("site", "varchar(32)", "id", "largeint")));
+        assertTrue(plan.sql().contains("JOIN `internal`.`graph_demo`.`people` p ON v.`site` = p.`site` AND v.`id` = p.`id`"));
         assertTrue(plan.sql().endsWith("LIMIT 2"));
         assertFalse(plan.sql().contains("CAST("));
         assertFalse(plan.sql().contains("图"));
@@ -57,7 +58,7 @@ class PathExplorationTest {
     @Test
     void read_missingAndDuplicateSeed_areDistinctFromOrdinaryUnreachable() throws Exception {
         var request = PathExploration.prepare("example", schema(), id(), null, id(), null, NeighborExpansion.Direction.OUT, List.of("R"), 0);
-        var columns = Map.of("people", Map.of("site", "varchar(32)", "id", "largeint"));
+        var columns = Map.of("internal.graph_demo.people", Map.of("site", "varchar(32)", "id", "largeint"));
         assertThrows(ElementLookup.NotFound.class, () -> PathExploration.read(request, columns, plan -> List.of(), new QueryCancellation(), ShortestPathLimits.DEFAULT));
         var key = new GraphKey.Tuple(List.of("图:;", "170141183460469231731687303715884105727"));
         assertThrows(SQLException.class, () -> PathExploration.read(request, columns, plan -> List.of(List.of(key), List.of(key)), new QueryCancellation(), ShortestPathLimits.DEFAULT));

@@ -100,3 +100,21 @@
     grid-column: 1 / -1;
   }
 }
+
+.source-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin-block: 8px 16px;
+}
+.source-picker label {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 22rem;
+  margin: 0;
+}
+.source-picker select {
+  width: 100%;
+  text-overflow: ellipsis;
+}

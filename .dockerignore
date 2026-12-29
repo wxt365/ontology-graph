@@ -1,0 +1,5 @@
+**
+!LICENSE
+!target/
+target/**
+!target/doris-graph-*.jar

@@ -89,7 +89,7 @@ public final class WeightedShortestPathProcedure {
     public static String weightType(Schema schema, Options options, Map<String, Map<String, String>> columns) {
         var edge = schema.edges().get(options.relationshipType());
         String column = edge.properties().get(options.weightProperty());
-        String type = columns.get(edge.table()).get(column).toLowerCase(Locale.ROOT).replace(" ", "");
+        String type = columns.get(edge.source().key()).get(column).toLowerCase(Locale.ROOT).replace(" ", "");
         if (type.matches("(tinyint|smallint|int|integer|bigint|largeint)(\\(\\d+\\))?")) return type;
         if (type.matches("decimal(v2|v3)?\\(\\d+,\\d+\\)")) {
             int precision = Integer.parseInt(type.substring(type.indexOf('(') + 1, type.indexOf(',')));

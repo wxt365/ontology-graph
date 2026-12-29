@@ -99,10 +99,13 @@ public class WorkbenchService {
     }
 
     public WorkbenchDocuments.Document<WorkbenchDocuments.Draft> draft(String graph) throws IOException {
-        return store.draft(graph);
+        var document = store.draft(graph);
+        if (document != null) graphs.checkDraft(document.content());
+        return document;
     }
 
     public WorkbenchDocuments.Document<WorkbenchDocuments.Draft> draft(String graph, long expected, WorkbenchDocuments.Draft content) throws IOException {
+        graphs.checkDraft(content);
         return store.draft(graph, expected, content);
     }
 
@@ -200,11 +203,15 @@ public class WorkbenchService {
      * 原发布标识、冻结模型和提交证据在同一发布服务中核验。
      */
     public WorkbenchDocuments.PublicationIntent prepare(String graph, String id, long draftRevision) throws IOException {
+        var document = store.draft(graph);
+        if (document != null) graphs.checkDraft(document.content());
         return publications.prepare(graph, id, draftRevision);
     }
 
     public WorkbenchDocuments.ModelRevision model(String graph, String id) throws IOException {
-        return publications.model(graph, id);
+        var model = publications.model(graph, id);
+        if (model != null) graphs.checkDraft(model.content());
+        return model;
     }
 
     public SchemaPublication.Result publication(String graph, String id) throws IOException {
@@ -224,7 +231,15 @@ public class WorkbenchService {
     }
 
     public PublicationReview.Result publicationReview(String graph, String id, String digest) throws IOException {
-        return publications.publicationReview(graph, id, digest);
+        var review = publications.publicationReview(graph, id, digest);
+        if (review != null) {
+            var report = review.report();
+            model(graph, report.modelRevision());
+            if (report.currentVersion() > 0) graphs.schemaVersion(graph, report.currentVersion());
+            if (report.expectedVersion() > 0 && report.expectedVersion() != report.currentVersion())
+                graphs.schemaVersion(graph, report.expectedVersion());
+        }
+        return review;
     }
 
     /**
@@ -243,10 +258,13 @@ public class WorkbenchService {
     }
 
     public DraftReviews draftReviews(String graph, long revision) throws IOException {
-        return reviews.draftReviews(graph, revision);
+        var result = reviews.draftReviews(graph, revision);
+        if (result != null && result.modelRevision() != null) model(graph, result.modelRevision());
+        return result;
     }
 
     public DraftReviews modelReviews(String graph, String id) throws IOException {
+        model(graph, id);
         return reviews.modelReviews(graph, id);
     }
 

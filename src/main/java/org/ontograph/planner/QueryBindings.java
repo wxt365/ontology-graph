@@ -111,7 +111,8 @@ final class QueryBindings {
             // 异构分支缺失属性时也记录 null，以便新增该属性后检测口径变化。
             fields.forEach(field -> properties.put(field, mapping.properties().get(field)));
             result.put(label, new Schema.Mapping(mapping.table(), null, mapping.from(), mapping.to(), null, null, properties,
-                    mapping.ids(), mapping.sources().isEmpty() ? null : mapping.sources(), mapping.targets().isEmpty() ? null : mapping.targets()));
+                    mapping.ids(), mapping.sources().isEmpty() ? null : mapping.sources(), mapping.targets().isEmpty() ? null : mapping.targets(),
+                    mapping.catalog(), mapping.database()));
         });
         return result;
     }

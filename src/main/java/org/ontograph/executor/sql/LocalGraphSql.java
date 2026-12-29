@@ -17,7 +17,7 @@ public final class LocalGraphSql {
         var mapping = schema.vertices().get(target.label());
         var ids = KeySql.columns("v", mapping.ids());
         var parameters = new ArrayList<Object>();
-        String sql = "SELECT DISTINCT " + String.join(",", ids) + " FROM " + ident(mapping.table()) + " v WHERE "
+        String sql = "SELECT DISTINCT " + String.join(",", ids) + " FROM " + mapping.source().sql() + " v WHERE "
                 + KeySql.in(ids, keys, parameters) + " AND " + member(schema, target.label(), ids, "m")
                 + " LIMIT " + (keys.size() + 1);
         return plan(sql, parameters, new ResultShape.Key(ids.size()));
@@ -54,7 +54,7 @@ public final class LocalGraphSql {
         if (parts.isEmpty()) {
             var mapping = schema.vertices().get(domain);
             parts.add("SELECT " + projection(KeySql.columns("z", mapping.ids())) + " FROM "
-                    + ident(mapping.table()) + " z WHERE 1=0");
+                    + mapping.source().sql() + " z WHERE 1=0");
         }
         // UNION默认DISTINCT；外层再去重，覆盖单分支和平行边。
         int width = schema.vertices().get(domain).ids().size();
@@ -68,7 +68,7 @@ public final class LocalGraphSql {
                                        List<Object> parameters) throws SQLException {
         var from = KeySql.columns("e", reverse ? edge.targets() : edge.sources());
         var to = KeySql.columns("e", reverse ? edge.sources() : edge.targets());
-        return "SELECT " + projection(to) + " FROM " + ident(edge.table()) + " e WHERE "
+        return "SELECT " + projection(to) + " FROM " + edge.source().sql() + " e WHERE "
                 + KeySql.in(from, List.of(key), parameters)
                 + " AND " + KeySql.present(KeySql.columns("e", edge.ids()))
                 + " AND " + member(schema, reverse ? edge.to() : edge.from(), from, "s")
@@ -84,7 +84,7 @@ public final class LocalGraphSql {
         var columns = new ArrayList<String>(ids);
         columns.addAll(from); columns.addAll(to);
         var parameters = new ArrayList<Object>();
-        String sql = "SELECT DISTINCT " + String.join(",", columns) + " FROM " + ident(edge.table()) + " e WHERE "
+        String sql = "SELECT DISTINCT " + String.join(",", columns) + " FROM " + edge.source().sql() + " e WHERE "
                 + KeySql.in(from, sources, parameters) + " AND " + KeySql.in(to, targets, parameters)
                 + " AND " + KeySql.present(ids)
                 + " AND " + member(schema, edge.from(), from, "s")
@@ -111,7 +111,7 @@ public final class LocalGraphSql {
     }
 
     private static String exists(Schema.Mapping mapping, List<String> keys, String alias) {
-        return "EXISTS (SELECT 1 FROM " + ident(mapping.table()) + " " + alias + " WHERE "
+        return "EXISTS (SELECT 1 FROM " + mapping.source().sql() + " " + alias + " WHERE "
                 + KeySql.equal(KeySql.columns(alias, mapping.ids()), keys) + ")";
     }
 }

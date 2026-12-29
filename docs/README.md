@@ -50,6 +50,7 @@ git diff --cached --name-status
 - [后端包结构与职责](architecture/backend-packages.md)
 - [编译器职责与行为合同](architecture/compiler-structure.md)
 - [Doris扫描原生投影去重](architecture/doris-scan-projections.md)
+- [同一 Doris 实例的多库与跨 Catalog 图映射设计](architecture/doris-multi-database.md)
 - [前端会话与工作流](architecture/frontend-workflows.md)
 - [阶段三：图算法与关系分析](architecture/graph-algorithm-scope.md)
 - [图服务门面与领域协作者](architecture/graph-service-structure.md)
@@ -76,6 +77,7 @@ git diff --cached --name-status
 ### 从表建图与发布
 
 - [从 Doris 表建立图映射](usage/source-mapping-builder.md)
+- [同一 Doris 实例多库建图及 JDBC Catalog 接入](usage/doris-multi-database.md)
 - [独立逻辑模型、稳定标识与未完成草稿](usage/logical-model.md)
 - [复合身份键与发布校验](usage/composite-keys.md)
 - [草稿校验、样例预览与数据质量](usage/draft-review.md)
@@ -145,6 +147,7 @@ git diff --cached --name-status
 ## 测试与验收
 
 - [统一检查入口](testing/checks.md)
+- [同一 Doris 实例多库与跨 Catalog 验收方案及结果](testing/doris-multi-database.md)
 - [慢客户端与 Doris 连接故障验收](testing/fault-injection-acceptance.md)
 - [LDBC SNB Interactive v1 只读验收方案](testing/ldbc-snb-v1-acceptance.md)
 - [多起点影响范围静态夹具](testing/multi-source-reachability-cases.json)

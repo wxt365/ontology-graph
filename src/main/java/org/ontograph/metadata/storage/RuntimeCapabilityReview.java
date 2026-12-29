@@ -184,10 +184,21 @@ public final class RuntimeCapabilityReview {
             var fields = new HashSet<String>();
             if (node == null || !node.isObject()) throw new IOException();
             node.fieldNames().forEachRemaining(fields::add);
+            int format = node.path("format").asInt();
+            if (format == 2) {
+                var mapping = node.path("mappingCapabilities");
+                if (!fields.remove("mappingCapabilities") || !mapping.isArray() || mapping.size() > 128)
+                    throw new IOException();
+                var unique = new HashSet<String>();
+                for (var item : mapping) {
+                    if (!item.isTextual() || !item.textValue().matches("[a-z][a-zA-Z0-9]{0,63}")
+                            || !unique.add(item.textValue())) throw new IOException();
+                }
+            }
             if (!fields.equals(Set.of("format", "instanceId", "clustered", "node", "configuredNodes",
                     "state", "readerCapabilities"))
                     || !node.get("format").isIntegralNumber() || !node.get("format").canConvertToInt()
-                    || node.get("format").intValue() != 1
+                    || (format != 1 && format != 2)
                     || !node.get("clustered").isBoolean() || !node.get("instanceId").isTextual()
                     || !node.get("state").isTextual() || !node.get("readerCapabilities").isArray()
                     || !node.get("configuredNodes").isArray() || node.get("configuredNodes").size() > 256

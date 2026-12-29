@@ -174,7 +174,7 @@ class QueryMetricsTest {
                         "kind", Set.of("seeds", "states", "layers", "neighbors", "candidates"),
                         "operation", Set.of("publish", "publish_model", "prepare_publication", "rollback",
                                 "draft_inspect", "draft_quality", "quality_check", "catalog_tables",
-                                "catalog_columns", "publication_review"));
+                                "catalog_columns", "publication_review", "source_access"));
                 assertTrue(meter.getId().getTags().stream().allMatch(tag -> allowed.containsKey(tag.getKey()) && allowed.get(tag.getKey()).contains(tag.getValue())));
                 assertFalse(meter.getId().toString().contains(secret));
             }

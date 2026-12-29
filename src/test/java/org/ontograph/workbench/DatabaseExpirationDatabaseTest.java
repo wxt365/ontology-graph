@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -48,7 +49,7 @@ class DatabaseExpirationDatabaseTest {
         clear();
         fixture = DatabaseExpirationTest.fixture(root);
         support.database.freeze(TOKEN);
-        MetadataSnapshots.importDatabase(support.database, fixture.source(), TOKEN);
+        MetadataReaderFloorDatabaseTest.seedVersionTwo(support, fixture);
     }
 
     @AfterEach
@@ -70,7 +71,7 @@ class DatabaseExpirationDatabaseTest {
 
     private MetadataSnapshots.ExpirationResult apply(MetadataDatabase database) throws IOException {
         return MetadataSnapshots.expireDatabase(database, fixture.source(), fixture.planFile(), TOKEN,
-                fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY));
+                fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY));
     }
 
     private ExpirationRecovery.Assessment review(MetadataDatabase database) throws IOException {
@@ -128,7 +129,7 @@ class DatabaseExpirationDatabaseTest {
         var before = support.database.snapshot(TOKEN);
         assertThrows(IllegalStateException.class, () -> MetadataSnapshots.expireDatabase(support.database,
                 fixture.source(), fixture.planFile(), UUID.randomUUID().toString(), fixture.digest(),
-                Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         assertThrows(IOException.class, () -> MetadataSnapshots.expireDatabase(support.database,
                 fixture.source(), fixture.planFile(), TOKEN, fixture.digest(), Set.of()));
         support.database.thaw(TOKEN);

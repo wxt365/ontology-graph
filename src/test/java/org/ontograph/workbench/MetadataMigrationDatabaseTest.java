@@ -28,6 +28,7 @@ class MetadataMigrationDatabaseTest {
     void open() throws Exception {
         support = new MetadataTestSupport();
         clear();
+        MetadataReaderFloorDatabaseTest.installFloorTable(support);
     }
 
     @AfterEach
@@ -41,6 +42,8 @@ class MetadataMigrationDatabaseTest {
 
     void clear() throws Exception {
         try (var connection = support.pool.getConnection(); var stmt = connection.createStatement()) {
+            stmt.executeUpdate("UPDATE og_metadata_version SET version=2 WHERE singleton_id=1");
+            stmt.executeUpdate("DROP TABLE IF EXISTS og_metadata_reader_floor");
             stmt.executeUpdate("DELETE FROM og_metadata_document");
             stmt.executeUpdate("DELETE FROM og_metadata_graph");
             stmt.executeUpdate("UPDATE og_metadata_maintenance SET frozen_token=NULL WHERE singleton_id=1");
@@ -55,8 +58,11 @@ class MetadataMigrationDatabaseTest {
         var source = MetadataSnapshots.exportFile(f.state(), bundle, token);
         var db = support.database;
         db.freeze(token);
-        assertEquals(source, MetadataSnapshots.importDatabase(db, bundle, token));
-        assertEquals(source, MetadataSnapshots.importDatabase(db, bundle, token));
+        var approval = SnapshotImportAdmissionTest.approval(bundle);
+        assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(db, bundle, token, approval));
+        db.enableReaderFloor(token, SourceRef.CAPABILITY);
+        assertEquals(source, MetadataSnapshots.importDatabase(db, bundle, token, approval));
+        assertEquals(source, MetadataSnapshots.importDatabase(db, bundle, token, approval));
         try (var second = new MetadataTestSupport()) {
             var mappings = new MappingStore(root.resolve("unused"), new ObjectMapper(), second.database);
             assertEquals(1, mappings.current(MetadataMigrationTest.GRAPH).version());
@@ -69,10 +75,10 @@ class MetadataMigrationDatabaseTest {
             Path reverse = root.resolve("reverse");
             MetadataSnapshots.exportDatabase(db, reverse, token);
             Path restored = root.resolve("restored");
-            MetadataSnapshots.importFile(reverse, restored, token);
+            MetadataSnapshots.importFile(reverse, restored, token, SnapshotImportAdmissionTest.approval(reverse));
             assertEquals(3, new WorkbenchStore(restored, new ObjectMapper()).draft(MetadataMigrationTest.GRAPH).revision());
             // 新写入后不能用旧备份覆盖；失败后仍保留完整的新修订。
-            assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(db, bundle, token));
+            assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(db, bundle, token, approval));
             assertEquals(3, wb.draft(MetadataMigrationTest.GRAPH).revision());
         }
     }
@@ -128,6 +134,9 @@ class MetadataMigrationDatabaseTest {
         var approval = SnapshotImportAdmissionTest.approval(fixture.bundle());
         var db = support.database;
         assertThrows(IOException.class, () -> MetadataSnapshots.importDatabase(db, fixture.bundle(), token));
+        db.freeze(token);
+        db.enableReaderFloor(token, SourceRef.CAPABILITY);
+        db.thaw(token);
         assertThrows(IllegalStateException.class,
                 () -> MetadataSnapshots.importDatabase(db, fixture.bundle(), token, approval));
         db.freeze(token);
@@ -157,6 +166,7 @@ class MetadataMigrationDatabaseTest {
         var approval = SnapshotImportAdmissionTest.approval(fixture.bundle());
         var db = support.database;
         db.freeze(token);
+        db.enableReaderFloor(token, SourceRef.CAPABILITY);
         assertThrows(IllegalStateException.class, () -> MetadataSnapshots.importDatabase(
                 db, fixture.bundle(), UUID.randomUUID().toString(), approval));
         assertTrue(db.snapshot(token).isEmpty());

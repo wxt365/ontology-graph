@@ -1,5 +1,6 @@
 package org.ontograph.observability;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -49,7 +50,7 @@ class ExecutionObservationDorisTest {
             try (var server = start(url)) {
                 var service = server.getBean(GraphService.class);
                 var registry = server.getBean(MeterRegistry.class);
-                var published = service.publish("private-graph", Schema.load(Path.of("examples/modern/schema.json")));
+                var published = service.publish("private-graph", GraphFixtures.load(Path.of("examples/modern/schema.json")));
                 service.query(published, "MATCH (n:person {name:$value}) RETURN n.name", Map.of("value", "marko"));
                 assertThrows(IllegalArgumentException.class, () -> service.query(published, "CREATE (n)", Map.of()));
                 service.query(published, "MATCH p=(a:person {name:'marko'})-[:knows*1..2]->(b:person) RETURN p", Map.of());
@@ -93,7 +94,7 @@ class ExecutionObservationDorisTest {
             try (var server = start(url); var executor = Executors.newSingleThreadExecutor()) {
                 var service = server.getBean(GraphService.class);
                 var registry = server.getBean(MeterRegistry.class);
-                var published = service.publish("private-graph", new Schema(Map.of("V", new Schema.Mapping(view, "id", null, null, null, null, Map.of("pause", "pause"))), Map.of()));
+                var published = service.publish("private-graph", new Schema(Map.of("V", GraphFixtures.mapping(view, "id", null, null, null, null, Map.of("pause", "pause"))), Map.of()));
                 var token = new QueryCancellation();
                 try {
                     var pending = executor.submit(() -> service.query(published, "MATCH (n:V) RETURN n.pause", Map.of(), token));
@@ -118,7 +119,7 @@ class ExecutionObservationDorisTest {
                     assertEquals(0, registry.get("ontograph.doris.cancellations.active").gauge().value());
                     assertEquals(1, registry.get("ontograph.doris.cancellations.requested").counter().count());
                     assertTrue(registry.get("ontograph.doris.cancellations.attempts").counter().count() >= 1);
-                    var fast = service.publish("fast", Schema.load(Path.of("examples/modern/schema.json")));
+                    var fast = service.publish("fast", GraphFixtures.load(Path.of("examples/modern/schema.json")));
                     assertEquals(4, ((Number) service.query(fast, "MATCH (n:person) RETURN count(*)", Map.of()).rows().getFirst().getFirst()).intValue());
                     assertEquals(0, server.getBean(HikariDataSource.class).getHikariPoolMXBean().getActiveConnections());
                 } finally {

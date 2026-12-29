@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
@@ -24,7 +25,8 @@ class LogicalModelTest {
 
     static LogicalModel.Element vertex(String name) {
         return new LogicalModel.Element(new LogicalModel.Details(name, "人员", "说明", "#126e65", 120.0, 180.0), "people", List.of("person_id"),
-                Map.of(id(3), new LogicalModel.Property("name", "full_name", "string", "姓名", "", null)), Map.of(), null, null, null, null, null, null, null, null);
+                Map.of(id(3), new LogicalModel.Property("name", "full_name", "string", "姓名", "", null)), Map.of(), null, null, null, null, null, null, null, null,
+                "internal", GraphFixtures.database());
     }
 
     static LogicalModel model() {
@@ -33,7 +35,8 @@ class LogicalModelTest {
 
     static LogicalModel.Element rename(LogicalModel.Element value, String name) {
         return new LogicalModel.Element(new LogicalModel.Details(name, value.details().displayName(), value.details().description(), value.details().color(), value.details().x(), value.details().y()),
-                value.table(), value.idColumns(), value.properties(), value.candidateKeys(), value.selectedKey(), value.from(), value.to(), value.sourceColumns(), value.targetColumns(), value.identityParent(), value.inherits(), value.cardinality());
+                value.table(), value.idColumns(), value.properties(), value.candidateKeys(), value.selectedKey(), value.from(), value.to(), value.sourceColumns(), value.targetColumns(), value.identityParent(), value.inherits(), value.cardinality(),
+                "internal", GraphFixtures.database());
     }
 
     @Test
@@ -58,8 +61,10 @@ class LogicalModelTest {
     void projection_renamedVertexAndProperty_keepsIdsAndReferencesAndSelectedCandidateOrder() throws Exception {
         var original = vertex("P");
         var candidate = new LogicalModel.CandidateKey("业务键", List.of("site", "person_id"));
-        var source = new LogicalModel.Element(original.details(), original.table(), original.idColumns(), original.properties(), Map.of(id(4), candidate), id(4), null, null, null, null, null, null, null);
-        var edge = new LogicalModel.Element(new LogicalModel.Details("R", null, null, null, null, null), "rel", List.of("edge_id"), Map.of(), Map.of(), null, id(1), id(1), List.of("ss", "si"), List.of("ts", "ti"), null, null, "many-to-many");
+        var source = new LogicalModel.Element(original.details(), original.table(), original.idColumns(), original.properties(), Map.of(id(4), candidate), id(4), null, null, null, null, null, null, null,
+                "internal", GraphFixtures.database());
+        var edge = new LogicalModel.Element(new LogicalModel.Details("R", null, null, null, null, null), "rel", List.of("edge_id"), Map.of(), Map.of(), null, id(1), id(1), List.of("ss", "si"), List.of("ts", "ti"), null, null, "many-to-many",
+                "internal", GraphFixtures.database());
         var before = new LogicalModel(1, Map.of(id(1), source), Map.of(id(2), edge));
         var after = new LogicalModel(1, Map.of(id(1), rename(source, "Renamed")), before.edges());
         var first = LogicalModel.project(before);
@@ -78,12 +83,15 @@ class LogicalModelTest {
     @Test
     void projection_inheritanceIsOnlyDeclaration_sharedIdentityRequiresExplicitSettingAndCyclesBlock() {
         var parent = vertex("P");
-        var child = new LogicalModel.Element(new LogicalModel.Details("C", null, null, null, null, null), "members", List.of("person_id"), Map.of(), Map.of(), null, null, null, null, null, null, id(1), null);
+        var child = new LogicalModel.Element(new LogicalModel.Details("C", null, null, null, null, null), "members", List.of("person_id"), Map.of(), Map.of(), null, null, null, null, null, null, id(1), null,
+                "internal", GraphFixtures.database());
         var declaration = new LogicalModel(1, Map.of(id(1), parent, id(2), child), Map.of());
         assertTrue(LogicalModel.project(declaration).schema().identityLabels().isEmpty());
-        var shared = new LogicalModel.Element(child.details(), child.table(), child.idColumns(), child.properties(), child.candidateKeys(), null, null, null, null, null, id(1), id(1), null);
+        var shared = new LogicalModel.Element(child.details(), child.table(), child.idColumns(), child.properties(), child.candidateKeys(), null, null, null, null, null, id(1), id(1), null,
+                "internal", GraphFixtures.database());
         assertEquals(Map.of("C", "P"), LogicalModel.project(new LogicalModel(1, Map.of(id(1), parent, id(2), shared), Map.of())).schema().identityLabels());
-        var cycle = new LogicalModel.Element(parent.details(), parent.table(), parent.idColumns(), parent.properties(), parent.candidateKeys(), null, null, null, null, null, null, id(2), null);
+        var cycle = new LogicalModel.Element(parent.details(), parent.table(), parent.idColumns(), parent.properties(), parent.candidateKeys(), null, null, null, null, null, null, id(2), null,
+                "internal", GraphFixtures.database());
         assertTrue(LogicalModel.project(new LogicalModel(1, Map.of(id(1), cycle, id(2), child), Map.of())).issues().stream().anyMatch(issue -> issue.message().contains("循环")));
     }
 
@@ -97,7 +105,8 @@ class LogicalModelTest {
             });
         var properties = new LinkedHashMap<>(model().vertices().get(id(1)).properties());
         var element = vertex("P");
-        var immutable = new LogicalModel.Element(element.details(), element.table(), element.idColumns(), properties, Map.of(), null, null, null, null, null, null, null, null);
+        var immutable = new LogicalModel.Element(element.details(), element.table(), element.idColumns(), properties, Map.of(), null, null, null, null, null, null, null, null,
+                "internal", GraphFixtures.database());
         properties.clear();
         assertEquals(1, immutable.properties().size());
         assertThrows(UnsupportedOperationException.class, () -> immutable.properties().clear());
@@ -115,7 +124,7 @@ class LogicalModelTest {
         Files.writeString(old, "{\"content\":" + content + ",\"draftRevision\":1,\"id\":\"" + expected + "\"}");
         assertNull(store.model("example", expected).content().logical());
         assertFalse(json.writeValueAsString(new WorkbenchDocuments.PropertyInfo("string", null, null)).contains("enumValues"));
-        String withProperties = "{\"baseVersion\":0,\"editor\":{\"edges\":{},\"vertices\":{\"Person\":{\"cardinality\":null,\"color\":null,\"description\":null,\"displayName\":null,\"properties\":{\"name\":{\"description\":null,\"type\":\"string\",\"unit\":null}},\"x\":null,\"y\":null}}},\"schema\":{\"edges\":{},\"identityLabels\":{},\"vertices\":{\"Person\":{\"dst\":null,\"from\":null,\"id\":\"id\",\"properties\":{\"name\":\"full_name\"},\"src\":null,\"table\":\"people\",\"to\":null}}}}";
+        String withProperties = "{\"baseVersion\":0,\"editor\":{\"edges\":{},\"vertices\":{\"Person\":{\"cardinality\":null,\"color\":null,\"description\":null,\"displayName\":null,\"properties\":{\"name\":{\"description\":null,\"type\":\"string\",\"unit\":null}},\"x\":null,\"y\":null}}},\"schema\":{\"edges\":{},\"identityLabels\":{},\"vertices\":{\"Person\":{\"catalog\":\"internal\",\"database\":\"graph_demo\",\"dst\":null,\"from\":null,\"id\":\"id\",\"properties\":{\"name\":\"full_name\"},\"src\":null,\"table\":\"people\",\"to\":null}}}}";
         String previous = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(("{\"content\":" + withProperties + ",\"draftRevision\":1}").getBytes(StandardCharsets.UTF_8)));
         var other = new WorkbenchStore(state.resolve("properties"), json);
         other.draft("example", 0, json.readValue(withProperties, WorkbenchDocuments.Draft.class));

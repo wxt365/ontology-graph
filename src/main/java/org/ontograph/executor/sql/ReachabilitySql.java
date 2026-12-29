@@ -51,7 +51,7 @@ public final class ReachabilitySql {
         var projections = new ArrayList<>(KeySql.projections(from, "source_id"));
         projections.addAll(KeySql.projections(to, "target_id"));
         var parameters = new ArrayList<Object>();
-        String sql = "SELECT DISTINCT " + String.join(",", projections) + " FROM " + ident(edge.table()) + " e WHERE "
+        String sql = "SELECT DISTINCT " + String.join(",", projections) + " FROM " + edge.source().sql() + " e WHERE "
                 + (both ? "(" + KeySql.in(from, batch, parameters) + " OR " + KeySql.in(to, batch, parameters) + ") AND "
                         : batch == null ? "" : KeySql.in(from, batch, parameters) + " AND ")
                 + KeySql.present(KeySql.columns("e", edge.ids()))
@@ -73,7 +73,7 @@ public final class ReachabilitySql {
     }
 
     private static String exists(Schema.Mapping mapping, List<String> keys, String alias) {
-        return "EXISTS (SELECT 1 FROM " + ident(mapping.table()) + " " + alias + " WHERE "
+        return "EXISTS (SELECT 1 FROM " + mapping.source().sql() + " " + alias + " WHERE "
                 + KeySql.equal(KeySql.columns(alias, mapping.ids()), keys) + ")";
     }
 }

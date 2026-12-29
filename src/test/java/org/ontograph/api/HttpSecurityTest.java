@@ -97,7 +97,7 @@ class HttpSecurityTest {
             var service = context.getBean(GraphService.class);
             var published = published();
             when(service.schema("modern")).thenReturn(Optional.of(published));
-            when(service.publish(eq("modern"), any())).thenReturn(published);
+            when(service.publish(eq("modern"), any(), eq(0L))).thenReturn(published);
             when(service.query(eq(published), any(), any(), any(), anyString())).thenReturn(new GraphService.Result(1, List.of("n"), List.of(List.of(1)), false));
             when(service.checkQuality(eq(published), any())).thenReturn(new QualityCheckResponse(1, true, true, 1, 1, 1, List.of()));
             var mvc = mvc(context);
@@ -105,7 +105,7 @@ class HttpSecurityTest {
             for (int i = 0; i < 3; i++)
                 mvc.perform(get("/graphs/modern/schema").header(HttpHeaders.AUTHORIZATION, credentials)).andExpect(status().isOk())
                         .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
-            mvc.perform(put("/graphs/modern/schema").header(HttpHeaders.AUTHORIZATION, credentials).contentType("application/json")
+            mvc.perform(put("/graphs/modern/schema?expectedVersion=0").header(HttpHeaders.AUTHORIZATION, credentials).contentType("application/json")
                     .content(new ObjectMapper().writeValueAsString(published.schema()))).andExpect(status().isOk());
             mvc.perform(post("/graphs/modern/query").header(HttpHeaders.AUTHORIZATION, credentials).contentType("application/json")
                     .content("{\"cypher\":\"MATCH (n:person) RETURN count(*)\"}")).andExpect(status().isOk());

@@ -161,7 +161,7 @@ final class ShortestPathPlanner {
         }
         var ids = KeySql.columns("", vertex.ids());
         // 至多读取两行即可区分端点不存在、唯一匹配和匹配歧义。
-        return new Plan("SELECT " + String.join(",", ids) + " FROM " + ident(vertex.table()) + " WHERE " + String.join(" AND ", predicates)
+        return new Plan("SELECT " + String.join(",", ids) + " FROM " + vertex.source().sql() + " WHERE " + String.join(" AND ", predicates)
                 + " AND " + KeySql.present(ids) + " LIMIT 2", List.copyOf(values), new ResultShape(List.of(new ResultShape.Key(ids.size()))));
     }
 

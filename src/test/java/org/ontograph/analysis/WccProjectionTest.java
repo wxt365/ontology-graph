@@ -1,5 +1,6 @@
 package org.ontograph.analysis;
 
+import org.ontograph.GraphFixtures;
 import java.util.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,9 +20,9 @@ class WccProjectionTest {
                 input.replace("9007199254740993", "0"), input.replace("[\"C\"]", "[]"), input.replace("[\"R\"]", "[\"R\",\"R\"]"),
                 input.replace("[\"R\"]", "null"), input.replace("}", ",\"unknown\":1}")))
             assertThrows(Exception.class, () -> json.readValue(invalid, WccProjection.class));
-        var primary = new Schema.Mapping("people", "id", null, null, null, null, Map.of("name", "name"));
-        var schema = new Schema(Map.of("P", primary, "C", new Schema.Mapping("members", "id", null, null, null, null, Map.of()), "Other", primary),
-                Map.of("R", new Schema.Mapping("links", "id", "C", "P", "src", "dst", Map.of("cost", "cost"))), Map.of("C", "P"));
+        var primary = GraphFixtures.mapping("people", "id", null, null, null, null, Map.of("name", "name"));
+        var schema = new Schema(Map.of("P", primary, "C", GraphFixtures.mapping("members", "id", null, null, null, null, Map.of()), "Other", primary),
+                Map.of("R", GraphFixtures.mapping("links", "id", "C", "P", "src", "dst", Map.of("cost", "cost"))), Map.of("C", "P"));
         var selected = projection.bindings(schema);
         var isolated = new WccProjection(1, List.of("P"), List.of(), null).bindings(schema);
         assertTrue(isolated.edges().isEmpty());

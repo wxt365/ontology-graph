@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -41,7 +42,7 @@ class ExpirationRecoveryTest {
 
     private void apply(DatabaseExpirationTest.Fixture fixture) throws IOException {
         MetadataSnapshots.expireFile(fixture.state(), fixture.source(), fixture.planFile(), TOKEN,
-                fixture.digest(), Set.of(QueryHistoryMaintenance.CAPABILITY));
+                fixture.digest(), Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY));
     }
 
     @Test

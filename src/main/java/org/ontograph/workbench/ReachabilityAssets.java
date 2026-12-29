@@ -59,7 +59,8 @@ public final class ReachabilityAssets {
         mappings.forEach((label, mapping) -> result.put(label, new Schema.Mapping(mapping.table(), null,
                 mapping.from(), mapping.to(), null, null, Map.of(), mapping.ids(),
                 mapping.sources().isEmpty() ? null : mapping.sources(),
-                mapping.targets().isEmpty() ? null : mapping.targets())));
+                mapping.targets().isEmpty() ? null : mapping.targets(),
+                    mapping.catalog(), mapping.database())));
         return result;
     }
 }

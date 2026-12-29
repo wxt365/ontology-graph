@@ -433,6 +433,7 @@ class Lab:
 class ContainerScenario(Scenario):
     def __init__(self, lab):
         self.lab = lab
+        self.database = lab.database
         self.urls = {key: lab.env["GRAPH_PHASE2_" + key.upper() + "_URL"].rstrip("/")
                      for key in ("a", "b", "c", "entry", "manage_a", "manage_b", "manage_c")}
         self.auth = "Basic " + base64.b64encode((lab.env["GRAPH_PHASE2_HTTP_USER"] + ":" + lab.env["GRAPH_PHASE2_HTTP_PASSWORD"]).encode()).decode()

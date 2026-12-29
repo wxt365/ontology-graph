@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -33,7 +34,7 @@ class PublicationReviewDorisTest {
             http.state = state;
             String root = "/workbench/api/graphs/example/", q = UUID.randomUUID().toString(), id = UUID.randomUUID().toString();
             try (var server = http.start(url)) {
-                var schema = (ObjectNode) json.readTree(Files.readString(Path.of("examples/modern/schema.json")));
+                var schema = (ObjectNode) json.readTree(GraphFixtures.read(Path.of("examples/modern/schema.json")));
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", schema.toString(), true, 200);
                 var query = new QueryAssets.Content("人员姓名", null, "MATCH (n:person) RETURN n.name", Map.of());
                 for (int i = 0; i < 2; i++)

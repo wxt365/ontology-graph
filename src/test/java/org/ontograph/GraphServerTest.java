@@ -55,9 +55,9 @@ class GraphServerTest {
                     new TrailEdge("loop", "v1", "v1"), new TrailEdge("parallel", "v1", "v4"),
                     new TrailEdge("back", "v4", "v1"), new TrailEdge("deep1", "v4", "v6"),
                     new TrailEdge("deep2", "v6", "v7"), new TrailEdge("deep3", "v7", "v8"));
-            String mapping = Files.readString(Path.of("examples/modern/schema.json"));
+            String mapping = GraphFixtures.read(Path.of("examples/modern/schema.json"));
             try (var server = start(url)) {
-                request(server, "PUT", "modern/schema", mapping, 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", mapping, 200);
                 for (String direction : List.of("OUT", "IN", "BOTH")) {
                     String pattern = direction.equals("IN") ? "<-[r:knows*0..4]-" : direction.equals("OUT") ? "-[r:knows*0..4]->" : "-[r:knows*0..4]-";
                     String query = "MATCH p=(a:person {name:'marko'})" + pattern + "(b:person) RETURN p,r,length(p) AS hops";
@@ -162,10 +162,10 @@ class GraphServerTest {
             setup.execute("CREATE TABLE big_edge (id BIGINT NOT NULL,src LARGEINT,dst LARGEINT) UNIQUE KEY(id)" + properties);
             setup.execute("INSERT INTO big_vertex VALUES (9223372036854775808,'a'),(9223372036854775809,'b'),(9223372036854775810,'c')");
             setup.execute("INSERT INTO big_edge VALUES (1,9223372036854775808,9223372036854775809),(2,9223372036854775809,9223372036854775810)");
-            var mapping = new Schema(Map.of("N", new Schema.Mapping("big_vertex", "id", null, null, null, null, Map.of("name", "name"))),
-                    Map.of("R", new Schema.Mapping("big_edge", "id", "N", "N", "src", "dst", Map.of())));
+            var mapping = new Schema(Map.of("N", GraphFixtures.mapping("big_vertex", "id", null, null, null, null, Map.of("name", "name"))),
+                    Map.of("R", GraphFixtures.mapping("big_edge", "id", "N", "N", "src", "dst", Map.of())));
             try (var server = start(url, "--graph.traversal.batch-size=1")) {
-                request(server, "PUT", "numbers/schema", json.writeValueAsString(mapping), 200);
+                request(server, "PUT", "numbers/schema?expectedVersion=0", json.writeValueAsString(mapping), 200);
                 String query = "MATCH p=(a:N {name:'a'})-[:R*2]->(b:N) RETURN p,b.name";
                 var rows = request(server, "POST", "numbers/query", json.writeValueAsString(Map.of("cypher", query)), 200).get("rows");
                 assertEquals(1, rows.size());
@@ -189,7 +189,7 @@ class GraphServerTest {
                     new TrailEdge("back", "v4", "v1"), new TrailEdge("deep", "v4", "v6"),
                     new TrailEdge("tail", "v6", "v2"), new TrailEdge("close", "v2", "v1"));
             try (var server = start(url, "--graph.traversal.batch-size=1")) {
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 String mixed = "MATCH p=(a:person {name:'marko'})-[r:knows*0..2]->(b:person {name:'josh'})"
                         + "-[e:created]->(c:software) WHERE e.weight >= 0.4 RETURN p,r,e,b,c,length(p) AS hops ORDER BY c.name";
                 var rows = request(server, "POST", "modern/query", json.writeValueAsString(Map.of("cypher", mixed)), 200).get("rows");
@@ -289,7 +289,7 @@ class GraphServerTest {
                     right.add(path.edges.subList(split, path.edges.size()));
                 }
             try (var server = start(url)) {
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 String pattern = "MATCH p=(a:person {name:'marko'})-[r:knows*0..2]->(b:person)-[s:knows*0..2]->(c:person) ";
                 String query = pattern + "RETURN count(p),count(DISTINCT p),count(DISTINCT r),count(DISTINCT s)";
                 var counts = request(server, "POST", "modern/query", json.writeValueAsString(Map.of("cypher", query)), 200).at("/rows/0");
@@ -323,7 +323,7 @@ class GraphServerTest {
             setup.execute("INSERT INTO people VALUES ('null1','nullable',NULL)");
             setup.execute("INSERT INTO knows VALUES ('parallel','v1','v4',1.0)");
             try (var server = start(url)) {
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 var cases = List.of(
                         List.of("MATCH (n:person {name:'marko'}) WHERE n.age=29 OR n.age IS NULL RETURN n.name", "[[\"marko\"]]"),
                         List.of("MATCH (n:person) WHERE NOT n.age > 30 RETURN n.name ORDER BY n.name", "[[\"marko\"],[\"vadas\"]]"),
@@ -364,7 +364,7 @@ class GraphServerTest {
             for (String command : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
                 if (!command.isBlank()) setup.execute(command);
             try (var proxy = new FaultProxy(url); var server = startThroughProxy(proxy.jdbcUrl(url))) {
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 var pool = server.getBean(HikariDataSource.class);
                 int managementPort = server.getEnvironment().getRequiredProperty("local.management.port", Integer.class);
                 try (var driver = GraphDatabase.driver("bolt://127.0.0.1:" + server.getBean(BoltServer.class).port(), AuthTokens.none());
@@ -401,7 +401,7 @@ class GraphServerTest {
                 if (!command.isBlank()) setup.execute(command);
             String marker = "fault_sleep_" + UUID.randomUUID().toString().replace("-", "");
             setup.execute("CREATE VIEW " + marker + " AS SELECT person_id,full_name,age+CAST(SLEEP(15) AS INT) AS age FROM people");
-            var mapping = (ObjectNode) json.readTree(Files.readString(Path.of("examples/modern/schema.json")));
+            var mapping = (ObjectNode) json.readTree(GraphFixtures.read(Path.of("examples/modern/schema.json")));
             ((ObjectNode) mapping.at("/vertices/person")).put("table", marker);
             var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(QueryCancellation.class);
             var errors = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
@@ -410,7 +410,7 @@ class GraphServerTest {
                 // Spring 启动会重新配置日志，采集器必须在上下文初始化完成后挂载。
                 errors.start();
                 logger.addAppender(errors);
-                request(server, "PUT", "modern/schema", mapping.toString(), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", mapping.toString(), 200);
                 var pool = server.getBean(HikariDataSource.class);
                 var registry = server.getBean(io.micrometer.core.instrument.MeterRegistry.class);
                 try (var client = new org.ontograph.bolt.RawBoltClient(server.getBean(BoltServer.class).port())) {
@@ -506,7 +506,7 @@ class GraphServerTest {
                 var mainHealth = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"
                         + server.getWebServer().getPort() + "/actuator/health")).GET().build(), HttpResponse.BodyHandlers.ofString());
                 assertEquals(404, mainHealth.statusCode());
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 request(server, "POST", "modern/query", "{\"cypher\":\"MATCH (n:person) RETURN n.name\"}", 200);
                 request(server, "POST", "modern/query", "{\"cypher\":\"CREATE (n)\"}", 400);
                 try (var driver = GraphDatabase.driver("bolt://127.0.0.1:" + server.getBean(BoltServer.class).port(), AuthTokens.none());
@@ -561,14 +561,14 @@ class GraphServerTest {
             setup.execute("INSERT INTO software VALUES ('v1','sameID','java')");
             setup.execute("CREATE VIEW people_graph AS SELECT *, CAST('2000-01-02' AS DATE) born, "
                     + "CAST('12345678901234567890.1234' AS DECIMAL(30,4)) amount FROM people");
-            var mapping = (ObjectNode) json.readTree(Files.readString(Path.of("examples/modern/schema.json")));
+            var mapping = (ObjectNode) json.readTree(GraphFixtures.read(Path.of("examples/modern/schema.json")));
             ((ObjectNode) mapping.at("/vertices/person")).put("table", "people_graph");
             ((ObjectNode) mapping.at("/vertices/person/properties")).put("born", "born").put("amount", "amount");
             ((ObjectNode) mapping.at("/vertices/software/properties")).put("age", "lang");
             String markoId;
             try (var server = start(url)) {
-                assertFalse(request(server, "PUT", "modern/schema", mapping.toString(), 200).has("graph"));
-                request(server, "PUT", "other/schema", mapping.toString(), 200);
+                assertFalse(request(server, "PUT", "modern/schema?expectedVersion=0", mapping.toString(), 200).has("graph"));
+                request(server, "PUT", "other/schema?expectedVersion=0", mapping.toString(), 200);
                 String body = json.writeValueAsString(Map.of("cypher",
                         "MATCH (n:person {name:'marko'}) RETURN n AS node,n.age AS age"));
                 var http = request(server, "POST", "modern/query", body, 200);
@@ -644,7 +644,7 @@ class GraphServerTest {
         withDatabase((url, setup) -> {
             for (String command : Files.readString(Path.of("examples/modern/doris.sql")).split(";"))
                 if (!command.isBlank()) setup.execute(command);
-            String mapping = Files.readString(Path.of("examples/modern/schema.json"));
+            String mapping = GraphFixtures.read(Path.of("examples/modern/schema.json"));
             String query = json.writeValueAsString(Map.of(
                     "cypher", "MATCH (:person {name:$name})-[:knows]->(p:person) RETURN p.name AS friend ORDER BY p.name",
                     "parameters", Map.of("name", "marko")));
@@ -657,17 +657,17 @@ class GraphServerTest {
                 assertEquals("GRAPH_NOT_FOUND", request(server, "POST", "modern/query", query, 404).get("code").asText());
                 assertEquals("ROUTE_NOT_FOUND", request(server, "GET", "invalid.name/schema", "", 404).get("code").asText());
                 assertEquals("METHOD_NOT_ALLOWED", request(server, "GET", "modern/query", "", 405).get("code").asText());
-                assertEquals("INVALID_JSON", request(server, "PUT", "modern/schema", "{", 400).get("code").asText());
-                assertEquals("BODY_TOO_LARGE", request(server, "PUT", "modern/schema", " ".repeat(1024 * 1024 + 1), 413)
+                assertEquals("INVALID_JSON", request(server, "PUT", "modern/schema?expectedVersion=0", "{", 400).get("code").asText());
+                assertEquals("BODY_TOO_LARGE", request(server, "PUT", "modern/schema?expectedVersion=0", " ".repeat(1024 * 1024 + 1), 413)
                         .get("code").asText());
-                assertEquals(1, request(server, "PUT", "modern/schema", mapping, 200).get("version").asInt());
-                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema",
+                assertEquals(1, request(server, "PUT", "modern/schema?expectedVersion=0", mapping, 200).get("version").asInt());
+                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema?expectedVersion=1",
                         mapping.replace("\"id\":\"person_id\"", "\"id\":null"), 400).get("code").asText());
-                assertEquals("INVALID_JSON", request(server, "PUT", "modern/schema",
+                assertEquals("INVALID_JSON", request(server, "PUT", "modern/schema?expectedVersion=1",
                         mapping.replace("\"table\":\"people\"", "\"table\":123"), 400).get("code").asText());
-                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema",
+                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema?expectedVersion=1",
                         mapping.replace("full_name", "missing_column"), 400).get("code").asText());
-                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema",
+                assertEquals("INVALID_SCHEMA", request(server, "PUT", "modern/schema?expectedVersion=1",
                         mapping.replace("source_id", "weight"), 400).get("code").asText());
                 assertEquals("INVALID_QUERY", request(server, "POST", "modern/query",
                         "{\"cypher\":\"MATCH (p:person {name:$missing}) RETURN p.name\"}", 400).get("code").asText());
@@ -691,7 +691,7 @@ class GraphServerTest {
                     assertEquals(4L, session.run("MATCH (p:person) RETURN count(p) AS total")
                             .single().get("total").asLong());
                 }
-                assertEquals(2, request(server, "PUT", "modern/schema", mapping, 200).get("version").asInt());
+                assertEquals(2, request(server, "PUT", "modern/schema?expectedVersion=1", mapping, 200).get("version").asInt());
                 assertEquals(0, pool.getHikariPoolMXBean().getActiveConnections());
             }
             try (var restarted = start(url)) {
@@ -709,7 +709,7 @@ class GraphServerTest {
             loadLdbc(fixture.resolve("postgres/test-data"), setup);
             // 该小数据集不足默认100000行，显式降低配置以继续验证截断，而非依赖旧默认值。
             try (var server = start(url, "--graph.query.max-result-rows=500")) {
-                request(server, "PUT", "snb/schema", Files.readString(Path.of("examples/ldbc/schema.json")), 200);
+                request(server, "PUT", "snb/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/ldbc/schema.json")), 200);
                 var cases = json.readTree(Files.readString(Path.of("docs/testing/ldbc-snb-v1-expected.json"))).get("cases");
                 int verified = 0;
                 for (var test : cases) {
@@ -757,7 +757,7 @@ class GraphServerTest {
                     + "path = shortestPath((a)-[:knows*]-(b)) "
                     + "RETURN CASE path IS NULL WHEN true THEN -1 ELSE length(path) END AS distance";
             try (var server = start(url)) {
-                request(server, "PUT", "modern/schema", Files.readString(Path.of("examples/modern/schema.json")), 200);
+                request(server, "PUT", "modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), 200);
                 for (var expected : Map.of("tail", "[[4]]", "vadas", "[[0]]", "absent", "[]").entrySet()) {
                     String body = json.writeValueAsString(Map.of("cypher", cypher,
                             "parameters", Map.of("start", "vadas", "finish", expected.getKey())));
@@ -885,7 +885,9 @@ class GraphServerTest {
             String address = options < 0 ? base : base.substring(0, options);
             String url = address.substring(0, address.lastIndexOf('/') + 1) + name
                     + (options < 0 ? "" : base.substring(options));
-            test.run(url, setup);
+            try (var fixture = GraphFixtures.use(name)) {
+                test.run(url, setup);
+            }
         }
     }
 }

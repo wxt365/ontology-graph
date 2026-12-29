@@ -156,16 +156,17 @@ final class DorisScanSql {
             // 整个元素返回时按标签分列，其他标签补 NULL，避免 UNION 将异构属性强制转换为同一类型。
             nativeFields.forEach((alias, field) -> columns.add((label.equals(field.label) ? ident(field.column) : "NULL")
                     + " AS " + ident(alias)));
-            return "SELECT " + String.join(", ", columns) + " FROM " + ident(mapping.table()) + " WHERE " + predicate;
+            return "SELECT " + String.join(", ", columns) + " FROM " + mapping.source().sql()
+                    + " __ontograph_source WHERE " + predicate;
         }
 
         private static String memberPredicate(Schema.Mapping mapping, Schema.Mapping member, List<String> columns) {
             if (columns.size() == 1) return ident(columns.getFirst()) + " IN (SELECT " + ident(member.ids().getFirst())
-                    + " FROM " + ident(member.table()) + ")";
+                    + " FROM " + member.source().sql() + ")";
             String alias = "__ontograph_member";
             while (alias.equalsIgnoreCase(mapping.table())) alias += "_";
-            return "EXISTS (SELECT 1 FROM " + ident(member.table()) + " " + alias + " WHERE "
-                    + KeySql.equal(KeySql.columns(ident(mapping.table()), columns), KeySql.columns(alias, member.ids())) + ")";
+            return "EXISTS (SELECT 1 FROM " + member.source().sql() + " " + alias + " WHERE "
+                    + KeySql.equal(KeySql.columns("__ontograph_source", columns), KeySql.columns(alias, member.ids())) + ")";
         }
     }
 

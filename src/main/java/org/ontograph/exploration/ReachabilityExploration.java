@@ -105,12 +105,12 @@ public final class ReachabilityExploration {
         String join = "";
         if (!target.identity().equals(target.label())) {
             var primary = schema.vertices().get(target.identity());
-            join = " JOIN " + ident(primary.table()) + " p ON " + KeySql.equal(ids, KeySql.columns("p", primary.ids()));
+            join = " JOIN " + primary.source().sql() + " p ON " + KeySql.equal(ids, KeySql.columns("p", primary.ids()));
         }
         var parameters = new ArrayList<Object>();
         // 全批最多读取2*N行；遇到第二个相同键立即失败，避免重复源数据无限加载。
         // 有缺失时仍整条失败，不将缺失解释为孤立点。
-        return new Compiler.Plan("SELECT " + String.join(",", ids) + " FROM " + ident(mapping.table()) + " v" + join
+        return new Compiler.Plan("SELECT " + String.join(",", ids) + " FROM " + mapping.source().sql() + " v" + join
                 + " WHERE " + KeySql.in(ids, keys, parameters) + " LIMIT " + (keys.size() * 2), List.copyOf(parameters),
                 new ResultShape(List.of(new ResultShape.Key(ids.size()))));
     }

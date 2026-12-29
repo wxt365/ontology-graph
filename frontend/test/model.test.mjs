@@ -63,6 +63,42 @@ test("节点/边画布上限单独记录，不制造越限端点", () => {
   assert.equal(result.edges, 0);
   assert.equal(result.omitted, 1);
 });
+test("实例图未指定显示属性时优先使用name，显式字段优先级更高", () => {
+  const vertex = {
+      type: "vertex",
+      elementId: "v1",
+      id: "p-1",
+      labels: ["project"],
+      properties: { name: "图分析工作台", code: "p-graph" },
+    },
+    edge = {
+      type: "edge",
+      elementId: "e1",
+      label: "owns",
+      source: "v1",
+      target: "v1",
+      properties: { name: "负责" },
+    };
+  const automatic = instanceElements([[vertex, edge]]);
+  assert.equal(
+    automatic.elements.find((element) => element.data.id === "v:v1").data.label,
+    "图分析工作台",
+  );
+  assert.equal(
+    automatic.elements.find((element) => element.data.id === "e:e1").data.label,
+    "负责",
+  );
+  const explicit = instanceElements(
+    [[vertex]],
+    400,
+    800,
+    { vertices: { project: { displayProperty: "code" } } },
+  );
+  assert.equal(
+    explicit.elements.find((element) => element.data.id === "v:v1").data.label,
+    "p-graph",
+  );
+});
 test("点边同名不冲突，未映射端点边不会伪造可执行关系", () => {
   const draft = {
     schema: {

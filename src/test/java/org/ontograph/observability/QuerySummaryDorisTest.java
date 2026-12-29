@@ -1,5 +1,6 @@
 package org.ontograph.observability;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -72,7 +73,7 @@ class QuerySummaryDorisTest {
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {
-                http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", Files.readString(Path.of("examples/modern/schema.json")), true, 200);
+                http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), true, 200);
                 var directRun = run(http, server, "MATCH (a:person {name:'marko'})-[:knows]->(b:person)-[:created]->(c:software) RETURN count(*)");
                 var direct = directRun.summary();
                 assertEquals(2, directRun.result().at("/rows/0/0").asInt());

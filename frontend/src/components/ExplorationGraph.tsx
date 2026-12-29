@@ -11,6 +11,7 @@ import type {
   Version,
   ExecutionSource,
   CanvasBatch,
+  VersionModel,
 } from "../model/types";
 import { GraphCanvas } from "./GraphCanvas";
 import { VertexInspector } from "./VertexInspector";
@@ -25,6 +26,7 @@ export type CanvasContext = {
   version: Version;
   source?: ExecutionSource;
   onQuery?: (cypher: string, parameters: Record<string, unknown>) => void;
+  display?: VersionModel["content"]["editor"];
 };
 export type { CanvasBatch } from "../model/types";
 export type AddBatch = (
@@ -53,9 +55,11 @@ function batch(
 export function ExplorationGraph({
   result,
   context,
+  display,
 }: {
   result: Pick<Result, "rows">;
   context: CanvasContext;
+  display?: VersionModel["content"]["editor"];
 }) {
   const initial = useMemo(
     () => ({
@@ -65,16 +69,23 @@ export function ExplorationGraph({
     [result, context.graph, String(context.version)],
   );
   return (
-    <ExplorationCanvas key={initial.id} initial={initial} context={context} />
+    <ExplorationCanvas
+      key={initial.id}
+      initial={initial}
+      context={context}
+      display={display}
+    />
   );
 }
 
 function ExplorationCanvas({
   initial,
   context,
+  display,
 }: {
   initial: CanvasBatch;
   context: CanvasContext;
+  display?: VersionModel["content"]["editor"];
 }) {
   const [batches, setBatches] = useState([initial]),
     [hidden, setHidden] = useState<string[]>([]);
@@ -89,8 +100,8 @@ function ExplorationCanvas({
   current.current = batches;
   const generation = epoch.current;
   const graph = useMemo(
-    () => canvasBatches(batches, hidden),
-    [batches, hidden],
+    () => canvasBatches(batches, hidden, display),
+    [batches, hidden, display],
   );
   const add: AddBatch = (result, title, request) => {
     if (generation !== epoch.current)
@@ -100,7 +111,7 @@ function ExplorationCanvas({
     if (String(result.version) !== String(context.version))
       throw new Error("返回映射版本与画布不一致，请重新查询");
     const candidate = batch(context, result.rows, title, request);
-    const next = appendBatch(current.current, candidate);
+    const next = appendBatch(current.current, candidate, display);
     current.current = next;
     setBatches(next);
   };

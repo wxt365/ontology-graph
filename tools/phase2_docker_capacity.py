@@ -148,6 +148,9 @@ class Sf1Capacity:
                     raise AssertionError("JDBC与独立预期不符")
         lab.report["jdbcCases"] = len(jdbc)
         schema = json.loads((ROOT / "examples/ldbc/schema.json").read_text())
+        for group in ("vertices", "edges"):
+            for mapping in schema[group].values():
+                mapping["database"] = lab.database
         lab.scenario.request("a", "/graphs/snb/schema?expectedVersion=0", "PUT", schema)
         lab.record("sf1-jdbc-and-mapping-passed", cases=len(self.cases))
 

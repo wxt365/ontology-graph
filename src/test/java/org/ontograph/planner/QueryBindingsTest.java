@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Stream;
@@ -94,7 +95,7 @@ class QueryBindingsTest {
     void dependencies_includeEndpointsAndIdentityParentWithoutUnreferencedProperties() throws Exception {
         var identity = CompilerContractTest.schema("identity");
         var vertices = new LinkedHashMap<>(identity.vertices());
-        vertices.put("Unused", new Schema.Mapping("unused", "id", null, null, null, null, Map.of("secret", "secret")));
+        vertices.put("Unused", GraphFixtures.mapping("unused", "id", null, null, null, null, Map.of("secret", "secret")));
         var schema = new Schema(vertices, identity.edges(), identity.identityLabels());
         var analysis = analyze(schema, "MATCH (a:Child)-[r:R]->(b:Child) RETURN a.extra,count(r)");
         var dependencies = analysis.bindings();

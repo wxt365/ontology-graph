@@ -3,10 +3,10 @@ import { Play, History } from "lucide-react";
 import { api, query, pretty, parameters } from "../model/client";
 import { executionSource } from "../model/result-export.mjs";
 import type {
-  Published,
   Result,
   Version,
   ExecutionSource,
+  VersionModel,
 } from "../model/types";
 import { Results } from "../components/Results";
 import { QueryLibrary } from "../components/QueryLibrary";
@@ -34,7 +34,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [result, setResult] = useState<Result | null>(null),
-    [mapping, setMapping] = useState<Published | null>(null);
+    [mapping, setMapping] = useState<VersionModel | null>(null);
   const [history, setHistory] = useState<
     (QueryInput & { time: string; graph: string; status: string })[]
   >([]);
@@ -109,8 +109,8 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
         ].slice(0, 30),
       );
       try {
-        const source = await api<Published>(
-          `/graphs/${graph}/schema/versions/${value.version}`,
+        const source = await api<VersionModel>(
+          `/workbench/api/graphs/${graph}/versions/${value.version}/model`,
         );
         if (token === generation.current) setMapping(source);
       } catch (e) {
@@ -257,7 +257,7 @@ export function QueryPage({ graph, input, onChange, onCard, onDirty }: Props) {
         {result ? (
           <Results
             result={result}
-            mapping={mapping}
+            mapping={mapping ?? undefined}
             source={source ?? undefined}
             onQuery={(cypher, values) => {
               if (

@@ -116,7 +116,7 @@ class BidirectionalDistanceTest {
             // 人员1与软件1是不同顶点，不能把原生ID相同误判成零跳。
             if (plan.parameters().equals(List.of("a")) || plan.parameters().equals(List.of("b")))
                 return List.of(List.of(1L));
-            String relation = plan.sql().contains("FROM `created` e") ? "created" : "knows";
+            String relation = plan.sql().contains("FROM `internal`.`graph_demo`.`created` e") ? "created" : "knows";
             boolean reverse = plan.sql().contains("WHERE e.`target_id` IN");
             if (relation.equals("created") && reverse && plan.parameters().equals(List.of(1L)))
                 targetExpanded.set(true);

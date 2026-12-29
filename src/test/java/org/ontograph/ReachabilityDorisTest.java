@@ -48,10 +48,10 @@ class ReachabilityDorisTest {
             setup.execute("INSERT INTO links VALUES (1,0,-9223372036854775808),(2,0,-9223372036854775808),(3,0,15)");
             setup.execute("INSERT INTO uses_text VALUES (1,0,'1,2;')");
             var schema = new Schema(Map.of(
-                    "P", new Schema.Mapping("people", "id", null, null, null, null, Map.of()),
-                    "T", new Schema.Mapping("projects", "id", null, null, null, null, Map.of())),
-                    Map.of("R", new Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of()),
-                            "U", new Schema.Mapping("uses_text", "id", "P", "T", "src", "dst", Map.of())));
+                    "P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of()),
+                    "T", GraphFixtures.mapping("projects", "id", null, null, null, null, Map.of())),
+                    Map.of("R", GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of()),
+                            "U", GraphFixtures.mapping("uses_text", "id", "P", "T", "src", "dst", Map.of())));
             String scope = ElementLookup.scope("impact");
             String rootId = scope + GraphValue.elementId(false, "P", 0L);
             var options = new LinkedHashMap<String, Object>();
@@ -166,9 +166,9 @@ class ReachabilityDorisTest {
             setup.execute("INSERT INTO members VALUES ('图:;',9223372036854775808),('图:;',9223372036854775809),('orphan',9223372036854775810)");
             setup.execute("INSERT INTO relations VALUES (1,'图:;',9223372036854775808,'图:;',9223372036854775809),"
                     + "(2,'图:;',9223372036854775809,'orphan',9223372036854775810)");
-            var primary = new Schema.Mapping("people", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var child = new Schema.Mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
-            var edge = new Schema.Mapping("relations", "id", "C", "C", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
+            var primary = GraphFixtures.mapping("people", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var child = GraphFixtures.mapping("members", null, null, null, null, null, Map.of(), List.of("site", "id"), null, null);
+            var edge = GraphFixtures.mapping("relations", "id", "C", "C", null, null, Map.of(), null, List.of("ss", "si"), List.of("ts", "ti"));
             var schema = new Schema(Map.of("P", primary, "C", child), Map.of("R", edge), Map.of("C", "P"));
             String start = compositeId("图:;", "9223372036854775808"), finish = compositeId("图:;", "9223372036854775809");
             try (var server = start(url); var driver = driver(server); var session = driver.session(SessionConfig.forDatabase("impact"))) {
@@ -192,8 +192,8 @@ class ReachabilityDorisTest {
             setup.execute("CREATE TABLE unique_members (id VARCHAR(32) NOT NULL) UNIQUE KEY(id)" + PROPERTIES);
             setup.execute("INSERT INTO duplicate_people VALUES ('valid'),('duplicate'),('duplicate')");
             setup.execute("INSERT INTO unique_members VALUES ('valid'),('duplicate')");
-            var primary = new Schema.Mapping("duplicate_people", "id", null, null, null, null, Map.of());
-            var child = new Schema.Mapping("unique_members", "id", null, null, null, null, Map.of());
+            var primary = GraphFixtures.mapping("duplicate_people", "id", null, null, null, null, Map.of());
+            var child = GraphFixtures.mapping("unique_members", "id", null, null, null, null, Map.of());
             var schema = new Schema(Map.of("P", primary, "C", child), Map.of(), Map.of("C", "P"));
             try (var server = start(url); var driver = driver(server); var session = driver.session(SessionConfig.forDatabase("impact"))) {
                 request(server, "PUT", "schema", schema, 200);

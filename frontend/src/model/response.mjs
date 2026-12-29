@@ -54,7 +54,7 @@ const rowWidths = (value) => {
     rows.every((row) => Array.isArray(row) && row.length === columns.length)
   );
 };
-const mapping = shape({
+const mappingShape = shape({
   properties: record(text),
   table: optional(text),
   id: optional(text),
@@ -66,6 +66,16 @@ const mapping = shape({
   srcColumns: optional(strings),
   dstColumns: optional(strings),
 });
+/** @type {Check} */
+const mapping = (value) =>
+  object(value) &&
+  mappingShape(value) &&
+  ((!value.table && !Object.hasOwn(value, "catalog") && !Object.hasOwn(value, "database")) ||
+    (typeof value.catalog === "string" &&
+      typeof value.database === "string" &&
+      [value.catalog, value.database].every((v) =>
+        /^[A-Za-z_][A-Za-z_0-9]*$/.test(v),
+      )));
 const schema = shape({
   vertices: record(mapping),
   edges: record(mapping),
@@ -381,7 +391,10 @@ export function decodeResponse(path, value, method = "GET") {
   /** @type {Check|undefined} */
   let check;
   if (route === "/workbench/api/bootstrap")
-    check = shape({ requiresAuthentication: bool });
+    check = shape({
+      requiresAuthentication: bool,
+      multiDatabaseEnabled: optional(bool),
+    });
   else if (route === "/workbench/api/graphs")
     check = page(
       shape({
@@ -403,6 +416,11 @@ export function decodeResponse(path, value, method = "GET") {
     )
   )
     check = result;
+  else if (/\/catalog\/(catalogs|databases)$/.test(route))
+    check = shape({
+      items: array(shape({ name: text })),
+      nextCursor: nullable(text),
+    });
   else if (/\/catalog\/tables$/.test(route))
     check = array(shape({ name: text, type: text }));
   else if (/\/catalog\/tables\/[^/]+\/columns$/.test(route))

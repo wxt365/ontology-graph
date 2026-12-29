@@ -1,7 +1,7 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import { modelTool, closeWorkspace, editBoard } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import { confirmPublication } from "./publication-review-helper.mjs";
-import fs from "node:fs";
 import assert from "node:assert/strict";
 const { chromium } = await import(
   process.env.WORKBENCH_PLAYWRIGHT_MODULE || "playwright"
@@ -55,12 +55,7 @@ try {
   await login();
   await page.getByLabel("新图名称").fill(graph);
   await page.getByRole("button", { name: "创建图空间", exact: true }).click();
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await edit((value) => {
     value.schema = schema;
     value.editor = {

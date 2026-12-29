@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.util.*;
 
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,7 @@ class DorisScanSqlTest {
     }
 
     private Scan scan(String alias) {
-        var mapping = new Schema.Mapping("people", "id", null, null, null, null, Map.of());
+        var mapping = GraphFixtures.mapping("people", "id", null, null, null, null, Map.of());
         return new Scan(alias, Map.of("Person", mapping, "Other", mapping),
                 new LinkedHashSet<>(), false, new LinkedHashMap<>());
     }

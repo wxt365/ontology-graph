@@ -66,9 +66,9 @@ public final class PathExploration {
         if (!target.identity().equals(target.label())) {
             var primary = schema.vertices().get(target.identity());
             // 成员及主身份必须同时存在；JOIN使任一来源重复键都能被LIMIT 2发现。
-            join = " JOIN " + ident(primary.table()) + " p ON " + KeySql.equal(ids, KeySql.columns("p", primary.ids()));
+            join = " JOIN " + primary.source().sql() + " p ON " + KeySql.equal(ids, KeySql.columns("p", primary.ids()));
         }
-        return new Compiler.Plan("SELECT " + String.join(",", ids) + " FROM " + ident(mapping.table()) + " v" + join
+        return new Compiler.Plan("SELECT " + String.join(",", ids) + " FROM " + mapping.source().sql() + " v" + join
                 + " WHERE " + KeySql.in(ids, List.of(target.key(schema, columns)), parameters) + " LIMIT 2", parameters,
                 new ResultShape(List.of(new ResultShape.Key(ids.size()))));
     }

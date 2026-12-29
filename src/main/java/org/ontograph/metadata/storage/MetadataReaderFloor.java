@@ -17,7 +17,8 @@ public final class MetadataReaderFloor {
     // 运行时声明、FILE/共享库门槛和快照导入共用同一份只读清单。新增项追加，保持接口原有顺序。
     private static final List<String> SUPPORTED = List.of(
             QueryHistoryMaintenance.CAPABILITY, ReachabilityAssets.CAPABILITY,
-            LocalAnalysisAssets.CAPABILITY, WeightedPathAssets.CAPABILITY);
+            LocalAnalysisAssets.CAPABILITY, WeightedPathAssets.CAPABILITY,
+            org.ontograph.metadata.SourceRef.CAPABILITY);
 
     /** 当前程序能读取的格式，与某个部署已启用的要求分别管理。 */
     public static List<String> supportedCapabilities() {

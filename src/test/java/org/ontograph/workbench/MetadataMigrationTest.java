@@ -67,8 +67,9 @@ class MetadataMigrationTest {
         MetadataMaintenance.freezeFile(f.state(), TOKEN);
         var report = MetadataSnapshots.exportFile(f.state(), bundle, TOKEN);
         assertEquals(report, MetadataSnapshots.inspect(bundle));
-        assertEquals(report, MetadataSnapshots.importFile(bundle, target, TOKEN));
-        assertEquals(report, MetadataSnapshots.importFile(bundle, target, TOKEN));
+        var approval = new MetadataSnapshots.ImportApproval(report.digest(), Set.of(SourceRef.CAPABILITY));
+        assertEquals(report, MetadataSnapshots.importFile(bundle, target, TOKEN, approval));
+        assertEquals(report, MetadataSnapshots.importFile(bundle, target, TOKEN, approval));
         assertRestored(target, f);
         assertTrue(MetadataMaintenance.fileStatus(target).frozen());
         var wb = new WorkbenchStore(target, new ObjectMapper());
@@ -107,7 +108,8 @@ class MetadataMigrationTest {
         MetadataSnapshots.exportFile(f.state(), bundle, TOKEN);
         Path existing = Files.createDirectory(root.resolve("existing"));
         Files.writeString(existing.resolve("foreign.json"), "{}");
-        assertThrows(IllegalStateException.class, () -> MetadataSnapshots.importFile(bundle, existing, TOKEN));
+        assertThrows(IllegalStateException.class, () -> MetadataSnapshots.importFile(bundle, existing, TOKEN,
+                new MetadataSnapshots.ImportApproval(MetadataSnapshots.inspect(bundle).digest(), Set.of(SourceRef.CAPABILITY))));
         Path mapping = bundle.resolve("data/" + GRAPH + ".json");
         byte[] bytes = Files.readAllBytes(mapping);
         Files.writeString(mapping, "{}");

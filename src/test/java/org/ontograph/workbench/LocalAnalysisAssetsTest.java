@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
@@ -105,10 +106,10 @@ class LocalAnalysisAssetsTest {
             Path bundle = root.resolve(kind.name() + "-bundle"), restored = root.resolve(kind.name() + "-restored");
             MetadataSnapshots.exportFile(fixture.state(), bundle, MetadataMigrationTest.TOKEN);
             var review = MetadataSnapshots.reviewImport(bundle);
-            assertEquals(List.of(LocalAnalysisAssets.CAPABILITY), review.requiredCapabilities());
+            assertEquals(List.of(LocalAnalysisAssets.CAPABILITY, SourceRef.CAPABILITY), review.requiredCapabilities());
             assertThrows(IOException.class, () -> MetadataSnapshots.importFile(bundle, restored, MetadataMigrationTest.TOKEN));
             MetadataSnapshots.importFile(bundle, restored, MetadataMigrationTest.TOKEN,
-                    new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(LocalAnalysisAssets.CAPABILITY)));
+                    new MetadataSnapshots.ImportApproval(review.snapshot().digest(), Set.of(LocalAnalysisAssets.CAPABILITY, SourceRef.CAPABILITY)));
             assertEquals(content, new WorkbenchStore(restored, json).query(MetadataMigrationTest.GRAPH, id, 1).content());
 
             var cardFixture = MetadataMigrationTest.fixture(root.resolve(kind.name() + "-cards"));
@@ -119,7 +120,7 @@ class LocalAnalysisAssetsTest {
             MetadataMaintenance.freezeFile(cardFixture.state(), MetadataMigrationTest.TOKEN);
             Path cardBundle = root.resolve(kind.name() + "-card-bundle");
             MetadataSnapshots.exportFile(cardFixture.state(), cardBundle, MetadataMigrationTest.TOKEN);
-            assertEquals(List.of(LocalAnalysisAssets.CAPABILITY), MetadataSnapshots.reviewImport(cardBundle).requiredCapabilities());
+            assertEquals(List.of(LocalAnalysisAssets.CAPABILITY, SourceRef.CAPABILITY), MetadataSnapshots.reviewImport(cardBundle).requiredCapabilities());
         }
     }
 }

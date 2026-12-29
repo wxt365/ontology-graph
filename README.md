@@ -34,7 +34,7 @@ git clone https://github.com/wxt365/ontology-graph.git
 cd ontology-graph
 ```
 
-将 `127.0.0.1:9030` 换成 Doris FE 的 MySQL 协议地址，将 `demo_loader` 换成有建库、建表和写入权限的账号。以下命令会创建独立示例库并执行[建表和数据脚本](examples/modern/doris.sql)。如果库已存在，请另选一个新库名。
+将 `127.0.0.1:9030` 换成 Doris FE 的 MySQL 协议地址，将 `demo_loader` 换成有建库、建表和写入权限的账号。以下命令会创建独立示例库并执行[建表和数据脚本](examples/modern/doris.sql)。如果另选库名，请同步更新 JDBC 地址和示例映射中每个 `database`。
 
 ```sh
 mysql -h 127.0.0.1 -P 9030 -u demo_loader -p -e 'CREATE DATABASE graph_demo'
@@ -60,7 +60,7 @@ java -jar target/doris-graph-0.1.0-SNAPSHOT.jar
 
 ### 3. 发布图映射
 
-在仓库根目录另开一个终端。先确认就绪检查返回 `{"status":"UP"}`，再将四张表映射到名为 `modern` 的图。
+在仓库根目录另开一个终端。先确认就绪检查返回 `{"status":"UP"}`，再将四张表映射到名为 `modern` 的图。每个顶点和边都要分别指定 `catalog`、`database`、`table`，单库也一样。见[三段表名填写规则](docs/usage/doris-multi-database.md#映射时怎样填写完整表名)。
 
 ```sh
 curl -sS http://127.0.0.1:8081/actuator/health/readiness
@@ -134,6 +134,7 @@ RETURN p
 [完整文档索引与目录说明](docs/README.md)
 
 - **架构与规划** · [总体设计](docs/architecture/ontology_graph_bridge.md) · [阶段三图算法规划](docs/architecture/graph-algorithm-scope.md) · [多起点影响范围设计](docs/architecture/multi-source-reachability.md)
+- **同一 Doris 实例多库建图** · [启用和示例](docs/usage/doris-multi-database.md) · [跨 Catalog 设计](docs/architecture/doris-multi-database.md) · [验收及限制](docs/testing/doris-multi-database.md)
 - **阶段二验收** · [跨主机、N−1容量、主备切换与版本升级回退](docs/testing/phase-2-ha-acceptance.md)
 - **阶段三推进** · [3A容量验收](docs/testing/phase-3a-capacity.md) · [3B非负权最短路径](docs/usage/weighted-shortest-path.md) · [3C相似度与判环](docs/usage/local-graph-analysis.md) · [3D异步WCC](docs/usage/asynchronous-wcc.md) · [算法验收](docs/testing/phase-3-analysis.md)
 - **接入自己的数据** · [从表创建映射](docs/usage/source-mapping-builder.md) · [复合键](docs/usage/composite-keys.md) · [数据质量检查](docs/usage/data-quality.md) · [版本与回滚](docs/usage/schema-versions.md)

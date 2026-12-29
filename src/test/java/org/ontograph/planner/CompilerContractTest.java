@@ -59,9 +59,9 @@ class CompilerContractTest {
     static Schema schema(String name) throws Exception {
         if (name.equals("identity")) return JSON.readValue("""
                 {"vertices":{
-                  "Person":{"table":"people","id":"id","properties":{"name":"name"}},
-                  "Child":{"table":"children","id":"id","properties":{"extra":"extra"}}},
-                 "edges":{"R":{"table":"relations","id":"id","from":"Child","to":"Child","src":"source_id","dst":"target_id","properties":{}}},
+                  "Person":{"catalog":"internal","database":"graph_demo","table":"people","id":"id","properties":{"name":"name"}},
+                  "Child":{"catalog":"internal","database":"graph_demo","table":"children","id":"id","properties":{"extra":"extra"}}},
+                 "edges":{"R":{"catalog":"internal","database":"graph_demo","table":"relations","id":"id","from":"Child","to":"Child","src":"source_id","dst":"target_id","properties":{}}},
                  "identityLabels":{"Child":"Person"}}
                 """, Schema.class);
         var schema = Schema.load(Path.of("examples", name.equals("empty") ? "modern" : name, "schema.json"));
@@ -117,24 +117,36 @@ class CompilerContractTest {
             assertNotNull(original, "缺少提取前编译合同基线");
             assertNotNull(optimized, "缺少投影去重哈希合同");
             var baseline = JSON.readTree(original);
-            var changes = JSON.readTree(optimized);
-            for (var change : changes.properties()) {
-                var expected = baseline.get(change.getKey());
-                assertNotNull(expected, change.getKey());
-                var patch = change.getValue();
-                // 只允许覆盖哈希，禁止顺便改变参数顺序、结果形状、映射依赖和执行策略。
-                assertEquals(Set.of("executionSha256", "plans"), patch.propertyStream()
-                        .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
-                replaceHash(expected, patch, "executionSha256");
-                for (var plan : patch.get("plans").properties()) {
-                    assertEquals(Set.of("sqlSha256"), plan.getValue().propertyStream()
-                            .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
-                    var originalPlan = expected.get("plans").get(plan.getKey());
-                    assertNotNull(originalPlan, plan.getKey());
-                    replaceHash(originalPlan, plan.getValue(), "sqlSha256");
-                }
+            applyHashes(baseline, JSON.readTree(optimized));
+            // 依赖和结果形状中的每张物理表均绑定同一个示例库，其余字段保持原合同。
+            for (var mapping : baseline.findParents("table")) {
+                ((com.fasterxml.jackson.databind.node.ObjectNode) mapping)
+                        .put("catalog", "internal").put("database", "graph_demo");
+            }
+            try (var qualified = CompilerContractTest.class.getResourceAsStream("/planner/compiler-qualified-hashes.json")) {
+                assertNotNull(qualified);
+                applyHashes(baseline, JSON.readTree(qualified));
             }
             return baseline;
+        }
+    }
+
+    private static void applyHashes(JsonNode baseline, JsonNode changes) {
+        for (var change : changes.properties()) {
+            var expected = baseline.get(change.getKey());
+            assertNotNull(expected, change.getKey());
+            var patch = change.getValue();
+            // 只允许覆盖哈希，禁止顺便改变参数顺序、结果形状、映射依赖和执行策略。
+            assertEquals(Set.of("executionSha256", "plans"), patch.propertyStream()
+                    .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
+            replaceHash(expected, patch, "executionSha256");
+            for (var plan : patch.get("plans").properties()) {
+                assertEquals(Set.of("sqlSha256"), plan.getValue().propertyStream()
+                        .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet()));
+                var originalPlan = expected.get("plans").get(plan.getKey());
+                assertNotNull(originalPlan, plan.getKey());
+                replaceHash(originalPlan, plan.getValue(), "sqlSha256");
+            }
         }
     }
 

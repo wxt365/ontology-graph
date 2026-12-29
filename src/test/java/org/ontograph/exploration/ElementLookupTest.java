@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -17,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ElementLookupTest {
     Schema schema(boolean composite) {
-        var mapping = composite ? new Schema.Mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null)
-                : new Schema.Mapping("people", "id", null, null, null, null, Map.of("name", "name"));
+        var mapping = composite ? GraphFixtures.mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id"), null, null)
+                : GraphFixtures.mapping("people", "id", null, null, null, null, Map.of("name", "name"));
         return new Schema(Map.of("Person", mapping, "Child", mapping, "Other", mapping), Map.of(), Map.of("Child", "Person"));
     }
 
@@ -78,7 +79,7 @@ class ElementLookupTest {
         var schema = schema(false);
         String key = "' OR 1=1 --";
         var target = ElementLookup.decode("example", schema, id("Person", key), "Child");
-        var columns = Map.of("people", Map.of("id", "varchar(64)"));
+        var columns = Map.of("internal.graph_demo.people", Map.of("id", "varchar(64)"));
         var calls = new ArrayList<String>();
         var value = ElementLookup.read(target.selected(schema), target, columns, new Query.ResultBudget(), plan -> {
             assertFalse(plan.sql().contains(key));

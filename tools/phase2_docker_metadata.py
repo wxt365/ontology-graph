@@ -320,7 +320,7 @@ exec postgres -D "$PGDATA"
         graph = route["graph"] + "-meta-slow"
         path = "/graphs/" + graph + "/query"
         scenario.request("a", "/graphs/" + graph + "/schema?expectedVersion=0", "PUT", {
-            "vertices": {"slow": {"table": "cancel_slow", "id": "id",
+            "vertices": {"slow": {"catalog": "internal", "database": lab.database, "table": "cancel_slow", "id": "id",
                                    "properties": {"id": "id", "delayed": "delayed"}}}, "edges": {}})
         identifier, _ = scenario.reserve("a", graph, path)
         identities = {node: scenario.request(node, "/cluster/ready")["instanceId"] for node in NODES}

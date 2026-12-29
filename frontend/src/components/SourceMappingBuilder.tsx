@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { SourcePicker } from "./SourcePicker";
+import { locationQuery, sourceName } from "../model/source-location.mjs";
+import type { SourceLocation } from "../model/types";
 import { api } from "../model/client";
 import { mappingKeys, validMappingName } from "../model/source-mapping.mjs";
 import type { Mapping, SourceColumn, SourceMappingInput } from "../model/types";
@@ -23,6 +26,10 @@ export function SourceMappingBuilder({
   onDirty: (dirty: boolean) => void;
   onDiscard: () => void;
 }) {
+  const [location, setLocation] = useState<SourceLocation>({});
+  const [cursor, setCursor] = useState<string | null>(null);
+  const scope = location.database ? locationQuery(location) : "";
+  const ready = !!scope;
   const [step, setStep] = useState(0),
     [prefix, setPrefix] = useState("");
   const [tables, setTables] = useState<{ name: string; type: string }[]>([]);
@@ -53,20 +60,37 @@ export function SourceMappingBuilder({
   useEffect(
     () => () => {
       listGeneration.current++;
+      pending.current?.abort();
     },
     [],
   );
-  async function browse(search = prefix) {
+  const pending = useRef<AbortController | null>(null);
+  async function browse(search = prefix, after?: string) {
+    if (!ready) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     const token = ++listGeneration.current;
     setListing(true);
     setListError("");
-    setTables([]);
+    if (!after) setTables([]);
+    setCursor(null);
     try {
       const values = await api<{ name: string; type: string }[]>(
-        `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(search)}`,
+        `/workbench/api/catalog/tables?limit=100&search=${encodeURIComponent(search)}` +
+          (scope ? "&" + scope : "") +
+          (after ? "&cursor=" + encodeURIComponent(after) : ""),
+        undefined,
+        "GET",
+        {
+          signal: controller.signal,
+          onCursor: (next) => {
+            if (token === listGeneration.current) setCursor(next);
+          },
+        },
       );
       if (token === listGeneration.current) {
-        setTables(values);
+        setTables((previous) => (after ? [...previous, ...values] : values));
         setListed(true);
       }
     } catch (e) {
@@ -77,16 +101,21 @@ export function SourceMappingBuilder({
   }
   useEffect(() => {
     if (open && !listed && !listing && !listError) void browse("");
-  }, [open]);
+  }, [open, scope]);
   useEffect(() => {
     let active = true;
-    if (!table) return;
+    if (!table || !ready) return;
+    const controller = new AbortController();
     setLoading(true);
     setColumnError("");
     setColumns([]);
     setLoadedTable("");
     void api<SourceColumn[]>(
-      `/workbench/api/catalog/tables/${encodeURIComponent(table)}/columns`,
+      `/workbench/api/catalog/tables/${encodeURIComponent(table)}/columns` +
+        (scope ? "?" + scope : ""),
+      undefined,
+      "GET",
+      { signal: controller.signal },
     )
       .then((values) => {
         if (!active) return;
@@ -113,17 +142,40 @@ export function SourceMappingBuilder({
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [table, retry]);
+  }, [table, retry, scope]);
+  function changeLocation(next: SourceLocation) {
+    if (
+      table &&
+      !window.confirm("更换来源会清空本次向导的源表、键列和属性，继续？")
+    )
+      return false;
+    listGeneration.current++;
+    pending.current?.abort();
+    setLocation(next);
+    setTables([]);
+    setPrefix("");
+    setListed(false);
+    setListing(false);
+    setListError("");
+    setColumnError("");
+    setCursor(null);
+    resetTable("");
+    return true;
+  }
   function selectTable(name: string) {
     if (name === table) return;
     if (step > 0) return;
     if (table && !window.confirm("更换源表会重置本次向导的字段配置，继续？"))
       return;
+    resetTable(name);
+  }
+  function resetTable(name: string) {
     setTable(name);
     setColumns([]);
     setLoadedTable("");
-    setLoading(true);
+    setLoading(!!name);
     setLabel(validMappingName(name) ? name : "");
     setIds([]);
     setFrom("");
@@ -134,6 +186,7 @@ export function SourceMappingBuilder({
     setError("");
   }
   const input: SourceMappingInput = {
+    ...location,
     kind,
     table,
     label,
@@ -238,9 +291,10 @@ export function SourceMappingBuilder({
               .filter(
                 ([, mapping]) => mapping.table && mappingKeys(mapping).length,
               )
-              .map(([label]) => (
+              .map(([label, vertex]) => (
                 <option key={label} value={label}>
                   {label}
+                  {vertex.database ? " · " + sourceName(vertex) : ""}
                 </option>
               ))}
           </select>
@@ -280,6 +334,14 @@ export function SourceMappingBuilder({
       <fieldset disabled={disabled}>
         {step === 0 ? (
           <>
+            <SourcePicker
+              initial
+              value={location}
+              resetCatalog={(catalog) =>
+                changeLocation(catalog ? { catalog } : {})
+              }
+              onChange={changeLocation}
+            />
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -293,10 +355,14 @@ export function SourceMappingBuilder({
                     aria-label="源表名前缀"
                     maxLength={256}
                     value={prefix}
-                    onChange={(event) => setPrefix(event.target.value)}
+                    disabled={!ready}
+                    onChange={(event) => {
+                      setPrefix(event.target.value);
+                      setCursor(null);
+                    }}
                     placeholder="留空浏览表和视图"
                   />
-                  <button disabled={listing} type="submit">
+                  <button disabled={!ready || listing} type="submit">
                     {listing ? "读取中" : "查找源表"}
                   </button>
                 </div>
@@ -333,14 +399,18 @@ export function SourceMappingBuilder({
                 没有匹配的表或视图，请调整前缀或检查当前 Doris 账号权限。
               </p>
             )}
-            {tables.length === 100 && (
-              <p className="subtle">
-                当前最多展示100项，请输入更具体的前缀缩小范围。
-              </p>
+            {cursor && (
+              <button
+                type="button"
+                disabled={listing}
+                onClick={() => void browse(prefix, cursor)}
+              >
+                加载更多表
+              </button>
             )}
             {table && (
               <p role="status">
-                已选择 {table} ·{" "}
+                已选择 {sourceName(input)} ·{" "}
                 {loading ? "正在读取字段" : `${columns.length} 个字段`}
               </p>
             )}
@@ -356,7 +426,7 @@ export function SourceMappingBuilder({
         ) : step === 1 ? (
           <>
             <p className="source-selection">
-              来源 <code>{table}</code> · {edge ? "边" : "顶点"}
+              来源 <code>{sourceName(input)}</code> · {edge ? "边" : "顶点"}
             </p>
             <label>
               {edge ? "边标签" : "顶点标签"}
@@ -477,7 +547,7 @@ export function SourceMappingBuilder({
             </h3>
             <dl className="mapping-summary">
               <dt>Doris 来源</dt>
-              <dd>{table}</dd>
+              <dd>{sourceName(input)}</dd>
               <dt>身份键（有序）</dt>
               <dd>{ids.join(" → ")}</dd>
               {edge && (

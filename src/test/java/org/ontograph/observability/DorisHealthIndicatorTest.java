@@ -31,9 +31,12 @@ class DorisHealthIndicatorTest {
         when(statement.executeQuery("SELECT @@version_comment, DATABASE()")).thenReturn(rows);
         when(rows.next()).thenReturn(true);
         when(rows.getString(1)).thenReturn("Apache Doris 4.1.5");
-        when(rows.getString(2)).thenReturn("test_graph");
+        when(rows.getString(2)).thenReturn("graph_demo");
         var indicator = indicator(pool);
         assertEquals(Status.UP, indicator.health().getStatus());
+        when(rows.getString(2)).thenReturn("another_graph");
+        assertEquals(Status.DOWN, indicator.health().getStatus());
+        when(rows.getString(2)).thenReturn("graph_demo");
         when(rows.getString(1)).thenReturn("MySQL");
         assertEquals(Status.DOWN, indicator.health().getStatus());
         when(rows.getString(1)).thenReturn(null);
@@ -43,10 +46,10 @@ class DorisHealthIndicatorTest {
         assertEquals(Status.DOWN, indicator.health().getStatus());
         when(rows.next()).thenReturn(false);
         assertEquals(Status.DOWN, indicator.health().getStatus());
-        verify(statement, times(5)).setQueryTimeout(5);
-        verify(rows, times(5)).close();
-        verify(statement, times(5)).close();
-        verify(db, times(5)).close();
+        verify(statement, times(6)).setQueryTimeout(5);
+        verify(rows, times(6)).close();
+        verify(statement, times(6)).close();
+        verify(db, times(6)).close();
     }
 
     @Test

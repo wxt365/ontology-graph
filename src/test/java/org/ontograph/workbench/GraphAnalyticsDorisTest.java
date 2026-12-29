@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -81,10 +82,10 @@ class GraphAnalyticsDorisTest {
                     + "(2," + first + "," + second + "),(2," + first + "," + second + "),(3," + second + "," + second + ")");
             setup.execute("INSERT INTO mixed_links VALUES (1," + first + ",'" + first + "')");
             var schema = new org.ontograph.metadata.Schema(Map.of(
-                    "P", new org.ontograph.metadata.Schema.Mapping("wide_people", "id", null, null, null, null, Map.of()),
-                    "A", new org.ontograph.metadata.Schema.Mapping("text_artifacts", "id", null, null, null, null, Map.of())), Map.of(
-                    "R", new org.ontograph.metadata.Schema.Mapping("wide_links", "id", "P", "P", "src", "dst", Map.of()),
-                    "S", new org.ontograph.metadata.Schema.Mapping("mixed_links", "id", "P", "A", "src", "dst", Map.of())));
+                    "P", GraphFixtures.mapping("wide_people", "id", null, null, null, null, Map.of()),
+                    "A", GraphFixtures.mapping("text_artifacts", "id", null, null, null, null, Map.of())), Map.of(
+                    "R", GraphFixtures.mapping("wide_links", "id", "P", "P", "src", "dst", Map.of()),
+                    "S", GraphFixtures.mapping("mixed_links", "id", "P", "A", "src", "dst", Map.of())));
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {
@@ -133,7 +134,7 @@ class GraphAnalyticsDorisTest {
             http.state = state;
             try (var server = http.start(url)) {
                 http.call(server, "PUT", "/graphs/analytics/schema?expectedVersion=0",
-                        Files.readString(EXAMPLE.resolve("schema.json")), true, 200);
+                        GraphFixtures.read(EXAMPLE.resolve("schema.json")), true, 200);
                 assertOracle(report(server, "fixture"));
                 var templates = json.readTree(EXAMPLE.resolve("queries.json").toFile());
                 for (var template : templates) {

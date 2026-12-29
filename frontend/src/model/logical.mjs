@@ -5,6 +5,7 @@
 /** @typedef {import('./types').LogicalElement} LogicalElement */
 /** @typedef {import('./types').LogicalProperty} LogicalProperty */
 /** @typedef {{path:string, message:string}} ProjectionIssue */
+import { locationOf } from "./source-location.mjs";
 import { randomId } from "./ids.mjs";
 import { sameJson } from "./equality.mjs";
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -47,6 +48,7 @@ export function emptyLogicalElement(edge = false) {
       color: edge ? "#526a9b" : "#126e65",
       x: null,
       y: null,
+      displayProperty: null,
     },
     table: "",
     idColumns: [],
@@ -114,7 +116,9 @@ export function migrateLogical(draft) {
           color: appearance.color ?? null,
           x: appearance.x ?? null,
           y: appearance.y ?? null,
+          displayProperty: appearance.displayProperty ?? null,
         },
+        ...locationOf(mapping),
         table: mapping.table ?? "",
         idColumns: keyColumns(mapping, "id", "idColumns"),
         cardinality: appearance.cardinality ?? null,
@@ -286,7 +290,16 @@ export function logicalProjection(logical) {
         }
       }
       if (!label) continue;
+      if (
+        element.details.displayProperty &&
+        !Object.hasOwn(mapped, element.details.displayProperty)
+      )
+        issues.push({
+          path: `${path}.details.displayProperty`,
+          message: "画布显示属性必须引用已有属性",
+        });
       put(schema[kind], label, {
+        ...locationOf(element),
         table: element.table ?? "",
         id: null,
         from: edge ? (from ?? "") : null,
@@ -309,6 +322,7 @@ export function logicalProjection(logical) {
         color: d.color ?? null,
         x: d.x ?? null,
         y: d.y ?? null,
+        displayProperty: d.displayProperty ?? null,
         cardinality: element.cardinality ?? null,
         properties: info,
       });
@@ -375,6 +389,8 @@ export function assertLogical(logical) {
       text(e.details.displayName, 128);
       text(e.details.description, 4000);
       text(e.details.color, 7);
+      text(e.details.displayProperty, 128);
+      locationOf(e);
       text(e.table, 256);
       for (const ref of [
         e.selectedKey,

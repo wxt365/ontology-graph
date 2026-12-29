@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.*;
@@ -83,13 +84,13 @@ class CompilerLanguageTest {
     void names_keywordLabelsPropertiesAndVariables_keepContextAndParameterBinding() {
         String attack = "x' OR 1=1 --";
         for (String keyword : List.of("MATCH", "RETURN", "Order", "BY", "DISTINCT", "COUNT", "SUM", "AVG", "MIN", "MAX")) {
-            var mapping = new Schema.Mapping("orders", "id", null, null, null, null, Map.of(keyword, "id"));
+            var mapping = GraphFixtures.mapping("orders", "id", null, null, null, null, Map.of(keyword, "id"));
             var plan = (Compiler.Plan) Compiler.compile(new Schema(Map.of(keyword, mapping), Map.of()),
                     "MATCH (n:" + keyword + ") WHERE n." + keyword + "=$value RETURN n." + keyword, Map.of("value", attack), 501).execution();
             assertEquals(List.of(attack), plan.parameters(), keyword);
             assertFalse(plan.sql().contains(attack));
         }
-        var mapping = new Schema.Mapping("orders", "id", null, null, null, null, Map.of("id", "id"));
+        var mapping = GraphFixtures.mapping("orders", "id", null, null, null, null, Map.of("id", "id"));
         var schema = new Schema(Map.of("Order", mapping), Map.of());
         assertDoesNotThrow(() -> Compiler.compile(schema, "MATCH (RETURN:Order) RETURN RETURN"));
         assertDoesNotThrow(() -> Compiler.compile(schema, "MATCH (n:Order) RETURN n.id AS ORDER ORDER BY ORDER"));
@@ -101,13 +102,13 @@ class CompilerLanguageTest {
         var vertices = new LinkedHashMap<String, Schema.Mapping>();
         for (int index = 0; index < 256; index++)
             vertices.put("V" + index,
-                    new Schema.Mapping("people", "id", null, null, null, null, Map.of()));
+                    GraphFixtures.mapping("people", "id", null, null, null, null, Map.of()));
         String cypher = "MATCH (n) RETURN count(DISTINCT n),count(DISTINCT n)";
         // 相同聚合复用原生键：256×(3+256)不再因为重复表达式越过展开预算。
         assertDoesNotThrow(() -> Compiler.compile(new Schema(vertices, Map.of()), cypher));
         // 独立标签增至361个时，361×(3+361)仍必须被原有预算拒绝。
         for (int index = 256; index < 361; index++)
-            vertices.put("V" + index, new Schema.Mapping("people", "id", null, null, null, null, Map.of()));
+            vertices.put("V" + index, GraphFixtures.mapping("people", "id", null, null, null, null, Map.of()));
         var error = assertThrows(IllegalArgumentException.class,
                 () -> Compiler.compile(new Schema(vertices, Map.of()), cypher));
         assertTrue(error.getMessage().contains("131072"));

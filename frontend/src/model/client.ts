@@ -28,6 +28,7 @@ type ApiOptions = {
   executionInstance?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+  onCursor?: (cursor: string | null) => void;
 };
 // 统一处理超时、Abort、JSON解析和成功响应合同；调用方不直接断言unknown为业务结果。
 export async function api<T>(
@@ -104,7 +105,9 @@ export async function api<T>(
       );
     }
     try {
-      return decodeResponse(path, value, method) as T;
+      const result = decodeResponse(path, value, method) as T;
+      options?.onCursor?.(response.headers.get("X-Ontograph-Next-Cursor"));
+      return result;
     } catch (error) {
       throw new ApiError(
         response.status,

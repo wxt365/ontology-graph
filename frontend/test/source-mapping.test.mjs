@@ -21,14 +21,14 @@ const draft = () => ({
 const vertex = (label = "Person") => ({
   kind: "vertices",
   label,
-  table: "person",
+  catalog: "internal", database: "graph_demo", table: "person",
   idColumns: ["tenant", "id"],
   properties: [{ name: "__proto__", column: "name" }],
 });
 const edge = {
   kind: "edges",
   label: "knows",
-  table: "knows",
+  catalog: "internal", database: "graph_demo", table: "knows",
   idColumns: ["id"],
   properties: [],
   from: "Person",
@@ -164,4 +164,77 @@ test("独立逻辑模型增添映射保留原UUID与声明，新增边引用真�
     "src_id",
   ]);
   assert.throws(() => addSourceMapping(result, vertex(), columns), /已存在/);
+});
+
+test("多库同名表及第三库关系经过逻辑模型投影保留位置", () => {
+  const first = addSourceMapping(
+    draft(),
+    {
+      ...vertex(),
+      catalog: "internal",
+      database: "db_a",
+    },
+    columns,
+  );
+  const second = addSourceMapping(
+    first,
+    {
+      ...vertex("Target"),
+      catalog: "internal",
+      database: "db_b",
+    },
+    columns,
+  );
+  const model = addSourceMapping(
+    migrateLogical(second),
+    {
+      ...edge,
+      to: "Target",
+      catalog: "internal",
+      database: "db_c",
+    },
+    columns,
+  );
+  assert.equal(model.schema.vertices.Person.database, "db_a");
+  assert.equal(model.schema.vertices.Target.database, "db_b");
+  assert.equal(model.schema.edges.knows.database, "db_c");
+  assert.equal(model.schema.edges.knows.catalog, "internal");
+  for (const invalid of [
+    { catalog: undefined, database: undefined },
+    { catalog: undefined, database: "db" },
+    { catalog: "internal", database: undefined },
+    { database: null, catalog: null },
+    { catalog: "internal", database: "x.inject" },
+  ]) {
+    assert.throws(() =>
+      addSourceMapping(draft(), { ...vertex(), ...invalid }, columns),
+    );
+  }
+});
+
+test("本地换库、远端换表时整组选择来源，不能拼成新表", async () => {
+  const { mergeDraft } = await import("../src/model/draft-merge.mjs");
+  const variant = (database, table) =>
+    addSourceMapping(
+      draft(),
+      {
+        ...vertex(),
+        table,
+        catalog: "internal",
+        database,
+      },
+      columns,
+    );
+  const versions = [
+    variant("a", "one"),
+    variant("b", "one"),
+    variant("a", "two"),
+  ];
+  const result = mergeDraft(...versions);
+  assert.equal(result.unresolved, 1);
+  const resolved = mergeDraft(...versions, {
+    "/schema/vertices/Person/source": "remote",
+  });
+  assert.equal(resolved.merged.schema.vertices.Person.database, "a");
+  assert.equal(resolved.merged.schema.vertices.Person.table, "two");
 });

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.nio.file.Path;
@@ -38,8 +39,8 @@ class WeightedShortestPathDorisTest {
             setup.execute("INSERT INTO weighted_people VALUES (1,'A'),(2,'B'),(3,'C'),(4,'D'),(5,'E')");
             setup.execute("INSERT INTO weighted_edges VALUES (1,1,3,10.00),(2,1,2,2.00),(3,2,3,3.00),(4,1,2,4.00)");
             var schema = new org.ontograph.metadata.Schema(
-                    Map.of("person", new org.ontograph.metadata.Schema.Mapping("weighted_people", "id", null, null, null, null, Map.of("name", "name"))),
-                    Map.of("links", new org.ontograph.metadata.Schema.Mapping("weighted_edges", "id", "person", "person", "src", "dst", Map.of("cost", "cost"))));
+                    Map.of("person", GraphFixtures.mapping("weighted_people", "id", null, null, null, null, Map.of("name", "name"))),
+                    Map.of("links", GraphFixtures.mapping("weighted_edges", "id", "person", "person", "src", "dst", Map.of("cost", "cost"))));
             var http = new WorkbenchDorisTest(); http.state = state;
             try (var server = http.start(url)) {
                 http.call(server, "PUT", "/graphs/weighted/schema?expectedVersion=0", json.writeValueAsString(schema), true, 200);
@@ -112,10 +113,10 @@ class WeightedShortestPathDorisTest {
             setup.execute("INSERT INTO points VALUES (1),(2)");
             setup.execute("INSERT INTO links VALUES (1,1,2,4,9)");
             String schema = """
-                {"vertices":{"person":{"table":"points","id":"id","properties":{}}},
-                 "edges":{"links":{"table":"links","id":"id","from":"person","to":"person",
+                {"vertices":{"person":{"catalog":"internal","database":"%s","table":"points","id":"id","properties":{}}},
+                 "edges":{"links":{"catalog":"internal","database":"%s","table":"links","id":"id","from":"person","to":"person",
                  "src":"src","dst":"dst","properties":{"cost":"cost"}}}}
-                """;
+                """.formatted(GraphFixtures.database(), GraphFixtures.database());
             var options = new java.util.LinkedHashMap<String,Object>(Map.of("mappingVersion", 1,
                     "source", Map.of("elementId", id("weighted", 1)), "target", Map.of("elementId", id("weighted", 2)),
                     "relationshipType", "links", "direction", "OUT", "weightProperty", "cost"));
@@ -172,11 +173,11 @@ class WeightedShortestPathDorisTest {
             // 第一条缺少子标签成员，最后一条悬空，均不属于投影。
             setup.execute("INSERT INTO routes VALUES (1,'图:;',3,'图:;',2,-1),(2,'图:;',2,'图:;',"
                     + large + "," + large + "),(3,'图:;',2,'图:;',4,-1)");
-            var mapping = new org.ontograph.metadata.Schema.Mapping("points", null, null, null, null, null,
+            var mapping = GraphFixtures.mapping("points", null, null, null, null, null,
                     Map.of(), List.of("site", "id"), null, null);
-            var member = new org.ontograph.metadata.Schema.Mapping("persons", null, null, null, null, null,
+            var member = GraphFixtures.mapping("persons", null, null, null, null, null,
                     Map.of(), List.of("site", "id"), null, null);
-            var edge = new org.ontograph.metadata.Schema.Mapping("routes", "id", "C", "P", null, null,
+            var edge = GraphFixtures.mapping("routes", "id", "C", "P", null, null,
                     Map.of("cost", "cost"), null, List.of("ss", "si"), List.of("ts", "ti"));
             var schema = new org.ontograph.metadata.Schema(Map.of("P", mapping, "C", member), Map.of("R", edge), Map.of("C", "P"));
             var scope = org.ontograph.exploration.ElementLookup.scope("native");
@@ -210,10 +211,10 @@ class WeightedShortestPathDorisTest {
             http.state = state;
             try (var server = http.startWithBolt(url)) {
                 http.call(server, "PUT", "/graphs/weighted/schema?expectedVersion=0", """
-                        {"vertices":{"person":{"table":"cost_people","id":"id","properties":{}}},
-                         "edges":{"R":{"table":"slow_costs","id":"id","from":"person","to":"person",
+                        {"vertices":{"person":{"catalog":"internal","database":"%s","table":"cost_people","id":"id","properties":{}}},
+                         "edges":{"R":{"catalog":"internal","database":"%s","table":"slow_costs","id":"id","from":"person","to":"person",
                          "src":"src","dst":"dst","properties":{"cost":"cost"}}}}
-                        """, true, 200);
+                        """.formatted(GraphFixtures.database(), GraphFixtures.database()), true, 200);
                 int port = server.getBean(org.ontograph.bolt.BoltServer.class).port();
                 var pool = server.getBean(com.zaxxer.hikari.HikariDataSource.class);
                 var metrics = server.getBean(io.micrometer.core.instrument.MeterRegistry.class);

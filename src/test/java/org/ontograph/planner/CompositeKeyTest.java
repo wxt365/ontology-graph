@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.math.*;
 import java.sql.SQLException;
 import java.util.*;
@@ -23,12 +24,12 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class CompositeKeyTest {
     public static Schema.Mapping vertex(String table) {
-        return new Schema.Mapping(table, null, null, null, null, null,
+        return GraphFixtures.mapping(table, null, null, null, null, null,
                 Map.of("site", "site", "localId", "local_id", "name", "name"), List.of("site", "local_id"), null, null);
     }
 
     public static Schema.Mapping edge(String table, String from, String to) {
-        return new Schema.Mapping(table, null, from, to, null, null, Map.of("weight", "weight"),
+        return GraphFixtures.mapping(table, null, from, to, null, null, Map.of("weight", "weight"),
                 List.of("site", "local_id"), List.of("source_site", "source_id"), List.of("target_site", "target_id"));
     }
 
@@ -80,9 +81,9 @@ public class CompositeKeyTest {
             assertThrows(IllegalArgumentException.class, () -> Schema.validate(mapper.readValue(invalid, Schema.class)), invalid);
         }
         assertThrows(Exception.class, () -> mapper.readValue(valid.replace("[\"site\",\"local_id\"]", "[1,2]"), Schema.class));
-        var legacy = new Schema.Mapping("people", "local_id", null, null, null, null, Map.of());
+        var legacy = GraphFixtures.mapping("people", "local_id", null, null, null, null, Map.of());
         assertThrows(IllegalArgumentException.class, () -> Schema.validate(new Schema(Map.of("Person", legacy), schema().edges())));
-        var mixed = new Schema.Mapping("people", "local_id", null, null, null, null, Map.of(), List.of("site", "local_id"), null, null);
+        var mixed = GraphFixtures.mapping("people", "local_id", null, null, null, null, Map.of(), List.of("site", "local_id"), null, null);
         assertThrows(IllegalArgumentException.class, () -> Schema.validate(new Schema(Map.of("Person", mixed), Map.of())));
         assertThrows(UnsupportedOperationException.class, () -> vertex("people").ids().clear());
         assertThrows(IllegalArgumentException.class, () -> Schema.validate(new Schema(Map.of("Person", vertex("people"), "Child", legacy), Map.of(), Map.of("Child", "Person"))));
@@ -110,7 +111,7 @@ public class CompositeKeyTest {
 
     @Test
     void compile_singleElementArray_keepsScalarIdentityAndResultContract() throws Exception {
-        var mapping = new Schema.Mapping("people", null, null, null, null, null, Map.of(), List.of("local_id"), null, null);
+        var mapping = GraphFixtures.mapping("people", null, null, null, null, null, Map.of(), List.of("local_id"), null, null);
         var schema = new Schema(Map.of("Person", mapping), Map.of());
         var plan = Compiler.compile(schema, "MATCH (a:Person) RETURN a");
         var vertex = (GraphValue.Vertex) plan.shape().read(List.of("Person", BigInteger.TEN)).getFirst();
@@ -122,7 +123,7 @@ public class CompositeKeyTest {
     void compile_keyWidthBeyondCandidateBudget_rejectsBeforeSqlExpansion() {
         var vertices = new LinkedHashMap<String, Schema.Mapping>();
         for (int i = 0; i < 130; i++)
-            vertices.put("V" + i, new Schema.Mapping("people", null, null, null, null, null,
+            vertices.put("V" + i, GraphFixtures.mapping("people", null, null, null, null, null,
                     Map.of(), List.of("k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7"), null, null));
         assertTrue(assertThrows(IllegalArgumentException.class, () -> Compiler.compile(new Schema(vertices, Map.of()),
                 "MATCH p=(a)-[*0..1]->(b) RETURN count(p)", Map.of(), 500)).getMessage().contains("2048"));

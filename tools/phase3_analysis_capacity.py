@@ -266,7 +266,10 @@ def measure(service, data, seconds, report):
         service.data_helper = helper
     service.start()
     schema = json.loads((ROOT / 'examples/graph-analytics/schema.json').read_text())
-    schema['vertices']['stop'] = dict(table='cost_points', id='person_id', properties={})
+    for group in ("vertices", "edges"):
+        for mapping in schema[group].values():
+            mapping["database"] = service.database
+    schema['vertices']['stop'] = dict(catalog='internal', database=service.database, table='cost_points', id='person_id', properties={})
     schema['edges']['links'] = dict(schema['edges']['knows'], table='cost_edges', to='stop',
                                    properties={'cost': 'cost'}) | {'from': 'stop'}
     request(service, 'PUT', '/graphs/' + GRAPH + '/schema?expectedVersion=0', schema)
@@ -286,7 +289,7 @@ def measure(service, data, seconds, report):
     for key, rows in [('baseline', None), ('withWcc', expected)]:
         report[key] = window(service, ['jaccard', 'cycle', 'dag'], seconds, rows)
         print(key, report[key]['qps'], flush=True)
-    schema = {'vertices': {'person': dict(table='snb_people', id='id', properties={})},
+    schema = {'vertices': {'person': dict(catalog='internal', database=service.database, table='snb_people', id='id', properties={})},
               'edges': {'knows': dict(schema['edges']['knows'], table='snb_knows', id='id', src='src', dst='dst')}}
     request(service, 'PUT', '/graphs/' + GRAPH + '/schema?expectedVersion=1', schema)
     completed = submit(service, 2)

@@ -156,7 +156,7 @@ final class GraphPublicationService {
         values.forEach(
                 (label, mapping) -> {
                     var types = new TreeMap<String, String>();
-                    var columns = tables.get(mapping.table());
+                    var columns = tables.get(mapping.source().key());
                     var keys = java.util.List.of(mapping.ids(), mapping.sources(), mapping.targets());
                     var names = java.util.List.of("id", "src", "dst");
                     for (int kind = 0; kind < keys.size(); kind++) {

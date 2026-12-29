@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import { editBoard } from "./workspace-helper.mjs";
 const { chromium } = await import(
@@ -37,12 +37,7 @@ async function read(path) {
   return response.json();
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   const publication = await page.request.put(
     `${origin}/graphs/${graph}/schema?expectedVersion=0`,
     { headers, data: schema },

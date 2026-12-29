@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parse, stringify } from "lossless-json";
 import { decodeResponse } from "../src/model/response.mjs";
-const schema = {vertices:{Person:{table:"people",id:"id",properties:{name:"name"}}},edges:{}};
+const schema = {vertices:{Person:{catalog: "internal", database: "graph_demo", table: "people",id:"id",properties:{name:"name"}}},edges:{}};
 const draft = {baseVersion:0,schema,editor:{vertices:{},edges:{}}};
 const check = (path,value) => decodeResponse(path,parse(stringify(value)));
 test("模型和查询结果保留Long精度及原对象，不转换数字", () => {
@@ -87,7 +87,7 @@ test("草稿诊断、报告、版本列表和历史对比响应检查完整字�
     target: "VERTEX",
     label: "Person",
     limit: 20,
-    mapping: { table: "people", id: "id", properties: {} },
+    mapping: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: {} },
     columns: ["id"],
     rows: [[1]],
     truncated: false,
@@ -168,7 +168,7 @@ test("新增报告路由拒绝缺失或错误响应，历史游标和预览行�
     target: "VERTEX",
     label: "Person",
     limit: 20,
-    mapping: { table: "people", id: "id", properties: {} },
+    mapping: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: {} },
     columns: ["id"],
     rows: [[1]],
     truncated: false,

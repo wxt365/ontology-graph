@@ -368,6 +368,9 @@ def main():
             report['source'] = actual
             service.start()
             schema = json.loads((ROOT / 'examples/graph-analytics/schema.json').read_text())
+            for group in ("vertices", "edges"):
+                for mapping in schema[group].values():
+                    mapping["database"] = service.database
             status, _ = service.request(service.api, 'PUT', '/graphs/' + GRAPH + '/schema?expectedVersion=0', schema)
             if status != 200:
                 raise AssertionError('发布规模图映射失败')

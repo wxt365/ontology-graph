@@ -59,7 +59,7 @@ mvn -Dtest=MetadataDatabaseTest,SharedMetadataStoreTest test
 
 测试使用独立连接池及互不共享的状态路径，覆盖冻结模型/意向、固定查询修订、并发CAS、发布回滚/幂等、跨图引用协调、二进制摘要和分页、锁超时与恢复、独立JVM中断、未提交数据不可见及提交后响应丢失。这里的Doris元数据使用替身，不将该层测试称为真实业务查询。
 
-另有可复用[双服务HTTP验收脚本](../../tools/phase2_shared_metadata_acceptance.py)。将两个独立服务配置到同一测试元数据库、同一已装载`examples/modern/doris.sql`的独立Doris测试库，设置`GRAPH_PHASE2_DISPOSABLE=true`、`GRAPH_PHASE2_A_URL`、`GRAPH_PHASE2_B_URL`、`GRAPH_PHASE2_HTTP_USER`和`GRAPH_PHASE2_HTTP_PASSWORD`后执行。脚本创建随机图，验证A发布、B恢复提交、读取完整模型与固定旧查询修订卡片、真实Doris返回4人、同基准并发发布只有一方成功及旧意向幂等。此脚本不负责创建数据库、停止服务或删除业务数据，外层测试环境负责清理。
+独立测试库名通过 `GRAPH_PHASE2_DATABASE` 指定，默认 `graph_demo`。另有可复用[双服务HTTP验收脚本](../../tools/phase2_shared_metadata_acceptance.py)。将两个独立服务配置到同一测试元数据库、同一已装载`examples/modern/doris.sql`的独立Doris测试库，设置`GRAPH_PHASE2_DISPOSABLE=true`、`GRAPH_PHASE2_A_URL`、`GRAPH_PHASE2_B_URL`、`GRAPH_PHASE2_HTTP_USER`和`GRAPH_PHASE2_HTTP_PASSWORD`后执行。脚本创建随机图，验证A发布、B恢复提交、读取完整模型与固定旧查询修订卡片、真实Doris返回4人、同基准并发发布只有一方成功及旧意向幂等。此脚本不负责创建数据库、停止服务或删除业务数据，外层测试环境负责清理。
 
 本轮在PostgreSQL 16.15和MySQL 8.0.34的独立容器完成上述双服务HTTP流程，并暂停/恢复临时元数据库，确认新请求503、readiness失败、恢复后读取最近提交版本，未回退文件。Doris未重启。首轮双服务启动因测试脚本30秒冷启动窗口结束，日志显示应用约32秒启动并正常关闭；后续只将启动观察窗口改为90秒，查询、事务和锁期限未调整。这不是冷启动或生产容量SLO证明。
 

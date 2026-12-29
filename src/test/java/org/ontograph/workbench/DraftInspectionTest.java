@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.sql.*;
 import java.util.*;
@@ -28,8 +29,8 @@ class DraftInspectionTest {
     Path state;
 
     Schema schema() {
-        var vertex = new Schema.Mapping("source", "id", null, null, null, null, Map.of("age", "id"));
-        var edge = new Schema.Mapping("source", "edge_id", "P", "P", "src", "dst", Map.of("weight", "weight"));
+        var vertex = GraphFixtures.mapping("source", "id", null, null, null, null, Map.of("age", "id"));
+        var edge = GraphFixtures.mapping("source", "edge_id", "P", "P", "src", "dst", Map.of("weight", "weight"));
         return new Schema(Map.of("P", vertex), Map.of("R", edge));
     }
 
@@ -57,7 +58,7 @@ class DraftInspectionTest {
     @Test
     void select_ignoresUnmappedUnrelatedElementsAndIncludesIdentityDependencies() {
         var mappings = new LinkedHashMap<>(schema().vertices());
-        mappings.put("Unmapped", new Schema.Mapping("", "", null, null, null, null, Map.of()));
+        mappings.put("Unmapped", GraphFixtures.mapping("", "", null, null, null, null, Map.of()));
         mappings.put("Child", mappings.get("P"));
         var draft = new Schema(mappings, schema().edges(), Map.of("Child", "P"));
         assertEquals(Set.of("Child", "P"), DraftInspection.select(draft, DataQuality.Target.VERTEX, "Child").vertices().keySet());

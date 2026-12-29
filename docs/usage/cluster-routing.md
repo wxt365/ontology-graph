@@ -97,7 +97,7 @@ DRAIN先停止本地新认领和新Bolt RUN，保留原执行、原预留及取�
 
 ## 复验范围
 
-`tools/phase2_cluster_acceptance.py`用于预配置的可丢弃集群；需要显式`GRAPH_PHASE2_DISPOSABLE=true`、A/B/C/入口及三个回环管理URL和服务账号。各阶段创建随机图，不删除业务数据。外层环境负责装载modern及探索/慢查询夹具，启动/退出节点，按阶段保存状态并清理随机库。脚本的`--help`列出阶段与状态文件参数。
+`tools/phase2_cluster_acceptance.py`用于预配置的可丢弃集群；需要显式`GRAPH_PHASE2_DISPOSABLE=true`、A/B/C/入口及三个回环管理URL和服务账号。各阶段创建随机图，不删除业务数据。通过 `GRAPH_PHASE2_DATABASE` 指定已装载夹具的库，默认 `graph_demo`。外层环境负责装载modern及探索/慢查询夹具，启动/退出节点，按阶段保存状态并清理随机库。脚本的`--help`列出阶段与状态文件参数。
 
 `ClusterEntryDorisTest`使用官方Neo4j Java驱动及真实HAProxy TCP入口。显式`GRAPH_TEST_CLUSTER_DISPOSABLE=true`后，提供`GRAPH_TEST_CLUSTER_BOLT_URI`、测试图、Bolt账号、管理端点及私有统计套接字；测试观察原连接归属，验证排空后的旧结果消费、新RUN拒绝及新连接分配。普通`BoltServerTest`继续覆盖协议和资源边界。
 

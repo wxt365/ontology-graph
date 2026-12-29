@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import {
   openLibrary,
@@ -56,12 +56,7 @@ try {
   await call(
     "PUT",
     `${origin}/graphs/${graph}/schema?expectedVersion=0`,
-    JSON.parse(
-      fs.readFileSync(
-        new URL("../../examples/modern/schema.json", import.meta.url),
-        "utf8",
-      ),
-    ),
+    fixtureSchema(),
   );
   await call("PUT", base + "dashboard", {
     expectedRevision: 0,

@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import { readCypher } from "./cypher-editor-helper.mjs";
 import {
@@ -44,12 +44,7 @@ async function call(method, path, data) {
   return response.json();
 }
 async function seed(name, alternative = false) {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   if (alternative) {
     schema.vertices = { worker: schema.vertices.person };
     schema.edges = {};

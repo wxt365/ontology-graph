@@ -43,6 +43,31 @@ export function mergeDraft(base, local, remote, choices = {}) {
         ...Object.keys(l),
         ...Object.keys(r),
       ]);
+      // 同一标签的库与表必须整体选择，防止把两边的修改拼成第三个来源。
+      if (
+        path.length === 3 &&
+        ["schema", "logical"].includes(path[0]) &&
+        ["vertices", "edges"].includes(path[1]) &&
+        (keys.has("catalog") || keys.has("database"))
+      ) {
+        const fields = ["catalog", "database", "table"];
+        /** @param {Record<string,unknown>} item */
+        const location = (item) =>
+          Object.fromEntries(
+            fields
+              .filter((key) => Object.hasOwn(item, key))
+              .map((key) => [key, item[key]]),
+          );
+        const selected = visit(
+          location(b),
+          location(l),
+          location(r),
+          [...path, "source"],
+          true,
+        );
+        Object.assign(out, selected);
+        fields.forEach((field) => keys.delete(field));
+      }
       for (const key of [...keys].sort()) {
         /** @param {Record<string,unknown>} v */
         const get = (v) => (Object.hasOwn(v, key) ? v[key] : absent);

@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Path;
@@ -36,7 +37,7 @@ class ShortestPathPlannerTest {
         var original = CompositeKeyTest.schema();
         var edges = new LinkedHashMap<>(original.edges());
         var edge = original.edges().get("R");
-        edges.put("Bare", new Schema.Mapping(edge.table(), null, edge.from(), edge.to(), null, null, Map.of(),
+        edges.put("Bare", GraphFixtures.mapping(edge.table(), null, edge.from(), edge.to(), null, null, Map.of(),
                 edge.ids(), edge.sources(), edge.targets()));
         var schema = new Schema(original.vertices(), edges);
         var start = new BigInteger("9223372036854775808");
@@ -61,7 +62,7 @@ class ShortestPathPlannerTest {
         assertSame(start, plan.start().parameters().getFirst());
         assertSame(finish, plan.finish().parameters().getLast());
         for (var endpoint : List.of(plan.start(), plan.finish())) {
-            assertTrue(endpoint.sql().startsWith("SELECT `site`,`local_id` FROM `people`"));
+            assertTrue(endpoint.sql().startsWith("SELECT `site`,`local_id` FROM `internal`.`graph_demo`.`people`"));
             assertTrue(endpoint.sql().endsWith("LIMIT 2"));
             assertEquals(2, assertInstanceOf(ResultShape.Key.class, endpoint.shape().columns().getFirst()).width());
         }

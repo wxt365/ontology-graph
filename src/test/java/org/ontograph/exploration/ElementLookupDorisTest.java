@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -43,8 +44,8 @@ class ElementLookupDorisTest {
                 assertEquals(0L, ((Number) Query.execute(db, new Compiler.Plan("SELECT count(*) FROM people WHERE id=?",
                         List.of(new java.math.BigInteger("170141183460469231731687303715884105726")))).getFirst().getFirst()).longValue());
             }
-            var mapping = new Schema.Mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id", "amount"), null, null);
-            var child = new Schema.Mapping("members", null, null, null, null, null, Map.of("name", "name"), mapping.idColumns(), null, null);
+            var mapping = GraphFixtures.mapping("people", null, null, null, null, null, Map.of("name", "name"), List.of("site", "id", "amount"), null, null);
+            var child = GraphFixtures.mapping("members", null, null, null, null, null, Map.of("name", "name"), mapping.idColumns(), null, null);
             var schema = new Schema(Map.of("Person", mapping, "Child", child), Map.of(), Map.of("Child", "Person"));
             var http = new WorkbenchDorisTest();
             http.state = state;

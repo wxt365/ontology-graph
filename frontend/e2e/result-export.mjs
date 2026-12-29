@@ -1,3 +1,4 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import {
   openLibrary,
   closeWorkspace,
@@ -47,12 +48,7 @@ async function download(locator) {
   return JSON.parse(fs.readFileSync(await item.path(), "utf8"));
 }
 try {
-  const schema = JSON.parse(
-    fs.readFileSync(
-      new URL("../../examples/modern/schema.json", import.meta.url),
-      "utf8",
-    ),
-  );
+  const schema = fixtureSchema();
   await put(`${origin}/graphs/${graph}/schema?expectedVersion=0`, schema);
   const cypher = "MATCH (n:person {name:$name}) RETURN n.name";
   await put(base + "queries/" + q, {

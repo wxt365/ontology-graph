@@ -122,7 +122,7 @@ class QueryAdmissionTest {
                 assertThrows(Query.Busy.class, () -> service.validateAsset(published, asset(CYPHER), rejected));
                 assertThrows(Query.Busy.class, () -> service.checkQuality(published,
                         new DataQuality.Options(null, null, null, 5000, 1, 128)));
-                assertThrows(Query.Busy.class, () -> service.catalogTables("", 1));
+                assertThrows(Query.Busy.class, () -> service.catalogTables("internal", "graph_demo", "", 1, null));
                 var candidate = new org.ontograph.workbench.WorkbenchDocuments.Draft(0L, published.schema(),
                         new org.ontograph.workbench.WorkbenchDocuments.Editor(Map.of(), Map.of()));
                 assertThrows(Query.Busy.class, () -> service.reviewModel(candidate, published, java.util.List.of(),

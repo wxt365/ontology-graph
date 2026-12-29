@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
@@ -29,6 +30,11 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
         this(vertices, edges, Map.of());
     }
 
+    public boolean qualified() {
+        return java.util.stream.Stream.concat(vertices.values().stream(), edges.values().stream())
+                .anyMatch(mapping -> mapping.catalog != null || mapping.database != null);
+    }
+
     public String identityLabel(String label) {
         return identityLabels.getOrDefault(label, label);
     }
@@ -40,7 +46,11 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
                           Map<String, String> properties,
                           @JsonInclude(JsonInclude.Include.NON_NULL) List<String> idColumns,
                           @JsonInclude(JsonInclude.Include.NON_NULL) List<String> srcColumns,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) List<String> dstColumns) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) List<String> dstColumns,
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @JsonDeserialize(using = SourceRef.Segment.class) String catalog,
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @JsonDeserialize(using = SourceRef.Segment.class) String database) {
         public Mapping {
             properties = snapshot(properties);
             idColumns = listSnapshot(idColumns);
@@ -48,8 +58,8 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
             dstColumns = listSnapshot(dstColumns);
         }
 
-        public Mapping(String table, String id, String from, String to, String src, String dst, Map<String, String> properties) {
-            this(table, id, from, to, src, dst, properties, null, null, null);
+        public SourceRef source() {
+            return new SourceRef(catalog, database, table);
         }
 
         public List<String> ids() {
@@ -65,7 +75,7 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
         }
 
         public Mapping withProperties(Map<String, String> selected) {
-            return new Mapping(table, id, from, to, src, dst, selected, idColumns, srcColumns, dstColumns);
+            return new Mapping(table, id, from, to, src, dst, selected, idColumns, srcColumns, dstColumns, catalog, database);
         }
     }
 
@@ -153,6 +163,7 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
     private static void validate(String label, Mapping element, String path) {
         validateIdentifier(label, path);
         if (element == null) throw new IllegalArgumentException(path + " 必须是映射对象");
+        SourceRef.validateLocation(element.catalog, element.database, path);
         validateIdentifier(element.table, path + ".table");
         validateKey(element.id, element.idColumns, path + ".id", path + ".idColumns");
         if (element.properties == null) throw new IllegalArgumentException(path + ".properties 必须是对象，可为空对象");
@@ -178,7 +189,7 @@ public record Schema(Map<String, Mapping> vertices, Map<String, Mapping> edges, 
         }
     }
 
-    private static void validateIdentifier(String value, String path) {
+    static void validateIdentifier(String value, String path) {
         if (value == null || !value.matches("[A-Za-z_][A-Za-z_0-9]*"))
             throw new IllegalArgumentException(path + " 必须是字母或下划线开头、仅含字母数字及下划线的非空字符串");
     }

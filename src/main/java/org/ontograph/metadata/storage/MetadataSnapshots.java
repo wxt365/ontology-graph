@@ -10,6 +10,7 @@ import java.util.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.ontograph.metadata.MappingStore;
 import org.ontograph.metadata.Schema;
+import org.ontograph.metadata.SourceRef;
 import org.ontograph.workbench.MetadataSnapshotValidator;
 import org.ontograph.workbench.QueryHistoryMaintenance;
 import org.ontograph.workbench.ReachabilityAssets;
@@ -88,6 +89,9 @@ public final class MetadataSnapshots {
         var values = readBundle(bundle);
         validate(values);
         SnapshotImport.authorize(values, approval);
+        if (manifest(values).requiredCapabilities().contains(SourceRef.CAPABILITY)
+                && !database.readerFloor().requiredCapabilities().contains(SourceRef.CAPABILITY))
+            throw new IOException("导入前须提升目标元数据库的多库读取门槛");
         database.importSnapshot(token, values);
         var actual = database.snapshot(token);
         compare(values, actual);
@@ -111,6 +115,9 @@ public final class MetadataSnapshots {
             if (Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) {
                 try (var permit = MetadataMaintenance.exclusive(absolute)) {
                     MetadataMaintenance.requireFrozen(MetadataMaintenance.fileStatus(absolute), token);
+                    if (manifest(values).requiredCapabilities().contains(SourceRef.CAPABILITY)
+                            && !FileReaderFloor.status(absolute).requiredCapabilities().contains(SourceRef.CAPABILITY))
+                        throw new IOException("目标状态缺少多库读取门槛");
                     compare(values, readFiles(absolute));
                     force(absolute.getParent());
                     return report(values);
@@ -120,6 +127,8 @@ public final class MetadataSnapshots {
             try {
                 materialize(temporary, values);
                 MetadataMaintenance.freezeFile(temporary, token);
+                if (manifest(values).requiredCapabilities().contains(SourceRef.CAPABILITY))
+                    FileReaderFloor.enable(temporary, token, SourceRef.CAPABILITY);
                 if (Files.exists(absolute, LinkOption.NOFOLLOW_LINKS)) throw new IOException("目标状态目录已存在");
                 Files.move(temporary, absolute, StandardCopyOption.ATOMIC_MOVE);
                 force(absolute.getParent());
@@ -343,6 +352,15 @@ public final class MetadataSnapshots {
         return values;
     }
 
+    // 新位置可能仅出现在历史、冻结模型、未命名的逻辑草稿或查询资产中。
+    private static boolean hasSource(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node == null || !node.isContainerNode()) return false;
+        if (node.path("catalog").isTextual() && node.path("database").isTextual()
+                && (node.path("properties").isObject() || node.path("details").isObject())) return true;
+        for (var child : node) if (hasSource(child)) return true;
+        return false;
+    }
+
     static Manifest manifest(SortedMap<String, byte[]> values) throws IOException {
         var entries = new ArrayList<Entry>();
         long total = 0;
@@ -353,8 +371,9 @@ public final class MetadataSnapshots {
         var required = new TreeSet<String>();
         for (var entry : values.entrySet()) {
             String key = entry.getKey();
+            var node = JSON.readTree(entry.getValue());
+            if (hasSource(node)) required.add(SourceRef.CAPABILITY);
             if (key.startsWith(".workbench/query-history/") || key.startsWith(".workbench/queries/")) {
-                var node = JSON.readTree(entry.getValue());
                 if (node != null && node.has("expired")) {
                     required.add(QueryHistoryMaintenance.CAPABILITY);
                 }
@@ -367,7 +386,6 @@ public final class MetadataSnapshots {
                         required.add(WeightedPathAssets.CAPABILITY);
                 }
             } else if (key.startsWith(".workbench/dashboards/") || key.startsWith(".workbench/boards/")) {
-                var node = JSON.readTree(entry.getValue());
                 for (var card : node.path("content").path("cards")) {
                     var parameters = JSON.readTree(card.path("parameters").asText());
                     for (var value : parameters)
@@ -379,7 +397,8 @@ public final class MetadataSnapshots {
                 }
             }
         }
-        return new Manifest(required.isEmpty() ? 1 : 2, 2, Instant.now().toString(), total, hash(JSON.writeValueAsBytes(entries)),
+        byte[] content = JSON.writeValueAsBytes(entries);
+        return new Manifest(required.isEmpty() ? 1 : 2, 2, Instant.now().toString(), total, hash(content),
                 List.copyOf(entries), List.copyOf(required));
     }
 

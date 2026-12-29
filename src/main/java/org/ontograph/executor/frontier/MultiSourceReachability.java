@@ -216,7 +216,7 @@ public final class MultiSourceReachability {
 
     private static boolean integerPair(Schema.Mapping edge, Map<String, Map<String, String>> columns) {
         if (edge.sources().size() != 1 || edge.targets().size() != 1) return false;
-        var types = columns.get(edge.table());
+        var types = columns.get(edge.source().key());
         return types != null && signedInteger(types.get(edge.sources().getFirst()))
                 && signedInteger(types.get(edge.targets().getFirst()));
     }

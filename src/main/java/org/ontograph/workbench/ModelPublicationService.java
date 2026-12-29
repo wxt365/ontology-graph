@@ -118,6 +118,11 @@ final class ModelPublicationService {
         long version = current == null ? 0 : current.version();
         var old = version == 0 ? null : versionModel(graph, version);
         var inventory = store.inventory(graph, deadline);
+        if (graphs.multiDatabaseEnabled()) {
+            // 差异报告会呈现旧来源。对同一请求中重复引用的修订按绑定去重。
+            inventory.queries().stream().map(asset -> asset.validation().bindings())
+                    .distinct().forEach(graphs::requireReadable);
+        }
         var inputs = new ArrayList<PublicationReview.Inspection>();
         for (var asset : inventory.queries()) {
             String key = PublicationReview.queryKey(asset.id(), asset.revision());
@@ -138,7 +143,17 @@ final class ModelPublicationService {
     }
 
     PublicationReview.Result publicationReview(String graph, String id, String digest) throws IOException {
-        return store.review(graph, id, digest);
+        var result = store.review(graph, id, digest);
+        if (result != null && graphs.multiDatabaseEnabled()) {
+            var checked = new java.util.HashSet<org.ontograph.metadata.Schema>();
+            for (var item : result.report().assets()) {
+                var asset = store.query(graph, item.queryId(), item.revision());
+                if (asset == null) throw new IOException("发布报告关联的查询修订缺失");
+                var bindings = asset.validation().bindings();
+                if (checked.add(bindings)) graphs.requireReadable(bindings);
+            }
+        }
+        return result;
     }
 
     Publications publications(String graph, String after, int limit) throws IOException {

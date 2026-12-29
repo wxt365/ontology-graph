@@ -123,6 +123,8 @@ public final class PublicationReview {
                 add(result, path, "LABEL", left, right, left != null);
                 continue;
             }
+            add(result, path + ".catalog", "MAPPING", left.catalog(), right.catalog(), true);
+            add(result, path + ".database", "MAPPING", left.database(), right.database(), true);
             add(result, path + ".table", "MAPPING", left.table(), right.table(), true);
             add(result, path + ".idColumns", "IDENTITY", left.ids(), right.ids(), true);
             add(result, path + ".from", "ENDPOINT", left.from(), right.from(), true);
@@ -149,6 +151,7 @@ public final class PublicationReview {
             add(result, path + ".x", "PRESENTATION", left == null ? null : left.x(), right == null ? null : right.x(), false);
             add(result, path + ".y", "PRESENTATION", left == null ? null : left.y(), right == null ? null : right.y(), false);
             add(result, path + ".cardinality", "PRESENTATION", left == null ? null : left.cardinality(), right == null ? null : right.cardinality(), false);
+            add(result, path + ".displayProperty", "PRESENTATION", left == null ? null : left.displayProperty(), right == null ? null : right.displayProperty(), false);
             var lp = left == null || left.properties() == null ? Map.<String, WorkbenchDocuments.PropertyInfo>of() : left.properties();
             var rp = right == null || right.properties() == null ? Map.<String, WorkbenchDocuments.PropertyInfo>of() : right.properties();
             var properties = new TreeSet<>(lp.keySet());
@@ -181,6 +184,8 @@ public final class PublicationReview {
                 var b = right.get(id);
                 String path = "logical." + (edge ? "edges." : "vertices.") + id;
                 add(result, path + ".details", "LOGICAL_MODEL", a == null ? null : a.details(), b == null ? null : b.details(), a != null && b == null);
+                add(result, path + ".catalog", "LOGICAL_BINDING", a == null ? null : a.catalog(), b == null ? null : b.catalog(), true);
+                add(result, path + ".database", "LOGICAL_BINDING", a == null ? null : a.database(), b == null ? null : b.database(), true);
                 add(result, path + ".table", "LOGICAL_BINDING", a == null ? null : a.table(), b == null ? null : b.table(), false);
                 add(result, path + ".idColumns", "LOGICAL_BINDING", a == null ? null : a.idColumns(), b == null ? null : b.idColumns(), false);
                 add(result, path + ".selectedKey", "LOGICAL_MODEL", a == null ? null : a.selectedKey(), b == null ? null : b.selectedKey(), false);

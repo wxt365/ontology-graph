@@ -1,5 +1,6 @@
 package org.ontograph.executor.frontier;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.Path;
@@ -753,10 +754,10 @@ class HeterogeneousTraversalTest {
     }
 
     private Schema schema() {
-        var vertices = Map.of("Person", new Schema.Mapping("p", "id", null, null, null, null, Map.of("name", "name")),
-                "Software", new Schema.Mapping("s", "id", null, null, null, null, Map.of("name", "name")),
-                "SoftwareChild", new Schema.Mapping("child", "id", null, null, null, null, Map.of("name", "name", "childOnly", "name")),
-                "Tag", new Schema.Mapping("t", "id", null, null, null, null, Map.of("name", "name")));
+        var vertices = Map.of("Person", GraphFixtures.mapping("p", "id", null, null, null, null, Map.of("name", "name")),
+                "Software", GraphFixtures.mapping("s", "id", null, null, null, null, Map.of("name", "name")),
+                "SoftwareChild", GraphFixtures.mapping("child", "id", null, null, null, null, Map.of("name", "name", "childOnly", "name")),
+                "Tag", GraphFixtures.mapping("t", "id", null, null, null, null, Map.of("name", "name")));
         var edges = new LinkedHashMap<String, Schema.Mapping>();
         edges.put("K", edge("k", "Person", "Person", true));
         edges.put("B", edge("b", "Person", "Software", true));
@@ -770,7 +771,7 @@ class HeterogeneousTraversalTest {
     }
 
     private Schema.Mapping edge(String table, String from, String to, boolean weight) {
-        return new Schema.Mapping(table, "id", from, to, "src", "dst", weight ? Map.of("weight", "weight") : Map.of("note", "note"));
+        return GraphFixtures.mapping(table, "id", from, to, "src", "dst", weight ? Map.of("weight", "weight") : Map.of("note", "note"));
     }
 
     private static void enumerate(Vertex current, String endpoint, String direction, int max, List<Edge> edges,

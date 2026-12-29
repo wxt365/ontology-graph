@@ -1,5 +1,6 @@
 package org.ontograph.metadata;
 
+import org.ontograph.GraphFixtures;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Map;
@@ -13,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class MappingDocumentCodecTest {
     @Test void codec_checksUtf8ByteBoundaryOnReadAndWrite() throws Exception {
         var codec = new MappingDocumentCodec(new ObjectMapper());
-        var schema = new Schema(Map.of("V", new Schema.Mapping("people", "id", null, null, null, null, Map.of())), Map.of());
+        var schema = new Schema(Map.of("V", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of())), Map.of());
         var published = new MappingStore.Published(1, schema);
         byte[] encoded = codec.encode(published);
         byte[] exact = Arrays.copyOf(encoded, MetadataSizeLimits.MAPPING_BYTES);

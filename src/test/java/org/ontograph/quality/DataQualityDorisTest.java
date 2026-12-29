@@ -1,5 +1,6 @@
 package org.ontograph.quality;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.Files;
@@ -46,9 +47,9 @@ class DataQualityDorisTest {
                     + "('e2'," + MISSING + "," + A + "),('e3',NULL," + A + "),('e4'," + A + "," + MISSING + "),"
                     + "('e5'," + A + ",NULL),('e6'," + MISSING + ",9223372036854775811),(NULL," + A + "," + A + ")");
             var vertices = new LinkedHashMap<String, Schema.Mapping>();
-            vertices.put("Person", new Schema.Mapping("quality_parent", "id", null, null, null, null, Map.of("name", "name")));
-            vertices.put("Child", new Schema.Mapping("quality_child", "id", null, null, null, null, Map.of("name", "name")));
-            var schema = new Schema(vertices, Map.of("R", new Schema.Mapping("quality_edge", "id", "Person", "Person", "src", "dst", Map.of())),
+            vertices.put("Person", GraphFixtures.mapping("quality_parent", "id", null, null, null, null, Map.of("name", "name")));
+            vertices.put("Child", GraphFixtures.mapping("quality_child", "id", null, null, null, null, Map.of("name", "name")));
+            var schema = new Schema(vertices, Map.of("R", GraphFixtures.mapping("quality_edge", "id", "Person", "Person", "src", "dst", Map.of())),
                     Map.of("Child", "Person"));
             try (var server = (ServletWebServerApplicationContext) SpringApplication.run(GraphServer.class,
                     "--server.port=0", "--management.server.port=0", "--graph.http.username=", "--graph.http.password=", "--graph.bolt.enabled=false", "--graph.state-dir=" + state,

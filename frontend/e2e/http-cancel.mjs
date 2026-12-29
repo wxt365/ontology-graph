@@ -1,3 +1,4 @@
+import { location } from "./fixture-schema.mjs";
 import { executionDetails } from "./workspace-helper.mjs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import assert from "node:assert/strict";
@@ -48,7 +49,7 @@ async function running(id) {
 try {
   const mapping = {
     vertices: {
-      Slow: { table: "cancel_slow", id: "id", properties: { wait: "delayed" } },
+      Slow: { ...location, table: "cancel_slow", id: "id", properties: { wait: "delayed" } },
     },
     edges: {},
   };

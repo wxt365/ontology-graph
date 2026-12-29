@@ -46,9 +46,9 @@ class HttpAuthenticationDorisTest {
                 int port = server.getWebServer().getPort();
                 int management = server.getEnvironment().getRequiredProperty("local.management.port", Integer.class);
                 assertNotEquals(port, management);
-                String schema = Files.readString(Path.of("examples/modern/schema.json"));
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json"));
                 String credentials = basic(HTTP_USER, HTTP_PASSWORD);
-                var denied = request(port, "PUT", "/graphs/modern/schema", schema, null, 401);
+                var denied = request(port, "PUT", "/graphs/modern/schema?expectedVersion=0", schema, null, 401);
                 assertEquals("UNAUTHORIZED", json.readTree(denied.body()).get("code").asText());
                 assertTrue(denied.headers().firstValue("WWW-Authenticate").orElseThrow().contains("OntoGraph"));
                 assertFalse(Files.exists(state.resolve("modern.json")));
@@ -64,7 +64,7 @@ class HttpAuthenticationDorisTest {
                 request(management, "GET", "/actuator/graphqueries", "", null, 200);
                 request(port, "GET", "/actuator/graphqueries", "", null, 401);
                 request(port, "GET", "/actuator/graphqueries", "", credentials, 404);
-                request(port, "PUT", "/graphs/modern/schema", schema, credentials, 200);
+                request(port, "PUT", "/graphs/modern/schema?expectedVersion=0", schema, credentials, 200);
                 for (int i = 0; i < 3; i++) {
                     var read = request(port, "GET", "/graphs/modern/schema", "", credentials, 200);
                     assertEquals(1, json.readTree(read.body()).get("version").asLong());
@@ -114,7 +114,7 @@ class HttpAuthenticationDorisTest {
                 request(port, "GET", "/graphs/modern/query", "", null, 401);
                 request(port, "POST", "/graphs/modern/query", "{}", null, 401);
                 request(port, "GET", "/graphs/modern/schema", "", null, 401);
-                request(port, "PUT", "/graphs/modern/schema", Files.readString(Path.of("examples/modern/schema.json")), basic(HTTP_USER, HTTP_PASSWORD), 200);
+                request(port, "PUT", "/graphs/modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), basic(HTTP_USER, HTTP_PASSWORD), 200);
                 request(port, "GET", "/graphs/modern/schema", "", null, 401);
                 JsonNode published = json.readTree(request(port, "GET", "/graphs/modern/schema", "", basic(HTTP_USER, HTTP_PASSWORD), 200).body());
                 assertEquals(1, published.get("version").asLong());
@@ -134,7 +134,7 @@ class HttpAuthenticationDorisTest {
                 try (var server = start(url, "--graph.bolt.enabled=false", "--graph.http.authentication-cache-millis=" + ttl)) {
                     int port = server.getWebServer().getPort();
                     String credentials = basic(HTTP_USER, HTTP_PASSWORD);
-                    request(port, "PUT", "/graphs/modern/schema", Files.readString(Path.of("examples/modern/schema.json")), credentials, 200);
+                    request(port, "PUT", "/graphs/modern/schema?expectedVersion=0", GraphFixtures.read(Path.of("examples/modern/schema.json")), credentials, 200);
                     var registry = server.getBean(io.micrometer.core.instrument.MeterRegistry.class);
                     for (int n = 0; n < 2; n++) request(port, "GET", "/graphs/modern/schema", "", credentials, 200);
                     var auth = registry.get("ontograph.http.authentication.duration").timer();

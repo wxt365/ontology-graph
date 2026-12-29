@@ -1,5 +1,6 @@
 package org.ontograph.executor.frontier;
 
+import org.ontograph.GraphFixtures;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
@@ -203,11 +204,11 @@ class CompositeKeyDorisTest {
             setup.execute("INSERT INTO td VALUES ('td'," + A + ",1,'文档:;'," + A + ",1.230)");
             var vertices = new LinkedHashMap<String, Schema.Mapping>();
             vertices.put("Person", CompositeKeyTest.vertex("people"));
-            vertices.put("Tag", new Schema.Mapping("tags", "id", null, null, null, null, Map.of("name", "name")));
-            vertices.put("Doc", new Schema.Mapping("docs", null, null, null, null, null, Map.of("name", "name", "fraction", "fraction"), List.of("site", "local_id", "fraction"), null, null));
+            vertices.put("Tag", GraphFixtures.mapping("tags", "id", null, null, null, null, Map.of("name", "name")));
+            vertices.put("Doc", GraphFixtures.mapping("docs", null, null, null, null, null, Map.of("name", "name", "fraction", "fraction"), List.of("site", "local_id", "fraction"), null, null));
             var edges = new LinkedHashMap<String, Schema.Mapping>();
-            edges.put("PT", new Schema.Mapping("pt", "id", "Person", "Tag", null, "target_id", Map.of(), null, List.of("source_site", "source_id"), null));
-            edges.put("TD", new Schema.Mapping("td", null, "Tag", "Doc", "source_id", null, Map.of(), List.of("site", "local_id"), null, List.of("target_site", "target_id", "target_fraction")));
+            edges.put("PT", GraphFixtures.mapping("pt", "id", "Person", "Tag", null, "target_id", Map.of(), null, List.of("source_site", "source_id"), null));
+            edges.put("TD", GraphFixtures.mapping("td", null, "Tag", "Doc", "source_id", null, Map.of(), List.of("site", "local_id"), null, List.of("target_site", "target_id", "target_fraction")));
             try (var server = start(url)) {
                 request(server, "PUT", "schema", json.writeValueAsString(new Schema(vertices, edges)), 200);
                 assertEquals("[[6]]", query(server, "MATCH (a) RETURN count(DISTINCT a)").toString());
@@ -240,7 +241,7 @@ class CompositeKeyDorisTest {
                         valid.replace("\"source_site\",\"source_id\"", "\"source_id\",\"source_site\""),
                         valid.replace("\"site\",\"local_id\"", "\"site\",\"SITE\""),
                         valid.replace("\"site\",\"local_id\"", "\"site\",\"missing\""),
-                        json.writeValueAsString(new Schema(Map.of("Bad", new Schema.Mapping("unsupported", "id", null, null, null, null, Map.of())), Map.of())))) {
+                        json.writeValueAsString(new Schema(Map.of("Bad", GraphFixtures.mapping("unsupported", "id", null, null, null, null, Map.of())), Map.of())))) {
                     request(server, "PUT", "schema", invalid, 400);
                     assertArrayEquals(saved, Files.readAllBytes(state.resolve("composite.json")));
                     assertEquals(1, request(server, "GET", "schema", "", 200).get("version").asInt());

@@ -233,7 +233,7 @@ record PathCandidateSql(VariablePath plan, VariablePath.Request request) {
                 var vertex = plan.schema().vertices().get(types.get(type));
                 String alias = "n" + i + "_" + type;
                 fields.addAll(KeySql.projections(KeySql.columns(alias, vertex.ids()), "node_" + i + "_" + type));
-                tables.add(ident(vertex.table()) + " " + alias);
+                tables.add(vertex.source().sql() + " " + alias);
             }
         }
         for (int i = 0; i < plan.segments().size(); i++) {
@@ -245,7 +245,7 @@ record PathCandidateSql(VariablePath plan, VariablePath.Request request) {
                     var edge = plan.schema().edges().get(segment.relations().get(type).label());
                     String alias = "e" + i + "_" + type;
                     fields.addAll(KeySql.projections(KeySql.columns(alias, edge.ids()), "edge_" + i + "_" + type));
-                    tables.add(ident(edge.table()) + " " + alias);
+                    tables.add(edge.source().sql() + " " + alias);
                 }
             }
         }

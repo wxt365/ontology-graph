@@ -1,3 +1,4 @@
+import { locationOf } from "./source-location.mjs";
 import {
   assertLogicalProjection,
   assertLogical,
@@ -43,6 +44,7 @@ export function assertDraft(value) {
       ), `标签 ${label} 不合法`);
       require(object(mapping) &&
         object(mapping.properties), `${label} 必须包含映射与 properties 对象`);
+      locationOf(mapping);
       for (const key of ["table", "id", "from", "to", "src", "dst"])
         require(mapping[key] == null ||
           typeof mapping[key] === "string", `${label}.${key} 必须为字符串`);
@@ -61,9 +63,26 @@ export function assertDraft(value) {
     for (const [label, appearance] of Object.entries(appearances)) {
       require(Object.hasOwn(mappings, label) &&
         object(appearance), "展示配置必须引用已有标签");
-      for (const key of ["displayName", "description", "color", "cardinality"])
+      for (const key of [
+        "displayName",
+        "description",
+        "color",
+        "cardinality",
+        "displayProperty",
+      ])
         require(appearance[key] == null ||
           typeof appearance[key] === "string", `展示字段 ${key} 必须为字符串`);
+      require(
+        appearance.displayProperty == null ||
+          appearance.displayProperty === "" ||
+          Object.hasOwn(
+            /** @type {Record<string, unknown>} */ (
+              /** @type {Record<string, unknown>} */ (mappings[label]).properties
+            ),
+            String(appearance.displayProperty),
+          ),
+        "画布显示属性必须引用已有属性",
+      );
       require(appearance.properties == null ||
         object(appearance.properties), "属性说明必须为对象");
       if (appearance.properties)

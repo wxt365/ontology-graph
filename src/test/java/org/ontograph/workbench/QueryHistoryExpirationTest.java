@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -145,7 +146,7 @@ class QueryHistoryExpirationTest {
         assertTrue(entry.reasons().contains(MetadataRetention.Reason.EXPIRATION_EVIDENCE));
         Path restored = root.resolve("restored");
         MetadataSnapshots.importFile(bundle, restored, token, new MetadataSnapshots.ImportApproval(
-                exported.digest(), java.util.Set.of(QueryHistoryMaintenance.CAPABILITY)));
+                exported.digest(), java.util.Set.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
         var next = new WorkbenchStore(restored, json);
         assertThrows(QueryAssets.RevisionExpired.class, () -> next.query(GRAPH, ID, 2));
         assertEquals(1, next.query(GRAPH, ID, 1).revision());

@@ -1,5 +1,6 @@
 package org.ontograph.analysis;
 
+import org.ontograph.GraphFixtures;
 import java.io.IOException;
 import java.nio.file.*;
 import java.time.Instant;
@@ -16,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class AnalysisStoreTest {
     @TempDir Path root;
     private final ObjectMapper json = new ObjectMapper();
-    private final Schema schema = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null, Map.of())),
-            Map.of("R", new Schema.Mapping("relations", "id", "P", "P", "src", "dst", Map.of())));
+    private final Schema schema = new Schema(Map.of("P", GraphFixtures.mapping("people", "id", null, null, null, null, Map.of())),
+            Map.of("R", GraphFixtures.mapping("relations", "id", "P", "P", "src", "dst", Map.of())));
     private AnalysisJob.Record record(String id, AnalysisJob.State state, AnalysisJob.ResultInfo result) {
         return record(id, state, result, "user");
     }
@@ -30,6 +31,24 @@ class AnalysisStoreTest {
                 new AnalysisJob.Progress(0, 0, 0, 0, 0, Map.of("load", 3L, "compute", 1L, "write", 1L)), null, result);
     }
     private AnalysisRun run() { return new AnalysisRun(AnalysisProperties.DEFAULT, new QueryCancellation(), ignored -> {}); }
+
+    @Test
+    void qualifiedInputRaisesIndependentDirectoryFormatAndSurvivesRestart() throws Exception {
+        var id = UUID.randomUUID().toString();
+        var qualified = new Schema(Map.of("P", new Schema.Mapping("people", "id", null, null, null, null,
+                Map.of(), null, null, null, "internal", "db_a")), schema.edges());
+        var job = record(id, AnalysisJob.State.FAILED, null);
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT)) {
+            assertEquals("ontograph-analysis-v1", Files.readString(root.resolve(".format")).strip());
+            store.save(new AnalysisJob.Record(job.format(), id, job.graph(), job.ownerNode(), job.ownerInstance(),
+                    job.subject(), job.projection(), qualified, job.submittedAt(), job.updatedAt(), job.expiresAt(),
+                    job.state(), job.progress(), null, null));
+            assertEquals("ontograph-analysis-v2", Files.readString(root.resolve(".format")).strip());
+        }
+        try (var store = new AnalysisStore(root, json, AnalysisProperties.DEFAULT)) {
+            assertEquals(qualified, store.find(id).schema());
+        }
+    }
 
     @Test
     void persistence_successPagesSurviveRestartAndValidateCursorScopeAndDigest() throws Exception {

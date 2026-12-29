@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { isLosslessNumber } from "lossless-json";
 import { instanceElements } from "../model/graph.mjs";
 import { display, pretty } from "../model/client";
-import type { Result, ExecutionSource } from "../model/types";
+import type { Result, ExecutionSource, VersionModel } from "../model/types";
 import { ResultExport } from "./ResultExport";
 import { GraphCanvas } from "./GraphCanvas";
 import { ExplorationGraph, type CanvasContext } from "./ExplorationGraph";
@@ -40,12 +40,20 @@ export function ResultTable({
 export function ResultGraph({
   result,
   context,
+  display,
 }: {
   result: Pick<Result, "rows">;
   context?: CanvasContext;
+  display?: VersionModel["content"]["editor"];
 }) {
-  const graph = useMemo(() => instanceElements(result.rows), [result]);
-  if (context) return <ExplorationGraph result={result} context={context} />;
+  const graph = useMemo(
+    () => instanceElements(result.rows, 400, 800, display),
+    [result, display],
+  );
+  if (context)
+    return (
+      <ExplorationGraph result={result} context={context} display={display} />
+    );
   return (
     <>
       <div className="subtle">
@@ -65,7 +73,7 @@ export function Results({
   onQuery,
 }: {
   result: Result;
-  mapping?: unknown;
+  mapping?: VersionModel;
   source?: ExecutionSource;
   onQuery?: (cypher: string, parameters: Record<string, unknown>) => void;
 }) {
@@ -104,7 +112,9 @@ export function Results({
           {pretty(
             view === "raw"
               ? result
-              : (mapping ?? { message: "执行版本映射尚未读取" }),
+              : mapping
+                ? { version: mapping.version, schema: mapping.content.schema }
+                : { message: "执行版本映射尚未读取" },
           )}
         </pre>
       ) : null}
@@ -112,6 +122,7 @@ export function Results({
         <div hidden={view !== "graph"}>
           <ResultGraph
             result={result}
+            display={mapping?.content.editor}
             context={
               source
                 ? {

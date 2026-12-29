@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -43,19 +44,30 @@ class MetadataReaderFloorDatabaseTest {
     void open() throws Exception {
         support = new MetadataTestSupport();
         reset();
+        installFloorTable(support);
+        fixture = DatabaseExpirationTest.fixture(root);
+        support.database.freeze(TOKEN);
+        seedVersionTwo(support, fixture);
+    }
+
+    // 读取门槛演练需从版本 2 开始，使用隔离库直接装载已验证的源文档，不走升级后的快照导入。
+    static void seedVersionTwo(MetadataTestSupport support, DatabaseExpirationTest.Fixture fixture) throws Exception {
+        MetadataSnapshots.inspect(fixture.source());
+        var files = DatabaseExpirationTest.files(fixture.source().resolve("data"));
+        support.database.importSnapshot(TOKEN, new java.util.TreeMap<>(files));
+    }
+
+    static void installFloorTable(MetadataTestSupport support) throws Exception {
         String dialect = System.getenv("GRAPH_TEST_METADATA_URL").startsWith("jdbc:postgresql:")
                 ? "postgresql" : "mysql";
         String resource = "/metadata/" + dialect + "/V004__reader_floor.sql";
-        try (var input = getClass().getResourceAsStream(resource)) {
+        try (var input = MetadataReaderFloorDatabaseTest.class.getResourceAsStream(resource)) {
             assertNotNull(input);
             String sql = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             try (var connection = support.pool.getConnection(); var statement = connection.createStatement()) {
                 for (String part : sql.split(";")) if (!part.isBlank()) statement.execute(part);
             }
         }
-        fixture = DatabaseExpirationTest.fixture(root);
-        support.database.freeze(TOKEN);
-        MetadataSnapshots.importDatabase(support.database, fixture.source(), TOKEN);
     }
 
     @AfterEach
@@ -120,7 +132,7 @@ class MetadataReaderFloorDatabaseTest {
         String prior = System.getenv("GRAPH_TEST_PHASE3A_JAR");
         Object old = prior == null ? null : previousReader(prior);
         if (old != null) old.getClass().getMethod("verify").invoke(old);
-        var capabilities = Set.of(WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
+        var capabilities = Set.of(SourceRef.CAPABILITY, WeightedPathAssets.CAPABILITY, LocalAnalysisAssets.CAPABILITY);
         for (String capability : capabilities) db.enableReaderFloor(TOKEN, capability);
         if (old != null) {
             var failure = assertThrows(java.lang.reflect.InvocationTargetException.class,
@@ -299,7 +311,7 @@ class MetadataReaderFloorDatabaseTest {
     void enabledFloor_keepsExpirationAndDocumentMigrationContractsIndependentFromStorageVersion() throws Exception {
         support.database.enableReaderFloor(TOKEN, CAPABILITY);
         var expired = MetadataSnapshots.expireDatabase(support.database, fixture.source(), fixture.planFile(),
-                TOKEN, fixture.digest(), Set.of(CAPABILITY));
+                TOKEN, fixture.digest(), Set.of(SourceRef.CAPABILITY, CAPABILITY));
         assertEquals(MetadataSnapshots.inspect(fixture.result()), expired.snapshot());
         Path returned = root.resolve("returned");
         assertEquals(expired.snapshot(), MetadataSnapshots.exportDatabase(support.database, returned, TOKEN));
@@ -307,7 +319,7 @@ class MetadataReaderFloorDatabaseTest {
                 Files.readAllBytes(returned.resolve("manifest.json")));
         assertEquals(2, manifest.get("metadataVersion").intValue());
         Path restored = root.resolve("restored");
-        var approval = new MetadataSnapshots.ImportApproval(expired.snapshot().digest(), Set.of(CAPABILITY));
+        var approval = new MetadataSnapshots.ImportApproval(expired.snapshot().digest(), Set.of(SourceRef.CAPABILITY, CAPABILITY));
         assertEquals(expired.snapshot(), MetadataSnapshots.importFile(returned, restored, TOKEN, approval));
         try (var second = new MetadataTestSupport()) {
             assertEquals(3, second.database.readerFloor().metadataVersion());

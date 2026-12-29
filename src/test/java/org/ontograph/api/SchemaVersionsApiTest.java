@@ -41,11 +41,11 @@ class SchemaVersionsApiTest {
     }
 
     @Test
-    void publish_versionPrecondition_passesExactLongWithoutChangingLegacyBody() throws Exception {
+    void publish_versionPrecondition_requiresExplicitVersion() throws Exception {
         mvc.perform(put("/graphs/example/schema").param("expectedVersion", "0").contentType("application/json").content(schema)).andExpect(status().isOk());
         verify(service).publish(eq("example"), any(Schema.class), eq(0L));
-        mvc.perform(put("/graphs/example/schema").contentType("application/json").content(schema)).andExpect(status().isOk());
-        verify(service).publish(eq("example"), any(Schema.class));
+        mvc.perform(put("/graphs/example/schema").contentType("application/json").content(schema)).andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(service);
     }
 
     @Test

@@ -181,7 +181,7 @@ public final class DraftInspection {
         mapping.properties().forEach((name, column) -> {
             var declaration = declarations.get(name);
             String expected = declaration == null || declaration.type() == null ? "unknown" : declaration.type();
-            String actual = columns.get(mapping.table()).get(column);
+            String actual = columns.get(mapping.source().key()).get(column);
             values.add(new Property(name, column, expected, actual, expected.equals("unknown") ? "UNDECLARED" : compatible(expected, actual) ? "MATCHED" : "MISMATCH"));
         });
         return values;

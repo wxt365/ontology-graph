@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -58,7 +59,7 @@ class WorkbenchModelsTest {
         var first = new WorkbenchStore(state.resolve("first"), json);
         var second = new WorkbenchStore(state.resolve("second"), json);
         java.util.function.Function<Map<String, String>, WorkbenchDocuments.Draft> value = p -> new WorkbenchDocuments.Draft(0L,
-                new Schema(Map.of("V", new Schema.Mapping("source", "id", null, null, null, null, p)), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
+                new Schema(Map.of("V", GraphFixtures.mapping("source", "id", null, null, null, null, p)), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
         first.draft("example", 0, value.apply(properties));
         second.draft("example", 0, value.apply(reversed));
         String original = first.prepare("example", id, 1).modelRevision();

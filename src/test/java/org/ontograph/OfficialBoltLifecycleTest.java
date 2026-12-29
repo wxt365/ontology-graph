@@ -134,7 +134,7 @@ class OfficialBoltLifecycleTest {
 
     private static GraphService largeResultService() throws Exception {
         var service = mock(GraphService.class);
-        var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")), "modern");
+        var schema = new GraphService.PublishedSchema(1, GraphFixtures.load(Path.of("examples/modern/schema.json")), "modern");
         when(service.schema("modern")).thenReturn(Optional.of(schema));
         // 约 7.8 MiB，低于公共执行器的 8 MiB 结果预算；隔离验证网络发送，不冒充真实 Doris 负载。
         var large = new GraphService.Result(1, List.of("value"), Collections.nCopies(500, List.of("x".repeat(16384))), false);
@@ -165,7 +165,7 @@ class OfficialBoltLifecycleTest {
     @Test
     void officialProtocol_customQuerySpi_streamsGraphResultsAndRecoversAfterFailure() throws Exception {
         var service = mock(GraphService.class);
-        var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")), "modern");
+        var schema = new GraphService.PublishedSchema(1, GraphFixtures.load(Path.of("examples/modern/schema.json")), "modern");
         when(service.schema("modern")).thenReturn(Optional.of(schema));
         var a = new GraphValue.Vertex("modern/v:person:a", "a", List.of("person"), Map.of("name", "marko"));
         var b = new GraphValue.Vertex("modern/v:person:b", "b", List.of("person"), Map.of("name", "vadas"));
@@ -195,6 +195,7 @@ class OfficialBoltLifecycleTest {
     void officialProtocol_realDoris_executesOurCompilerAndGraphService() throws Exception {
         String base = System.getenv("DORIS_TEST_URL");
         try (var database = DorisTestDatabase.create(base, "official_bolt");
+             var fixture = GraphFixtures.use(database.name());
              var connection = java.sql.DriverManager.getConnection(base, System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
              var setup = connection.createStatement()) {
             String name = database.name();
@@ -215,7 +216,7 @@ class OfficialBoltLifecycleTest {
                 pool.addDataSourceProperty("socketTimeout", "10000");
                 var service = GraphServiceFixture.create(new com.fasterxml.jackson.databind.ObjectMapper(), state, pool, 2, new QueryMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), 0));
                 service.verifyDoris();
-                service.publish("modern", Schema.load(Path.of("examples/modern/schema.json")));
+                service.publish("modern", GraphFixtures.load(Path.of("examples/modern/schema.json")));
                 withServer(service, session -> {
                     var rows = session.run("MATCH (:person {name:$name})-[:knows]->(n:person) RETURN n.name AS friend ORDER BY n.name",
                             Map.of("name", "marko")).list(row -> row.get("friend").asString());
@@ -228,10 +229,10 @@ class OfficialBoltLifecycleTest {
                     assertEquals(4L, session.run("MATCH (n:person) RETURN count(n) AS total").single().get("total").asLong());
                 });
                 setup.execute("CREATE VIEW slow_people AS SELECT person_id, full_name, age + CAST(SLEEP(15) AS INT) AS age FROM people");
-                var original = Schema.load(Path.of("examples/modern/schema.json"));
+                var original = GraphFixtures.load(Path.of("examples/modern/schema.json"));
                 var vertices = new LinkedHashMap<>(original.vertices());
                 var person = vertices.get("person");
-                vertices.put("person", new Schema.Mapping("slow_people", person.id(), null, null, null, null, person.properties()));
+                vertices.put("person", GraphFixtures.mapping("slow_people", person.id(), null, null, null, null, person.properties()));
                 service.publish("modern", new Schema(vertices, original.edges()));
                 withEndpoint(service, (port, official) -> {
                     for (boolean reset : List.of(true, false)) {
@@ -357,7 +358,7 @@ class OfficialBoltLifecycleTest {
         final java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
 
         SlowQuery() throws Exception {
-            var schema = new GraphService.PublishedSchema(1, Schema.load(Path.of("examples/modern/schema.json")), "modern");
+            var schema = new GraphService.PublishedSchema(1, GraphFixtures.load(Path.of("examples/modern/schema.json")), "modern");
             when(service.schema("modern")).thenReturn(Optional.of(schema));
             var connection = mock(java.sql.Connection.class);
             when(connection.prepareStatement("SELECT slow")).thenReturn(statement);

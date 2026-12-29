@@ -1,5 +1,6 @@
 package org.ontograph.exploration;
 
+import org.ontograph.GraphFixtures;
 import java.math.BigInteger;
 import java.sql.SQLException;
 import java.util.*;
@@ -46,10 +47,10 @@ class ReachabilityExplorationTest {
 
     @Test
     void integerRelation_projectionFallbackCancellationAndBidirectionalPairs() throws Exception {
-        var vertex = new org.ontograph.metadata.Schema.Mapping("people", "id", null, null, null, null, Map.of());
-        var edge = new org.ontograph.metadata.Schema.Mapping("links", "id", "P", "P", "src", "dst", Map.of());
+        var vertex = GraphFixtures.mapping("people", "id", null, null, null, null, Map.of());
+        var edge = GraphFixtures.mapping("links", "id", "P", "P", "src", "dst", Map.of());
         var schema = new org.ontograph.metadata.Schema(Map.of("P", vertex), Map.of("R", edge));
-        var columns = Map.of("people", Map.of("id", "bigint"), "links", Map.of("src", "bigint", "dst", "bigint"));
+        var columns = Map.of("internal.graph_demo.people", Map.of("id", "bigint"), "internal.graph_demo.links", Map.of("src", "bigint", "dst", "bigint"));
         String id = ElementLookup.scope("impact") + GraphValue.elementId(false, "P", 1);
         var limits = new ReachabilityLimits(128, 100, 3, 1, 5000);
         for (boolean fallback : List.of(true, false)) {
@@ -59,7 +60,7 @@ class ReachabilityExplorationTest {
             var request = ReachabilityExploration.prepare("impact", schema, options);
             var result = ReachabilityExploration.read(request, columns, plan -> {
                 calls.incrementAndGet();
-                if (plan.sql().contains("FROM `people` v")) return List.of(List.of(1L));
+                if (plan.sql().contains("FROM `internal`.`graph_demo`.`people` v")) return List.of(List.of(1L));
                 if (plan.parameters().isEmpty())
                     return fallback ? List.of(List.of(1, 2), List.of(2, 3), List.of(4, 5), List.of(5, 6))
                             : List.of(List.of(2, 3), List.of(1, 2));
@@ -78,7 +79,7 @@ class ReachabilityExplorationTest {
         var options = new ReachabilityProcedure.Options(1, List.of(new ReachabilityProcedure.Source(id, "P")),
                 ReachabilityProcedure.Direction.BOTH, List.of("R"), 1);
         var result = ReachabilityExploration.read(ReachabilityExploration.prepare("impact", schema, options), columns, plan -> {
-            if (plan.sql().contains("FROM `people` v")) return List.of(List.of(1L));
+            if (plan.sql().contains("FROM `internal`.`graph_demo`.`people` v")) return List.of(List.of(1L));
             assertTrue(plan.sql().contains(" OR "));
             return List.of(List.of(2, 1), List.of(1, 3), List.of(1, 1));
         }, new QueryCancellation(), limits, 100, BYTES, Long.MAX_VALUE);
@@ -109,8 +110,8 @@ class ReachabilityExplorationTest {
         var options = new ReachabilityProcedure.Options(1, List.of(new ReachabilityProcedure.Source(id, "P"),
                 new ReachabilityProcedure.Source(id, "C")), ReachabilityProcedure.Direction.OUT, List.of("R"), 0);
         var request = ReachabilityExploration.prepare("impact", schema, options);
-        var columns = Map.of("people", Map.of("site", "varchar(32)", "id", "largeint"),
-                "members", Map.of("site", "varchar(32)", "id", "largeint"));
+        var columns = Map.of("internal.graph_demo.people", Map.of("site", "varchar(32)", "id", "largeint"),
+                "internal.graph_demo.members", Map.of("site", "varchar(32)", "id", "largeint"));
         var calls = new AtomicInteger();
         var actual = ReachabilityExploration.read(request, columns, plan -> {
             calls.incrementAndGet();
@@ -121,13 +122,13 @@ class ReachabilityExplorationTest {
         assertEquals(2, calls.get());
         assertEquals(List.of(List.of(id, 0L, id)), actual);
         assertThrows(ElementLookup.NotFound.class, () -> ReachabilityExploration.read(request, columns,
-                plan -> plan.sql().contains("FROM `members`") ? List.of() : List.of(List.of(key)),
+                plan -> plan.sql().contains("FROM `internal`.`graph_demo`.`members`") ? List.of() : List.of(List.of(key)),
                 new QueryCancellation(), ReachabilityLimits.DEFAULT, 100000, BYTES, System.nanoTime() + 5_000_000_000L));
         var relation = new VariablePath.Expansion("C", "P", new VariablePath.Relation("R", List.of(), true), false, false);
         var plan = ReachabilitySql.neighbors(schema, relation, List.of(key), 10);
         assertEquals(List.of("图:;", "170141183460469231731687303715884105727"), plan.parameters());
-        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `members` s"));
-        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `people` sp"));
+        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `internal`.`graph_demo`.`members` s"));
+        assertTrue(plan.sql().contains("EXISTS (SELECT 1 FROM `internal`.`graph_demo`.`people` sp"));
         assertFalse(plan.sql().contains("MIN("));
         assertFalse(plan.sql().contains("CAST("));
         assertEquals(List.of(key, key), plan.shape().read(List.of("图:;", key.values().get(1), "图:;", key.values().get(1))));

@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.*;
@@ -20,7 +21,7 @@ public class WorkbenchStoreTest {
     private final ObjectMapper json = new ObjectMapper();
 
     static WorkbenchDocuments.Draft draft() {
-        return new WorkbenchDocuments.Draft(0L, new Schema(Map.of("Person", new Schema.Mapping("", "", null, null, null, null, Map.of())), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
+        return new WorkbenchDocuments.Draft(0L, new Schema(Map.of("Person", GraphFixtures.mapping("", "", null, null, null, null, Map.of())), Map.of()), new WorkbenchDocuments.Editor(Map.of(), Map.of()));
     }
 
     static WorkbenchDocuments.Dashboard board(String parameters) {

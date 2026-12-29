@@ -14,7 +14,7 @@ curl -sS http://127.0.0.1:8080/runtime/capabilities
 
 | 字段 | 含义 |
 |---|---|
-| format | 接口合同版本，当前为1 |
+| format | 默认 1，指定 `?format=2` 返回 2 |
 | instanceId | 与HTTP执行、游标和集群登记相同的启动代次；重启会变化 |
 | clustered、node | 是否启用集群及本节点配置名称；单节点模式node为null |
 | configuredNodes | 本程序配置的集群节点名称集合，单节点模式为空；不公开地址或连接配置 |
@@ -23,6 +23,8 @@ curl -sS http://127.0.0.1:8080/runtime/capabilities
 
 接口在排空时仍直达本进程，不按执行标识转发，也不为探测恢复接流。返回200仅表示能力描述可读取；state不是独立Doris健康检查，也不证明此进程指向正确的数据状态。
 
+指定 `?format=2` 时增加 `mappingCapabilities`，包含 `qualifiedTable`、`crossDatabase`、`crossCatalog`。平台还要确认实际启用开关、允许范围及[连接器边界](doris-multi-database.md)。旧实例可能忽略请求参数，必须核实响应格式。
+
 ## 读取能力对照
 
 | `readerCapabilities` 中的能力 | 哪些快照内容会要求它 |
@@ -30,6 +32,7 @@ curl -sS http://127.0.0.1:8080/runtime/capabilities
 | `query-history-expiration-v1` | [查询修订到期凭据](query-history-expiration.md) |
 | `reachability-assets-v1` | [影响范围](multi-source-reachability.md)专用查询资产或带专用参数的看板卡片 |
 | `local-graph-analysis-assets-v1` | [共同邻居、Jaccard 或依赖判环](local-graph-analysis.md)的专用资产或卡片 |
+| `qualified-source-v1` | 映射、历史、草稿或冻结模型包含显式 Catalog 与数据库 |
 | `weighted-path-assets-v1` | [加权最短路径](weighted-shortest-path.md)的专用资产或卡片 |
 
 临时执行查询不会给快照增加读取要求。实际导入所需的能力以 `import-review` 从快照正文推导的 `requiredCapabilities` 为准。是否要求所有读者都支持某项能力，由部署方在冻结期间分别设置 [FILE 门槛](file-reader-floor.md)或[共享库门槛](metadata-reader-floor.md)。[WCC 作业](asynchronous-wcc.md)使用独立目录，预检不检查其作业和结果文件。

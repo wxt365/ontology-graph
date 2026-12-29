@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -25,7 +26,7 @@ class DashboardBindingsTest {
     }
 
     Schema schema(String table) {
-        return Schema.validate(new Schema(Map.of("P", new Schema.Mapping(table, "id", null, null, null, null, Map.of("name", "name"))), Map.of()));
+        return Schema.validate(new Schema(Map.of("P", GraphFixtures.mapping(table, "id", null, null, null, null, Map.of("name", "name"))), Map.of()));
     }
 
     QueryAssets.Content query(String name, String cypher) {

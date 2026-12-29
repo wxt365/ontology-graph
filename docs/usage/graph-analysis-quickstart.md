@@ -125,13 +125,14 @@ FROM knows;
 另建 `costdemo`，保留 `modern` 原有映射。若图已存在，先查看当前版本和映射，不要移除创建条件。
 
 ```sh
+# 将两处 graph_demo 替换为建表时使用的数据库名。
 curl -sS -X PUT "$base/graphs/costdemo/schema?expectedVersion=0" \
   -H 'Content-Type: application/json' --data '{
   "vertices": {
-    "person": {"table":"people","id":"person_id","properties":{"name":"full_name"}}
+    "person": {"catalog":"internal","database":"graph_demo","table":"people","id":"person_id","properties":{"name":"full_name"}}
   },
   "edges": {
-    "weighted": {"table":"weighted_knows","id":"edge_id","from":"person","to":"person",
+    "weighted": {"catalog":"internal","database":"graph_demo","table":"weighted_knows","id":"edge_id","from":"person","to":"person",
                  "src":"source_id","dst":"target_id","properties":{"cost":"cost"}}
   }
 }'

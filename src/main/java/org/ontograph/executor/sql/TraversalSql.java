@@ -78,8 +78,8 @@ public final class TraversalSql {
             columns.addAll(KeySql.projections(edgeId, "edge_id"));
         }
         var sql = new StringBuilder(shortest ? "SELECT " : "SELECT DISTINCT ").append(String.join(",", columns))
-                .append(" FROM ").append(ident(edge.table())).append(" e JOIN ").append(ident(source.table())).append(" s ON ")
-                .append(KeySql.equal(KeySql.columns("s", source.ids()), from)).append(" JOIN ").append(ident(vertex.table()))
+                .append(" FROM ").append(edge.source().sql()).append(" e JOIN ").append(source.source().sql()).append(" s ON ")
+                .append(KeySql.equal(KeySql.columns("s", source.ids()), from)).append(" JOIN ").append(vertex.source().sql())
                 .append(" v ON ").append(KeySql.equal(target, to)).append(" WHERE ");
         try {
             sql.append(KeySql.in(from, batch, parameters));

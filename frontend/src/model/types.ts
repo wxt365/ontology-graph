@@ -20,7 +20,8 @@ export type ExecutionStatus = {
   startedAt: string | null;
   finishedAt: string | null;
 };
-export type Mapping = {
+export type SourceLocation = { catalog?: string; database?: string };
+export type Mapping = SourceLocation & {
   table?: string | null;
   id?: string | null;
   from?: string | null;
@@ -51,6 +52,8 @@ export type Appearance = {
   x?: number | null;
   y?: number | null;
   cardinality?: string | null;
+  /** 画布优先显示的业务属性，未配置时回退到标签和身份。 */
+  displayProperty?: string | null;
   properties?: Record<string, PropertyInfo>;
 };
 export type Draft = {
@@ -71,7 +74,7 @@ export type LogicalProperty = {
   unit?: string | null;
   enumValues?: string[] | null;
 };
-export type LogicalElement = {
+export type LogicalElement = SourceLocation & {
   details: {
     name?: string | null;
     displayName?: string | null;
@@ -79,6 +82,7 @@ export type LogicalElement = {
     color?: string | null;
     x?: number | null;
     y?: number | null;
+    displayProperty?: string | null;
   };
   table?: string | null;
   idColumns?: string[] | null;
@@ -341,7 +345,7 @@ export type SourceColumn = {
   key: string;
   description: string;
 };
-export type SourceMappingInput = {
+export type SourceMappingInput = SourceLocation & {
   kind: "vertices" | "edges";
   table: string;
   label: string;

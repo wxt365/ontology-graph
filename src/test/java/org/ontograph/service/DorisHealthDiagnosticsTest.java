@@ -100,7 +100,7 @@ class DorisHealthDiagnosticsTest {
         when(statement.executeQuery(anyString())).thenReturn(rows);
         when(rows.next()).thenReturn(true);
         when(rows.getString(1)).thenReturn("Apache Doris");
-        when(rows.getString(2)).thenReturn("private-secret");
+        when(rows.getString(2)).thenReturn("graph_demo");
         return source;
     }
 

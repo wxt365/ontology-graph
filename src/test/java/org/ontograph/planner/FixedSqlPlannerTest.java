@@ -1,5 +1,6 @@
 package org.ontograph.planner;
 
+import org.ontograph.GraphFixtures;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -12,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FixedSqlPlannerTest {
     private Schema schema() {
-        return new Schema(Map.of("N", new Schema.Mapping("nodes", "id", null, null, null, null,
+        return new Schema(Map.of("N", GraphFixtures.mapping("nodes", "id", null, null, null, null,
                         Map.of("id", "id", "name", "name"))),
-                Map.of("R", new Schema.Mapping("edges", "id", "N", "N", "src", "dst", Map.of())));
+                Map.of("R", GraphFixtures.mapping("edges", "id", "N", "N", "src", "dst", Map.of())));
     }
 
     private String query(int hops, String property) {

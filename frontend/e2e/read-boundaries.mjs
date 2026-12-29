@@ -1,5 +1,5 @@
+import { fixtureSchema } from "./fixture-schema.mjs";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { selectGraph } from "./graph-picker-helper.mjs";
 import { executionDetails, openLibrary } from "./workspace-helper.mjs";
 const { chromium } = await import(
@@ -18,12 +18,7 @@ const errors = [],
   entries = new Map();
 page.on("pageerror", (error) => errors.push(error.message));
 page.on("dialog", (dialog) => dialog.accept());
-const schema = JSON.parse(
-  fs.readFileSync(
-    new URL("../../examples/modern/schema.json", import.meta.url),
-    "utf8",
-  ),
-);
+const schema = fixtureSchema();
 let summaries = 0,
   graphPages = 0,
   releaseGraph,

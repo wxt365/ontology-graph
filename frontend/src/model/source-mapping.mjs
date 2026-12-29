@@ -1,3 +1,4 @@
+import { locationOf } from "./source-location.mjs";
 import { randomId } from "./ids.mjs";
 import {
   emptyLogicalElement,
@@ -94,6 +95,7 @@ export function addSourceMapping(draft, input, columns) {
     const model = draft.logical,
       element = emptyLogicalElement(edge);
     element.details.name = label;
+    Object.assign(element, locationOf(input));
     element.table = table;
     element.idColumns = [...idColumns];
     for (const property of properties)
@@ -119,6 +121,7 @@ export function addSourceMapping(draft, input, columns) {
     });
   }
   const mapping = {
+    ...locationOf(input),
     table,
     idColumns: [...idColumns],
     properties: Object.fromEntries(

@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -37,7 +38,7 @@ class DorisTwoStageTest {
         try (var db = DriverManager.getConnection(System.getenv("DORIS_LAYOUT_TEST_URL"),
                 System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD")); var setup = db.createStatement()) {
             setup.execute("CREATE DATABASE " + database);
-            try {
+            try (var fixture = GraphFixtures.use(database)) {
                 setup.execute("USE " + database);
                 var schema = DorisLayoutTest.prepare(setup, "by_source", true, true);
                 setup.execute("SET enable_sql_cache=false");

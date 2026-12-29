@@ -42,7 +42,7 @@ test("改名保持元素属性UUID和关系引用；候选键选择顺序与继�
   const logical = model(),
     vertex = logical.vertices[id(1)];
   vertex.details.name = "P";
-  vertex.table = "people";
+  Object.assign(vertex, { catalog: "internal", database: "graph_demo", table: "people" });
   vertex.idColumns = ["old"];
   vertex.properties[id(3)] = {
     ...emptyLogicalProperty(),
@@ -55,14 +55,14 @@ test("改名保持元素属性UUID和关系引用；候选键选择顺序与继�
   logical.vertices[id(5)] = {
     ...emptyLogicalElement(),
     details: { ...vertex.details, name: "Child" },
-    table: "members",
+    catalog: "internal", database: "graph_demo", table: "members",
     idColumns: ["site", "id"],
     inherits: id(1),
   };
   logical.edges[id(2)] = {
     ...emptyLogicalElement(true),
     details: { ...vertex.details, name: "R" },
-    table: "relations",
+    catalog: "internal", database: "graph_demo", table: "relations",
     from: id(1),
     to: id(5),
     idColumns: ["eid"],
@@ -102,12 +102,12 @@ test("显式迁移保留物理绑定及成员引用，后续编辑不重复分�
     baseVersion: 1,
     schema: {
       vertices: {
-        P: { table: "people", id: "id", properties: { name: "name" } },
-        C: { table: "members", id: "id", properties: {} },
+        P: { catalog: "internal", database: "graph_demo", table: "people", id: "id", properties: { name: "name" } },
+        C: { catalog: "internal", database: "graph_demo", table: "members", id: "id", properties: {} },
       },
       edges: {
         R: {
-          table: "rel",
+          catalog: "internal", database: "graph_demo", table: "rel",
           id: "rid",
           from: "P",
           to: "C",
@@ -147,7 +147,7 @@ test("合法技术名称可与JS原型字段同名，投影不能遗漏或修改
   const logical = model(),
     vertex = logical.vertices[id(1)];
   vertex.details.name = "__proto__";
-  vertex.table = "people";
+  Object.assign(vertex, { catalog: "internal", database: "graph_demo", table: "people" });
   vertex.idColumns = ["id"];
   vertex.properties[id(2)] = {
     ...emptyLogicalProperty(),

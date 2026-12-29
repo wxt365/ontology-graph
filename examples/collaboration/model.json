@@ -3,6 +3,8 @@
   "schema": {
     "vertices": {
       "person": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "people",
         "id": "person_id",
         "properties": {
@@ -11,6 +13,8 @@
         }
       },
       "software": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "software",
         "id": "software_id",
         "properties": {
@@ -19,6 +23,8 @@
         }
       },
       "team": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_teams",
         "id": "team_id",
         "properties": {
@@ -27,6 +33,8 @@
         }
       },
       "project": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_projects",
         "id": "project_id",
         "properties": {
@@ -37,6 +45,8 @@
         }
       },
       "release": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_releases",
         "id": "release_id",
         "properties": {
@@ -46,6 +56,8 @@
         }
       },
       "issue": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_issues",
         "id": "issue_id",
         "properties": {
@@ -58,6 +70,8 @@
     },
     "edges": {
       "knows": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "knows",
         "id": "edge_id",
         "from": "person",
@@ -69,6 +83,8 @@
         }
       },
       "created": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "created",
         "id": "edge_id",
         "from": "person",
@@ -80,6 +96,8 @@
         }
       },
       "member_of": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_members",
         "id": "edge_id",
         "properties": {
@@ -92,6 +110,8 @@
         "dst": "team_id"
       },
       "owns": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_ownership",
         "id": "edge_id",
         "properties": {
@@ -103,6 +123,8 @@
         "dst": "project_id"
       },
       "participates": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_participation",
         "id": "edge_id",
         "properties": {
@@ -115,6 +137,8 @@
         "dst": "project_id"
       },
       "uses": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_usage",
         "id": "edge_id",
         "properties": {
@@ -126,6 +150,8 @@
         "dst": "software_id"
       },
       "depends_on": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_dependencies",
         "id": "edge_id",
         "properties": {
@@ -138,6 +164,8 @@
         "dst": "target_id"
       },
       "has_release": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_release_links",
         "id": "edge_id",
         "properties": {
@@ -149,6 +177,8 @@
         "dst": "release_id"
       },
       "reports": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_reporting",
         "id": "edge_id",
         "properties": {
@@ -160,6 +190,8 @@
         "dst": "issue_id"
       },
       "assigned_to": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_assignment",
         "id": "edge_id",
         "properties": {
@@ -171,6 +203,8 @@
         "dst": "person_id"
       },
       "affects": {
+        "catalog": "internal",
+        "database": "graph_demo",
         "table": "collab_impact",
         "id": "edge_id",
         "properties": {

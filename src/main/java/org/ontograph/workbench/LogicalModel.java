@@ -3,6 +3,9 @@ package org.ontograph.workbench;
 import java.util.*;
 
 import org.ontograph.executor.sql.Query;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import org.ontograph.metadata.SourceRef;
 import org.ontograph.metadata.Schema;
 import org.ontograph.metadata.SchemaPublication;
 
@@ -15,7 +18,11 @@ public record LogicalModel(Integer formatVersion, Map<String, Element> vertices,
         edges = freeze(edges);
     }
 
-    public record Details(String name, String displayName, String description, String color, Double x, Double y) {
+    public record Details(String name, String displayName, String description, String color, Double x, Double y,
+                          @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String displayProperty) {
+        public Details(String name, String displayName, String description, String color, Double x, Double y) {
+            this(name, displayName, description, color, x, y, null);
+        }
     }
 
     public record Property(String name, String column, String type, String description, String unit,
@@ -39,7 +46,11 @@ public record LogicalModel(Integer formatVersion, Map<String, Element> vertices,
     public record Element(Details details, String table, List<String> idColumns, Map<String, Property> properties,
                           Map<String, CandidateKey> candidateKeys, String selectedKey, String from, String to,
                           List<String> sourceColumns, List<String> targetColumns, String identityParent,
-                          String inherits, String cardinality) {
+                          String inherits, String cardinality,
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @JsonDeserialize(using = SourceRef.Segment.class) String catalog,
+                          @JsonInclude(JsonInclude.Include.NON_NULL)
+                          @JsonDeserialize(using = SourceRef.Segment.class) String database) {
         public Element {
             idColumns = list(idColumns);
             properties = freeze(properties);
@@ -109,6 +120,8 @@ public record LogicalModel(Integer formatVersion, Map<String, Element> vertices,
                 text(d.name, 128, "技术名称");
                 text(d.displayName, 128, "显示名称");
                 text(d.description, 4000, "元素说明");
+                text(d.displayProperty, 128, "画布显示属性");
+                SourceRef.validateDraft(element.catalog, element.database, element.table, "logical." + key);
                 text(element.table, 256, "源表");
                 require(d.color == null || d.color.matches("#[0-9a-fA-F]{6}"), "颜色必须是六位十六进制");
                 require(d.x == null && d.y == null || d.x != null && d.y != null && Double.isFinite(d.x) && Double.isFinite(d.y) && Math.abs(d.x) <= 100000 && Math.abs(d.y) <= 100000, "逻辑模型坐标不合法");
@@ -220,9 +233,14 @@ public record LogicalModel(Integer formatVersion, Map<String, Element> vertices,
                 }
                 if (label == null) continue;
                 var mapping = new Schema.Mapping(Objects.toString(element.table, ""), null, edge ? Objects.toString(from, "") : null, edge ? Objects.toString(to, "") : null,
-                        null, null, mappingProperties, keys, edge ? columns(element.sourceColumns) : null, edge ? columns(element.targetColumns) : null);
+                        null, null, mappingProperties, keys, edge ? columns(element.sourceColumns) : null, edge ? columns(element.targetColumns) : null,
+                        element.catalog, element.database);
                 var d = element.details;
-                var appearance = new WorkbenchDocuments.Appearance(d.displayName, d.description, d.color, d.x, d.y, element.cardinality, propertyInfo);
+                if (d.displayProperty != null && !d.displayProperty.isBlank()
+                        && !mappingProperties.containsKey(d.displayProperty))
+                    issue(issues, path + ".details.displayProperty", "画布显示属性必须引用已映射属性");
+                var appearance = new WorkbenchDocuments.Appearance(d.displayName, d.description, d.color, d.x, d.y,
+                        element.cardinality, d.displayProperty, propertyInfo);
                 (edge ? edges : vertices).put(label, mapping);
                 (edge ? edgeEditor : vertexEditor).put(label, appearance);
             }

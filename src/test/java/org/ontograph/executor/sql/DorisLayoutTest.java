@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -45,7 +46,7 @@ class DorisLayoutTest {
                 System.getenv("GRAPH_USER"), System.getenv("GRAPH_PASSWORD"));
              Statement sql = db.createStatement()) {
             sql.execute("CREATE DATABASE " + database);
-            try {
+            try (var fixture = GraphFixtures.use(database)) {
                 sql.execute("USE " + database);
                 var baseline = prepare(sql, "by_edge", false, skewed);
                 var colocated = prepare(sql, "by_source", true, skewed);
@@ -114,8 +115,8 @@ class DorisLayoutTest {
                     + " FROM numbers('number'='3992')");
         for (String table : List.of(vertices, edges))
             sql.execute("ANALYZE TABLE " + table + " WITH SYNC");
-        var vertex = new Schema.Mapping(vertices, "id", null, null, null, null, Map.of("id", "id"));
-        var edge = new Schema.Mapping(edges, "id", "V", "V", "src", "dst", Map.of());
+        var vertex = GraphFixtures.mapping(vertices, "id", null, null, null, null, Map.of("id", "id"));
+        var edge = GraphFixtures.mapping(edges, "id", "V", "V", "src", "dst", Map.of());
         return new Schema(Map.of("V", vertex), Map.of("E", edge));
     }
 }

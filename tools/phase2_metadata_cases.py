@@ -39,6 +39,9 @@ class PublicationCases:
         graph = "ha-" + uuid.uuid4().hex
         base = scenario.base(graph)
         schema = json.loads((ROOT / "examples/modern/schema.json").read_text())
+        for group in ("vertices", "edges"):
+            for mapping in schema[group].values():
+                mapping["database"] = self.lab.database
         scenario.request(writer, base + "/draft", "PUT", {"expectedRevision": 0, "content": {
             "baseVersion": 0, "schema": schema, "editor": {"vertices": {}, "edges": {}}}})
         publication = str(uuid.uuid4())

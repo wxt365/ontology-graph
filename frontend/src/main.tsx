@@ -23,6 +23,7 @@ import "./style.css";
 function App() {
   const [bootstrap, setBootstrap] = useState<{
       requiresAuthentication: boolean;
+      multiDatabaseEnabled?: boolean;
     } | null>(null),
     [authenticated, setAuthenticated] = useState(false);
   const [username, setUsername] = useState(""),

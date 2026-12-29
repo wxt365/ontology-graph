@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -23,7 +24,7 @@ class ModelComparisonDorisTest {
     final ObjectMapper json = new ObjectMapper();
 
     WorkbenchDocuments.Draft draft(long base, String name) throws Exception {
-        return new WorkbenchDocuments.Draft(base, Schema.load(Path.of("examples/modern/schema.json")), new WorkbenchDocuments.Editor(Map.of("person",
+        return new WorkbenchDocuments.Draft(base, GraphFixtures.load(Path.of("examples/modern/schema.json")), new WorkbenchDocuments.Editor(Map.of("person",
                 new WorkbenchDocuments.Appearance(name, name, "#126e65", 120.0, 180.0, null, Map.of())), Map.of()));
     }
 
@@ -46,7 +47,7 @@ class ModelComparisonDorisTest {
             var http = new WorkbenchDorisTest();
             http.state = state;
             try (var server = http.start(url)) {
-                String schema = Files.readString(Path.of("examples/modern/schema.json")), path = "/workbench/api/graphs/example/versions/comparison";
+                String schema = GraphFixtures.read(Path.of("examples/modern/schema.json")), path = "/workbench/api/graphs/example/versions/comparison";
                 http.call(server, "PUT", "/graphs/example/schema?expectedVersion=0", schema, true, 200);
                 String second = publish(http, server, 0, 1, "版本二");
                 String third = publish(http, server, 1, 2, "版本三");

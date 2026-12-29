@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.metadata.SourceRef;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -55,7 +56,7 @@ class RuntimeCapabilityReviewTest {
         Node() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             handler = exchange -> reply(exchange, 200,
-                    body(instance, "READY", List.of(QueryHistoryMaintenance.CAPABILITY)));
+                    body(instance, "READY", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
             server.createContext("/runtime/capabilities", exchange -> {
                 requests.incrementAndGet();
                 authorization = exchange.getRequestHeaders().getFirst("Authorization");
@@ -115,12 +116,12 @@ class RuntimeCapabilityReviewTest {
         var before = DatabaseExpirationTest.files(fixture.result());
         try (var first = new Node(); var second = new Node()) {
             second.handler = exchange -> reply(exchange, 200,
-                    body(second.instance, "DRAINING", List.of(QueryHistoryMaintenance.CAPABILITY, PASSWORD)));
+                    body(second.instance, "DRAINING", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY, PASSWORD)));
             Path config = targets(List.of(first.target("a"), second.target("b")), 5000, 2000);
             var report = review(fixture.result(), config);
             assertTrue(report.assessment().passed());
             assertEquals(MetadataSnapshots.inspect(fixture.result()).digest(), report.assessment().snapshotDigest());
-            assertEquals(List.of(QueryHistoryMaintenance.CAPABILITY), report.assessment().requiredCapabilities());
+            assertEquals(List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY), report.assessment().requiredCapabilities());
             assertEquals(2, report.assessment().nodes().size());
             String expected = "Basic " + Base64.getEncoder().encodeToString(
                     (USER + ":" + PASSWORD).getBytes(StandardCharsets.UTF_8));
@@ -147,7 +148,7 @@ class RuntimeCapabilityReviewTest {
             assertNotNull(current);
             node.handler = exchange -> reply(exchange, 200, JSON.writeValueAsBytes(current));
             var accepted = review(bundle, config).assessment();
-            assertEquals(List.of(WeightedPathAssets.CAPABILITY), accepted.requiredCapabilities());
+            assertEquals(List.of(SourceRef.CAPABILITY, WeightedPathAssets.CAPABILITY), accepted.requiredCapabilities());
             assertTrue(accepted.passed(), () -> accepted.nodes().toString());
             assertTrue(accepted.nodes().getFirst().readerCapabilities().containsAll(current.readerCapabilities()));
 
@@ -167,7 +168,7 @@ class RuntimeCapabilityReviewTest {
             for (var entry : List.of(Map.entry(first, "a"), Map.entry(second, "b"))) {
                 var node = entry.getKey();
                 var value = (com.fasterxml.jackson.databind.node.ObjectNode)
-                        JSON.readTree(body(node.instance, "READY", List.of(QueryHistoryMaintenance.CAPABILITY)));
+                        JSON.readTree(body(node.instance, "READY", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
                 value.put("clustered", true).put("node", entry.getValue());
                 value.set("configuredNodes", JSON.valueToTree(List.of("a", "b")));
                 node.handler = exchange -> reply(exchange, 200, JSON.writeValueAsBytes(value));
@@ -187,7 +188,7 @@ class RuntimeCapabilityReviewTest {
             var result = review(fixture.result(), targets(List.of(changed), 5000, 2000));
             assertEquals("INSTANCE_CHANGED", result.assessment().nodes().getFirst().code());
             second.handler = exchange -> reply(exchange, 200,
-                    body(first.instance, "READY", List.of(QueryHistoryMaintenance.CAPABILITY)));
+                    body(first.instance, "READY", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
             result = review(fixture.result(), targets(List.of(first.target("a"), second.target("b")), 5000, 2000));
             assertFalse(result.assessment().passed());
             assertEquals("DUPLICATE_INSTANCE", result.assessment().nodes().getLast().code());
@@ -201,9 +202,9 @@ class RuntimeCapabilityReviewTest {
             Path config = targets(List.of(node.target("a")), 5000, 2000);
             for (var sample : List.of(
                     Map.entry(body(node.instance, "READY", List.of()), "UNSUPPORTED_CAPABILITY"),
-                    Map.entry(body(node.instance, "STOPPING", List.of(QueryHistoryMaintenance.CAPABILITY)),
+                    Map.entry(body(node.instance, "STOPPING", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)),
                             "STATE_NOT_READY"),
-                    Map.entry(body(node.instance, PASSWORD, List.of(QueryHistoryMaintenance.CAPABILITY)),
+                    Map.entry(body(node.instance, PASSWORD, List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)),
                             "INVALID_RESPONSE"),
                     Map.entry("{\"password\":\"test-only-secret\"}".getBytes(StandardCharsets.UTF_8),
                             "INVALID_RESPONSE"),
@@ -215,7 +216,7 @@ class RuntimeCapabilityReviewTest {
                 assertFalse(JSON.writeValueAsString(report).contains(PASSWORD));
             }
             var hugeFormat = (com.fasterxml.jackson.databind.node.ObjectNode)
-                    JSON.readTree(body(node.instance, "READY", List.of(QueryHistoryMaintenance.CAPABILITY)));
+                    JSON.readTree(body(node.instance, "READY", List.of(SourceRef.CAPABILITY, QueryHistoryMaintenance.CAPABILITY)));
             hugeFormat.put("format", 4294967297L);
             node.handler = exchange -> reply(exchange, 200, JSON.writeValueAsBytes(hugeFormat));
             assertEquals("INVALID_RESPONSE", review(fixture.result(), config).assessment().nodes().getFirst().code());

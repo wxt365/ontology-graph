@@ -1,5 +1,6 @@
 package org.ontograph.executor.sql;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,8 @@ class DorisStreamingTest {
                     "--graph.jdbc-url=" + url, "--spring.datasource.hikari.maximum-pool-size=1",
                     "--spring.main.banner-mode=off", "--logging.level.root=WARN")) {
                 var service = server.getBean(GraphService.class);
-                var schema = new Schema(Map.of("N", new Schema.Mapping("nodes", "id", null, null, null, null,
-                        Map.of("id", "id"))), Map.of("R", new Schema.Mapping("edges", "id", "N", "N", "src", "dst", Map.of())));
+                var schema = new Schema(Map.of("N", GraphFixtures.mapping("nodes", "id", null, null, null, null,
+                        Map.of("id", "id"))), Map.of("R", GraphFixtures.mapping("edges", "id", "N", "N", "src", "dst", Map.of())));
                 var published = service.publish("streaming", schema);
                 var pool = server.getBean(HikariDataSource.class);
                 assertEquals("0", pool.getDataSourceProperties().get("netTimeoutForStreamingResults").toString());

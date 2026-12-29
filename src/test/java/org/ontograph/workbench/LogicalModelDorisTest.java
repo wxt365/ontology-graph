@@ -1,5 +1,6 @@
 package org.ontograph.workbench;
 
+import org.ontograph.GraphFixtures;
 import java.nio.file.*;
 import java.util.*;
 
@@ -50,7 +51,8 @@ class LogicalModelDorisTest {
                 var original = LogicalModelTest.vertex("Person");
                 var completeElement = new LogicalModel.Element(original.details(), original.table(), List.of("ignored_unselected"),
                         Map.of(property, new LogicalModel.Property("name", "full_name", "enum", "姓名", "", List.of("marko", "josh"), "人员姓名")),
-                        Map.of(LogicalModelTest.id(4), new LogicalModel.CandidateKey("人员标识", List.of("person_id"))), LogicalModelTest.id(4), null, null, null, null, null, null, null);
+                        Map.of(LogicalModelTest.id(4), new LogicalModel.CandidateKey("人员标识", List.of("person_id"))), LogicalModelTest.id(4), null, null, null, null, null, null, null,
+                "internal", GraphFixtures.database());
                 var complete = new LogicalModel(1, Map.of(vertex, completeElement), Map.of());
                 var document = new WorkbenchDocuments.Draft(0L, null, null, complete);
                 var payload = Map.of("expectedRevision", 1, "content", document);
